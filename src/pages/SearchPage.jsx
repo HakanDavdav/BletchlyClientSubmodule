@@ -5,6 +5,7 @@ import { Search, X } from 'lucide-react'
 import { getRecentSearches, saveRecentSearch, removeRecentSearch } from '../utils/recentSearches'
 import { searchApi } from '../api/searchApi'
 import PostCard from '../components/content/PostCard'
+import MinimalContentCard from '../components/content/MinimalContentCard'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
 import SearchSuggestionsDropdown from '../components/common/SearchSuggestionsDropdown'
@@ -79,6 +80,7 @@ export default function SearchPage() {
               posts: data?.posts || data?.Posts || [],
               actors: data?.actors || data?.Actors || [],
               tribes: data?.tribes || data?.Tribes || [],
+              entries: data?.entries || data?.Entries || [],
             }
           })
       }
@@ -120,8 +122,12 @@ export default function SearchPage() {
 
   const renderResults = () => {
     if (mode === 'general') {
-      const g = data || { posts: [], actors: [], tribes: [] }
-      const total = (g.posts?.length || 0) + (g.actors?.length || 0) + (g.tribes?.length || 0)
+      const g = data || { posts: [], actors: [], tribes: [], entries: [] }
+      const total =
+        (g.posts?.length || 0) +
+        (g.actors?.length || 0) +
+        (g.tribes?.length || 0) +
+        (g.entries?.length || 0)
 
       if (total === 0) return <div className="empty-state">{t('search.no_results')}</div>
 
@@ -173,6 +179,26 @@ export default function SearchPage() {
               <div className="flex flex-col gap-4">
                 {g.posts.map((p) => (
                   <PostCard key={p.contentItemId} {...p} />
+                ))}
+              </div>
+            </div>
+          )}
+          {g.entries?.length > 0 && (
+            <div
+              style={{
+                marginTop: (g.actors?.length > 0 || g.tribes?.length > 0 || g.posts?.length > 0) ? 16 : 12,
+                paddingTop: (g.actors?.length > 0 || g.tribes?.length > 0 || g.posts?.length > 0) ? 16 : 0,
+                borderTop: (g.actors?.length > 0 || g.tribes?.length > 0 || g.posts?.length > 0) ? '1px solid var(--color-border)' : undefined,
+              }}
+            >
+              <h3 className="section-divider-title" style={{ marginBottom: 12 }}>{t('mention.entries')}</h3>
+              <div className="minimal-card-list">
+                {g.entries.map((e) => (
+                  <div key={e.contentItemId} className="lb-card" style={{ padding: '10px 16px' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <MinimalContentCard entry={e} variant="list" />
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>

@@ -2,6 +2,7 @@ import { Fragment, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import ActorMinimalCard from '../../actor/ActorMinimalCard'
 import TribeMinimalCard from '../../tribe/TribeMinimalCard'
+import MinimalContentCard from '../MinimalContentCard'
 import { MentionTargetType } from '../../../constants/enums'
 import { splitContentByMentions } from './mentionUtils'
 
@@ -17,10 +18,12 @@ export default function MentionText({ text, mentions }) {
     if (typeof segment === 'string') return <Fragment key={index}>{segment}</Fragment>
     if (segment.deleted) return <Fragment key={index}>{t('mention.deleted')}</Fragment>
     const { mention } = segment
-    return mention.targetType === MentionTargetType.Tribe ? (
-      <TribeMinimalCard key={index} tribe={mention.tribe} variant="inline" />
-    ) : (
-      <ActorMinimalCard key={index} actor={mention.actor} variant="inline" />
-    )
+    if (mention.targetType === MentionTargetType.Tribe) {
+      return <TribeMinimalCard key={index} tribe={mention.tribe} variant="inline" />
+    }
+    if (mention.targetType === MentionTargetType.Content) {
+      return <MinimalContentCard key={index} post={mention.post} entry={mention.entry} variant="inline" />
+    }
+    return <ActorMinimalCard key={index} actor={mention.actor} variant="inline" />
   })
 }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import ActorMinimalCard from '../actor/ActorMinimalCard'
 import TribeMinimalCard from '../tribe/TribeMinimalCard'
 import PostMinimalCard from '../content/PostMinimalCard'
+import MinimalContentCard from '../content/MinimalContentCard'
 
 export default function SearchSuggestionsDropdown({
   show,
@@ -190,7 +191,26 @@ export default function SearchSuggestionsDropdown({
                 </div>
               )}
 
+              {suggestions.entries?.length > 0 && (
+                <div style={{ marginTop: suggestions.posts?.length > 0 ? 8 : 0 }}>
+                  <div className="search-suggestion-header">{t('mention.entries')}</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {suggestions.entries.slice(0, 4).map((entry) => (
+                      <div
+                        key={entry.contentItemId}
+                        className="lb-card"
+                        style={{ padding: '8px 14px', cursor: 'pointer' }}
+                        onClick={() => onSelectSuggestion?.()}
+                      >
+                        <MinimalContentCard entry={entry} variant="list" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {(!suggestions.posts || suggestions.posts.length === 0) &&
+                (!suggestions.entries || suggestions.entries.length === 0) &&
                 (!suggestions.actors || suggestions.actors.length === 0) &&
                 (!suggestions.tribes || suggestions.tribes.length === 0) && (
                   <div className="search-suggestion-empty">{t('search.no_results')}</div>

@@ -127,6 +127,7 @@ export function parseTopicFlags(topicTypesArray) {
 export const MentionTargetType = {
   Actor: 0,
   Tribe: 1,
+  Content: 2,
 }
 
 export const ReactionType = {

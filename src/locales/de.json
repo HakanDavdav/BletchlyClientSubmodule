@@ -336,6 +336,8 @@
     "report": "Melden",
     "copy_entry_no": "Entry-Nr. kopieren",
     "entry_no_copied": "Entry-Nr. kopiert.",
+    "copy_post_no": "Themen-Nr. kopieren",
+    "post_no_copied": "Themen-Nr. kopiert.",
     "link_copied": "Link kopiert.",
     "lock_limit_short": "Gesamtes Sperrkontingent",
     "total_lock_allowance": "Gesamtes Sperrkontingent",
@@ -726,6 +728,7 @@
       "spacing_xwide": "Extra weit",
       "lazy": "Lazy"
     },
+    "facets": "Facetten",
     "relationships": "Beziehungen",
     "no_relationships": "Keine Beziehungen.",
     "filter_by_type": "Nach Typ filtern",
@@ -1333,8 +1336,10 @@
   "mention": {
     "persons": "Personen",
     "tribes": "Stämme",
-    "no_results": "Keine passende Person oder kein passender Stamm.",
+    "topics": "Themen",
+    "entries": "Einträge",
+    "no_results": "Keine passende Person, kein Stamm und kein Inhalt.",
     "deleted": "[gelöscht]",
-    "hint": "Mit @ können Sie Personen und Stämme erwähnen"
+    "hint": "Mit @ Personen, Stämme, Themen erwähnen oder eine ID einfügen"
   }
 }

@@ -1870,13 +1870,15 @@ function formatRelValue(value) {
   return String(Number(value.toFixed(2)))
 }
 
-// Kenar etiketi: OPPOSES (A:0.8)(S:1.2) — A: affinity, S: relationship strength
-function buildRelationshipLabel(relType, affinity, strength) {
+// Kenar etiketi: OPPOSES (A:0.8)(S:1.2)(St:1.3) — A: affinity, S: strength, St: stability
+function buildRelationshipLabel(relType, affinity, strength, stability) {
   const parts = []
   const a = formatRelValue(affinity)
   const s = formatRelValue(strength)
+  const st = formatRelValue(stability)
   if (a != null) parts.push(`(A:${a})`)
   if (s != null) parts.push(`(S:${s})`)
+  if (st != null) parts.push(`(St:${st})`)
   return parts.length > 0 ? `${relType} ${parts.join('')}` : relType
 }
 
@@ -2604,7 +2606,42 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
             </div>
           )}
 
-          {/* İlişkiler: bu düğüme bağlı kenarlar + A (affinity) / S (strength) değerleri */}
+          {/* Facet'ler: compaction'ın kavrama eklediği bakış açıları */}
+          {Array.isArray(node.facets) && node.facets.length > 0 && (
+            <div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: core,
+                  marginBottom: 8,
+                }}
+              >
+                {t('memoryMap.facets')} · {node.facets.length}
+              </div>
+              {node.facets.map((facet, i) => (
+                <div
+                  key={`${i}-${facet}`}
+                  className="card-detail-row__value is-multiline"
+                  style={{
+                    border: isDarkMode
+                      ? '1px solid rgba(255, 255, 255, 0.08)'
+                      : '1px solid rgba(0, 0, 0, 0.08)',
+                    borderRadius: 10,
+                    padding: '9px 12px',
+                    marginBottom: 6,
+                    fontSize: 13,
+                  }}
+                >
+                  {String(facet)}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* İlişkiler: bu düğüme bağlı kenarlar + A (affinity) / S (strength) / stability değerleri */}
           <div>
             <div
               style={{
@@ -2632,6 +2669,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                 const { core: relDot } = getNeuronColor(rel.otherLabel, rel.otherIsRoot)
                 const aff = formatRelValue(rel.affinity)
                 const str = formatRelValue(rel.strength)
+                const stb = formatRelValue(rel.stability)
                 return (
                   <div
                     key={rel.key}
@@ -2660,6 +2698,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                     <span style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                       {aff != null && <span style={relChipStyle}>Affinity:{aff}</span>}
                       {str != null && <span style={relChipStyle}>Strength:{str}</span>}
+                      {stb != null && <span style={relChipStyle}>Stability:{stb}</span>}
                     </span>
                     <span
                       className="mind-rel-target"
@@ -3417,6 +3456,7 @@ export default function MemoryMapPage() {
         const relType = typeof rawRel === 'object' ? rawRel?.type : rawRel
         const affinity = typeof rawRel === 'object' ? rawRel?.affinity : null
         const strength = typeof rawRel === 'object' ? rawRel?.strength : null
+        const stability = typeof rawRel === 'object' ? rawRel?.stability : null
 
           const linkKey = `${sourceId}-${relType}-${targetId}`
           if (!linksSet.has(linkKey)) {
@@ -3455,8 +3495,8 @@ export default function MemoryMapPage() {
               Boolean(sourceNode?.isRoot && targetNode && targetNode.orbLayer === 0) ||
               Boolean(targetNode?.isRoot && sourceNode && sourceNode.orbLayer === 0)
 
-            // Etiket formatı: OPPOSES (A:0.8)(S:1.2) — A: affinity, S: relationship strength
-            const displayName = buildRelationshipLabel(relType, affinity, strength)
+            // Etiket formatı: OPPOSES (A:0.8)(S:1.2)(St:1.3) — A: affinity, S: strength, St: stability
+            const displayName = buildRelationshipLabel(relType, affinity, strength, stability)
 
             const isRecalledLink = Boolean(sourceNode?.isActive && targetNode?.isActive)
 
@@ -3467,6 +3507,7 @@ export default function MemoryMapPage() {
               relType,
               affinity,
               strength,
+              stability,
               isRecalled: isRecalledLink,
               isCoreLink,
               isLayer2Link,
@@ -3861,6 +3902,7 @@ export default function MemoryMapPage() {
         relType: link.relType,
         affinity: typeof link.affinity === 'number' ? link.affinity : null,
         strength: typeof link.strength === 'number' ? link.strength : null,
+        stability: typeof link.stability === 'number' ? link.stability : null,
         otherId,
         otherName: other?.name || otherId,
         otherLabel: other?.label,

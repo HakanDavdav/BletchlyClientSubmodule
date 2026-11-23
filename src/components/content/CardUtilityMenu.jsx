@@ -8,6 +8,7 @@ export default function CardUtilityMenu({
   onShare,
   onReport,
   onCopyEntryNo,
+  onCopyPostNo,
   isFavourite = false,
   onToggleFavourite,
   favouriteDisabled = false,
@@ -137,6 +138,16 @@ export default function CardUtilityMenu({
             >
               <Copy size={14} />
               {t('card.copy_entry_no')}
+            </DropdownOption>
+          )}
+          {onCopyPostNo && (
+            <DropdownOption
+              role="menuitem"
+              className="dropdown-option-btn--start"
+              onClick={run(onCopyPostNo)}
+            >
+              <Copy size={14} />
+              {t('card.copy_post_no')}
             </DropdownOption>
           )}
         </DropdownPanel>,

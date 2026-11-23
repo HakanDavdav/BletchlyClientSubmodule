@@ -3,6 +3,7 @@ import { searchApi } from '../api/searchApi'
 import useDebouncedValue from './useDebouncedValue'
 
 const take = (list, limit) => (limit ? list.slice(0, limit) : list)
+const UUID_QUERY_RE = /^@?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 async function fetchSuggestions(query, mode, filters, limits) {
   const filterParams = {
@@ -32,6 +33,7 @@ async function fetchSuggestions(query, mode, filters, limits) {
         posts: take(data?.posts || data?.Posts || [], limits.general),
         actors: take(data?.actors || data?.Actors || [], limits.general),
         tribes: take(data?.tribes || data?.Tribes || [], limits.general),
+        entries: take(data?.entries || data?.Entries || [], limits.general),
       }
     }
   }
@@ -56,7 +58,8 @@ export default function useSearchSuggestions(
   { mode = 'general', filters = null, delay = 500, limit, generalLimit, enabled = true } = {}
 ) {
   const trimmed = (query || '').trim()
-  const debounced = useDebouncedValue(trimmed, delay)
+  const isUuid = UUID_QUERY_RE.test(trimmed)
+  const debounced = useDebouncedValue(trimmed, isUuid ? 0 : delay)
   const active = enabled && debounced.length > 0
 
   const { data, isFetching } = useQuery({

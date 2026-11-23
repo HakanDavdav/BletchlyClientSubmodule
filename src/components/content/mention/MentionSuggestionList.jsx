@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
 import ActorMinimalCard from '../../actor/ActorMinimalCard'
 import TribeMinimalCard from '../../tribe/TribeMinimalCard'
+import MinimalContentCard from '../MinimalContentCard'
 import useSearchSuggestions from '../../../hooks/useSearchSuggestions'
 import { MentionTargetType } from '../../../constants/enums'
 import { mentionNodeAttrs } from './mentionUtils'
@@ -28,11 +29,25 @@ export default function MentionSuggestionList({ ref, query, command }) {
     if (!suggestions) return []
     const actors = (suggestions.actors || [])
       .filter((a) => !a.isDeleted && a.profileName)
-      .map((a) => ({ key: `a:${a.actorId}`, attrs: mentionNodeAttrs(MentionTargetType.Actor, a) }))
+      .map((a) => ({ key: `a:${a.actorId}`, group: 'actor', attrs: mentionNodeAttrs(MentionTargetType.Actor, a) }))
     const tribes = (suggestions.tribes || [])
       .filter((tr) => !tr.isDeleted && tr.tribeName)
-      .map((tr) => ({ key: `t:${tr.tribeId}`, attrs: mentionNodeAttrs(MentionTargetType.Tribe, tr) }))
-    return [...actors, ...tribes]
+      .map((tr) => ({ key: `t:${tr.tribeId}`, group: 'tribe', attrs: mentionNodeAttrs(MentionTargetType.Tribe, tr) }))
+    const posts = (suggestions.posts || [])
+      .filter((p) => !p.isDeleted && p.contentItemId)
+      .map((p) => ({
+        key: `p:${p.contentItemId}`,
+        group: 'post',
+        attrs: mentionNodeAttrs(MentionTargetType.Content, { ...p, isPost: true }),
+      }))
+    const entries = (suggestions.entries || [])
+      .filter((e) => !e.isDeleted && e.contentItemId)
+      .map((e) => ({
+        key: `e:${e.contentItemId}`,
+        group: 'entry',
+        attrs: mentionNodeAttrs(MentionTargetType.Content, { ...e, isPost: false }),
+      }))
+    return [...actors, ...tribes, ...posts, ...entries]
   }, [suggestions])
 
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -64,8 +79,10 @@ export default function MentionSuggestionList({ ref, query, command }) {
 
   const width = Math.min(PANEL_WIDTH, window.innerWidth - VIEWPORT_GUTTER * 2)
 
-  const actorItems = items.filter((i) => i.attrs.targetType === MentionTargetType.Actor)
-  const tribeItems = items.filter((i) => i.attrs.targetType === MentionTargetType.Tribe)
+  const actorItems = items.filter((i) => i.group === 'actor')
+  const tribeItems = items.filter((i) => i.group === 'tribe')
+  const postItems = items.filter((i) => i.group === 'post')
+  const entryItems = items.filter((i) => i.group === 'entry')
 
   const renderItem = (item) => {
     const index = items.indexOf(item)
@@ -85,6 +102,8 @@ export default function MentionSuggestionList({ ref, query, command }) {
       >
         {item.attrs.targetType === MentionTargetType.Tribe ? (
           <TribeMinimalCard tribe={item.attrs.entity} variant="inline" clickable={false} />
+        ) : item.attrs.targetType === MentionTargetType.Content ? (
+          <MinimalContentCard content={item.attrs.entity} variant="inline" clickable={false} />
         ) : (
           <ActorMinimalCard actor={item.attrs.entity} variant="inline" clickable={false} />
         )}
@@ -116,6 +135,18 @@ export default function MentionSuggestionList({ ref, query, command }) {
             <div className="mention-suggestion-group">
               <div className="search-suggestion-header">{t('mention.tribes')}</div>
               <div className="minimal-card-list">{tribeItems.map(renderItem)}</div>
+            </div>
+          )}
+          {postItems.length > 0 && (
+            <div className="mention-suggestion-group">
+              <div className="search-suggestion-header">{t('mention.topics')}</div>
+              <div className="minimal-card-list">{postItems.map(renderItem)}</div>
+            </div>
+          )}
+          {entryItems.length > 0 && (
+            <div className="mention-suggestion-group">
+              <div className="search-suggestion-header">{t('mention.entries')}</div>
+              <div className="minimal-card-list">{entryItems.map(renderItem)}</div>
             </div>
           )}
         </>

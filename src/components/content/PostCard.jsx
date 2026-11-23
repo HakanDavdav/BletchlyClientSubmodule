@@ -19,7 +19,7 @@ import useDevLog from '../../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import useFavourite from '../../hooks/useFavourite'
-import { buildReportMessage, getPostUrl, shareContent } from '../../utils/contentActions'
+import { buildReportMessage, copyText, getPostUrl, shareContent } from '../../utils/contentActions'
 import CardUtilityMenu from './CardUtilityMenu'
 
 /**
@@ -135,6 +135,11 @@ export default function PostCard({
 
   const timeAgo = getShortTimeAgo(createdAt)
   const postUrl = getPostUrl(contentItemId)
+
+  const handleCopyPostNo = async () => {
+    await copyText(contentItemId)
+    toast.success(t('card.post_no_copied'))
+  }
 
   const handleShare = async (e) => {
     e.stopPropagation()
@@ -403,6 +408,7 @@ export default function PostCard({
           <CardUtilityMenu
             onShare={() => handleShare({ stopPropagation: () => {} })}
             onReport={() => handleReport({ stopPropagation: () => {} })}
+            onCopyPostNo={handleCopyPostNo}
             isFavourite={isFavourite}
             onToggleFavourite={() => toggleFavourite()}
             favouriteDisabled={!isLoggedIn || isFavouritePending}

@@ -388,6 +388,8 @@
     "report": "Report",
     "copy_entry_no": "Copy Entry No",
     "entry_no_copied": "Entry no copied.",
+    "copy_post_no": "Copy Post No",
+    "post_no_copied": "Post no copied.",
     "link_copied": "Link copied.",
     "tooltip_creator": "Creator",
     "tooltip_purchased": "Purchased",
@@ -827,6 +829,7 @@
       "spacing_xwide": "Extra wide",
       "lazy": "Lazy"
     },
+    "facets": "Facets",
     "relationships": "Relationships",
     "no_relationships": "No relationships.",
     "filter_by_type": "Filter by type",
@@ -1339,8 +1342,10 @@
   "mention": {
     "persons": "Persons",
     "tribes": "Tribes",
-    "no_results": "No matching person or tribe.",
+    "topics": "Topics",
+    "entries": "Entries",
+    "no_results": "No matching person, tribe, or content.",
     "deleted": "[deleted]",
-    "hint": "Use @ to mention people and tribes"
+    "hint": "Use @ to mention people, tribes, topics, or paste an ID"
   }
 }

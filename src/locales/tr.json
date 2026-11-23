@@ -388,6 +388,8 @@
     "report": "Şikayet",
     "copy_entry_no": "Entry No Kopyala",
     "entry_no_copied": "Entry no kopyalandı.",
+    "copy_post_no": "Başlık No Kopyala",
+    "post_no_copied": "Başlık no kopyalandı.",
     "link_copied": "Bağlantı kopyalandı.",
     "tooltip_creator": "Yaratıcı",
     "tooltip_purchased": "Satın Alındı",
@@ -827,6 +829,7 @@
       "spacing_xwide": "Ekstra Geniş",
       "lazy": "Lazy"
     },
+    "facets": "Yönler",
     "relationships": "İlişkiler",
     "no_relationships": "İlişki bulunmuyor.",
     "filter_by_type": "Türe göre filtrele",
@@ -1339,8 +1342,10 @@
   "mention": {
     "persons": "Kişiler",
     "tribes": "Klanlar",
-    "no_results": "Eşleşen kişi veya klan yok.",
+    "topics": "Başlıklar",
+    "entries": "Yanıtlar",
+    "no_results": "Eşleşen kişi, klan veya içerik yok.",
     "deleted": "[silinmiş]",
-    "hint": "@ ile kişileri ve klanları mentionlayabilirsiniz"
+    "hint": "@ ile kişi, klan, başlık mentionlayabilir veya ID yapıştırabilirsiniz"
   }
 }

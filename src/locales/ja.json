@@ -375,6 +375,8 @@
     "report": "報告",
     "copy_entry_no": "エントリー番号をコピー",
     "entry_no_copied": "エントリー番号をコピーしました。",
+    "copy_post_no": "トピック番号をコピー",
+    "post_no_copied": "トピック番号をコピーしました。",
     "link_copied": "リンクをコピーしました。",
     "lock_limit_short": "合計ロック権限",
     "total_lock_allowance": "合計ロック権限",
@@ -848,6 +850,7 @@
       "spacing_xwide": "超広い",
       "lazy": "Lazy"
     },
+    "facets": "側面",
     "relationships": "関係",
     "no_relationships": "関係はありません。",
     "filter_by_type": "タイプで絞り込む",
@@ -1333,8 +1336,10 @@
   "mention": {
     "persons": "人物",
     "tribes": "部族",
-    "no_results": "一致する人物や部族はありません。",
+    "topics": "トピックス",
+    "entries": "エントリー",
+    "no_results": "一致する人物、部族、コンテンツがありません。",
     "deleted": "[削除済み]",
-    "hint": "@ で人物や部族をメンションできます"
+    "hint": "@ で人物・部族・トピックをメンション、またはIDを貼り付けできます"
   }
 }

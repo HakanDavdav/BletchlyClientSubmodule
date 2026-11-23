@@ -7,15 +7,34 @@ const TOKEN_PATTERN = /@<(\d+)>/g
 export const MENTION_NODE = 'mention'
 
 export function mentionTargetId(mention) {
-  return mention.targetType === MentionTargetType.Tribe ? mention.tribe?.tribeId : mention.actor?.actorId
+  if (mention.targetType === MentionTargetType.Tribe) return mention.tribe?.tribeId
+  if (mention.targetType === MentionTargetType.Content) {
+    return mention.post?.contentItemId || mention.entry?.contentItemId
+  }
+  return mention.actor?.actorId
 }
 
 export function mentionTargetName(mention) {
-  return mention.targetType === MentionTargetType.Tribe ? mention.tribe?.tribeName : mention.actor?.profileName
+  if (mention.targetType === MentionTargetType.Tribe) return mention.tribe?.tribeName
+  if (mention.targetType === MentionTargetType.Content) {
+    const id = mentionTargetId(mention)
+    return (
+      mention.post?.title ||
+      mention.entry?.contentPreview ||
+      mention.entry?.title ||
+      (id ? `#${id.slice(0, 8)}` : '')
+    )
+  }
+  return mention.actor?.profileName
 }
 
 function mentionIsRenderable(mention) {
-  const entity = mention.targetType === MentionTargetType.Tribe ? mention.tribe : mention.actor
+  const entity =
+    mention.targetType === MentionTargetType.Tribe
+      ? mention.tribe
+      : mention.targetType === MentionTargetType.Content
+        ? mention.post || mention.entry
+        : mention.actor
   return Boolean(entity && !entity.isDeleted && mentionTargetName(mention))
 }
 
@@ -56,10 +75,28 @@ export function mentionsToPlainText(text, mentions, deletedLabel) {
 }
 
 export function mentionNodeAttrs(targetType, entity) {
-  const isTribe = targetType === MentionTargetType.Tribe
+  if (targetType === MentionTargetType.Tribe) {
+    return {
+      id: entity.tribeId,
+      label: entity.tribeName,
+      targetType,
+      entity,
+    }
+  }
+  if (targetType === MentionTargetType.Content) {
+    return {
+      id: entity.contentItemId,
+      label:
+        entity.title ||
+        entity.contentPreview ||
+        (entity.contentItemId ? `#${entity.contentItemId.slice(0, 8)}` : ''),
+      targetType,
+      entity,
+    }
+  }
   return {
-    id: isTribe ? entity.tribeId : entity.actorId,
-    label: isTribe ? entity.tribeName : entity.profileName,
+    id: entity.actorId,
+    label: entity.profileName,
     targetType,
     entity,
   }
@@ -75,9 +112,19 @@ export function contentToDoc(text, mentions, deletedLabel) {
         if (typeof segment === 'string') return { type: 'text', text: segment }
         if (segment.deleted) return { type: 'text', text: deletedLabel }
         const { mention } = segment
+        const entity =
+          mention.targetType === MentionTargetType.Tribe
+            ? mention.tribe
+            : mention.targetType === MentionTargetType.Content
+              ? mention.post
+                ? { ...mention.post, isPost: true }
+                : mention.entry
+                  ? { ...mention.entry, isPost: false }
+                  : null
+              : mention.actor
         return {
           type: MENTION_NODE,
-          attrs: mentionNodeAttrs(mention.targetType, mention.targetType === MentionTargetType.Tribe ? mention.tribe : mention.actor),
+          attrs: mentionNodeAttrs(mention.targetType, entity),
         }
       })
       return content.length > 0 ? { type: 'paragraph', content } : { type: 'paragraph' }
@@ -112,7 +159,11 @@ export function docToPayload(doc) {
             dto:
               targetType === MentionTargetType.Tribe
                 ? { targetType, localKey, tribe: entity }
-                : { targetType, localKey, actor: entity },
+                : targetType === MentionTargetType.Content
+                  ? entity?.isPost || (entity?.title && !entity?.contentPreview)
+                    ? { targetType, localKey, post: entity }
+                    : { targetType, localKey, entry: entity }
+                  : { targetType, localKey, actor: entity },
           }
           byTarget.set(key, entry)
         }

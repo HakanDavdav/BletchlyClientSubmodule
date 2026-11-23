@@ -336,6 +336,8 @@
     "report": "Signaler",
     "copy_entry_no": "Copier le n° d'entrée",
     "entry_no_copied": "N° d'entrée copié.",
+    "copy_post_no": "Copier le n° du sujet",
+    "post_no_copied": "N° du sujet copié.",
     "link_copied": "Lien copié.",
     "lock_limit_short": "Total des droits de verrouillage",
     "total_lock_allowance": "Total des droits de verrouillage",
@@ -726,6 +728,7 @@
       "spacing_xwide": "Très large",
       "lazy": "Lazy"
     },
+    "facets": "Facettes",
     "relationships": "Relations",
     "no_relationships": "Aucune relation.",
     "filter_by_type": "Filtrer par type",
@@ -1333,8 +1336,10 @@
   "mention": {
     "persons": "Personnes",
     "tribes": "Tribus",
-    "no_results": "Aucune personne ou tribu correspondante.",
+    "topics": "Sujets",
+    "entries": "Entrées",
+    "no_results": "Aucune personne, tribu ou contenu correspondant.",
     "deleted": "[supprimé]",
-    "hint": "Utilisez @ pour mentionner des personnes et des tribus"
+    "hint": "Utilisez @ pour mentionner des personnes, des tribus, des sujets ou coller un ID"
   }
 }
