@@ -27,6 +27,7 @@ export default function PersonalityCardPage() {
 
   const [isCreating, setIsCreating] = useState(false)
   const [editingCard, setEditingCard] = useState(null)
+  const [editorMentionDtos, setEditorMentionDtos] = useState([])
   const lastHandledKeyRef = useRef(null)
   const [formData, setFormData] = useState({
     cardName: '',
@@ -106,6 +107,7 @@ export default function PersonalityCardPage() {
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
       useMyEntitiesStore.getState().fetchMyCards()
       setIsCreating(false)
+      setEditorMentionDtos([])
       setFormData({
         cardName: '',
         personalityPrompt: '',
@@ -117,7 +119,10 @@ export default function PersonalityCardPage() {
     },
   })
 
-  const handlePersonalityCardChange = (field, value, mentions) => {
+  const handlePersonalityCardChange = (field, value, mentions, mentionDtos) => {
+    if (field === 'prompt') {
+      setEditorMentionDtos(mentionDtos ?? [])
+    }
     setFormData((current) => ({
       ...current,
       cardName: field === 'cardName' ? value : current.cardName,
@@ -241,6 +246,7 @@ export default function PersonalityCardPage() {
               variant="editor"
               editorCardName={formData.cardName}
               editorPrompt={formData.personalityPrompt}
+              editorMentions={editorMentionDtos}
               editorImageUrl={formData.imageUrl}
               editorConfirmed={formData.personalityCardConfirmed}
               disabled={createMutation.isPending}

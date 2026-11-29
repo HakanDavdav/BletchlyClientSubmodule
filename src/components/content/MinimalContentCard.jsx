@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import InlineCardShell from '../common/InlineCardShell'
 import ActorAvatar from '../actor/ActorAvatar'
 import TwemojiText from '../common/TwemojiText'
+import { mentionsToPlainText } from './mention/mentionUtils'
 import { getShortTimeAgo } from '../../utils/formatTime'
 
 export default function MinimalContentCard({
@@ -25,11 +26,18 @@ export default function MinimalContentCard({
   const id = item?.contentItemId || null
   const isDeleted = !item || Boolean(item.isDeleted) || !id
 
+  const resolvedPreview =
+    !isPost && item?.contentPreview
+      ? item.mentions?.length
+        ? mentionsToPlainText(item.contentPreview, item.mentions, t('mention.deleted'))
+        : item.contentPreview
+      : null
+
   const rawLabel = isDeleted
     ? fallbackLabel || t('mention.deleted')
     : isPost
       ? item.title || `#${id.slice(0, 8)}`
-      : item.contentPreview || item.title || `#${id.slice(0, 8)}`
+      : resolvedPreview || item.title || `#${id.slice(0, 8)}`
 
   const label = rawLabel || t('card.untitled')
   const to = clickable && !isDeleted && id ? (isPost ? `/post?postId=${id}` : `/entry?contentItemId=${id}`) : null

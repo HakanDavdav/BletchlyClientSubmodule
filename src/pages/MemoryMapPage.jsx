@@ -17,6 +17,42 @@ import { formatMultiplier } from '../components/common/MemoryTuningSlider'
 import { formatDateTime } from '../utils/formatDate'
 import { RotateCcwClock } from '../components/common/icons'
 import ModalPortal from '../components/common/ModalPortal'
+import MentionText from '../components/content/mention/MentionText'
+import ActorMinimalCard from '../components/actor/ActorMinimalCard'
+import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
+import { MentionTargetType } from '../constants/enums'
+
+function buildNodeMentions(node, resolvedEntities) {
+  if (!node?.localIdMap || typeof node.localIdMap !== 'string') return []
+  try {
+    const parsed = JSON.parse(node.localIdMap)
+    if (!parsed || typeof parsed !== 'object') return []
+    const actors = resolvedEntities?.actor || {}
+    const tribes = resolvedEntities?.tribe || {}
+    const posts = resolvedEntities?.post || {}
+    const entries = resolvedEntities?.entry || {}
+    return Object.entries(parsed).map(([k, entry]) => {
+      const localKey = Number(k)
+      const rawType = entry?.Type ?? entry?.type
+      const normalizedType = typeof rawType === 'string' ? rawType.toLowerCase() : rawType
+      const id = String(entry?.Id ?? entry?.id ?? '').toLowerCase()
+      if (normalizedType === 'tribe' || normalizedType === MentionTargetType.Tribe) {
+        return { targetType: MentionTargetType.Tribe, localKey, tribe: tribes[id] || null }
+      }
+      if (normalizedType === 'content' || normalizedType === MentionTargetType.Content) {
+        return {
+          targetType: MentionTargetType.Content,
+          localKey,
+          post: posts[id] || null,
+          entry: entries[id] || null,
+        }
+      }
+      return { targetType: MentionTargetType.Actor, localKey, actor: actors[id] || null }
+    })
+  } catch {
+    return []
+  }
+}
 
 export function getNodeLabelText(label, isRoot = false, isTribeContext = false) {
   if (isRoot) {
@@ -2342,6 +2378,20 @@ function updateCapillaryPosition(obj, { start, end }, link) {
 const TOPBAR_HEIGHT = 'var(--topbar-height)'
 
 function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships = [], onNavigate }) {
+  const hasEntityRefs = Boolean(node?.localIdMap || node?.localImportantId)
+  const { data: resolvedEntities = null } = useQuery({
+    queryKey: ['memoryNodeEntities', node?.id, node?.localImportantId, node?.localIdMap],
+    queryFn: async () => {
+      const res = await actorApi.resolveMemoryNodeEntities({
+        localImportantId: node.localImportantId ?? null,
+        localImportantType: node.localImportantType ?? null,
+        localIdMap: node.localIdMap ?? null,
+      })
+      return res?.data?.succeeded ? res.data.data : null
+    },
+    enabled: hasEntityRefs,
+    staleTime: 5 * 60 * 1000,
+  })
   const { t } = useTranslation()
   const { isDarkMode } = useThemeStore()
   const isRoot =
@@ -2350,6 +2400,12 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
     Boolean(node.isRoot) ||
     (node.label === 'Tribe' && node.isRoot)
   const { core, glow } = getNeuronColor(node.label, isRoot)
+  const nodeMentions = useMemo(() => buildNodeMentions(node, resolvedEntities), [node, resolvedEntities])
+  const impId = typeof node.localImportantId === 'string' ? node.localImportantId.toLowerCase() : ''
+  const impType = typeof node.localImportantType === 'string' ? node.localImportantType.toLowerCase() : ''
+  const importantActor = impId && impType === 'actor' ? resolvedEntities?.actor?.[impId] || null : null
+  const importantTribe = impId && impType === 'tribe' ? resolvedEntities?.tribe?.[impId] || null : null
+  const isImportantDeleted = Boolean(impId && (impType === 'actor' || impType === 'tribe') && !importantActor && !importantTribe)
 
   const relChipStyle = {
     fontSize: 11,
@@ -2412,6 +2468,12 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
         'duplicateLeader',
         'duplicateFollowers',
         'duplicateOffset',
+        'localIdMap',
+        'localImportantId',
+        'localImportantType',
+        'referencedId',
+        'referencedType',
+        'resolvedEntities',
       ].includes(key) ||
       typeof value === 'object'
     )
@@ -2513,6 +2575,23 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                   [{t('memoryMap.version')} : {node.personaVersion || 1}]
                 </span>
               </div>
+              {(importantActor || importantTribe || isImportantDeleted) && (
+                <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {importantActor && <ActorMinimalCard actor={importantActor} variant="inline" />}
+                  {importantTribe && <TribeMinimalCard tribe={importantTribe} variant="inline" />}
+                  {isImportantDeleted && (
+                    <span
+                      style={{
+                        fontSize: 12,
+                        color: isDarkMode ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.5)',
+                        fontStyle: 'italic',
+                      }}
+                    >
+                      {t('mention.deleted')}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <button
@@ -2590,7 +2669,9 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                     ? <span className="date-text">{formatDateTime(value)}</span>
                     : key === 'embeddingPreview' && Array.isArray(value)
                       ? <span style={{ fontFamily: 'monospace', fontSize: 11.5, wordBreak: 'break-all', opacity: 0.9 }}>{value.map((v) => Number(v).toFixed(3)).join(', ')}, ...</span>
-                      : String(value)
+                      : key === 'description'
+                        ? <MentionText text={String(value)} mentions={nodeMentions} />
+                        : String(value)
                 return (
                   <div key={key} className="card-detail-row">
                     <div className="card-detail-row__label">
@@ -2635,7 +2716,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                     fontSize: 13,
                   }}
                 >
-                  {String(facet)}
+                  <MentionText text={String(facet)} mentions={nodeMentions} />
                 </div>
               ))}
             </div>

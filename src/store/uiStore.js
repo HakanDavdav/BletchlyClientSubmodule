@@ -23,7 +23,7 @@ const useUIStore = create(
   persist(
     (set) => ({
       // ─── Left Panel ───────────────────────────────────────────────────────────
-      activeLeftCacheType: 'recent',
+      activeLeftCacheType: 'trending',
       setActiveLeftCacheType: (type) => set({ activeLeftCacheType: type }),
       activeLeftTopicType: null,
       setActiveLeftTopicType: (topicType) => set({ activeLeftTopicType: topicType }),

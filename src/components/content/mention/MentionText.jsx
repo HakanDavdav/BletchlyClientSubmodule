@@ -7,7 +7,7 @@ import { MentionTargetType } from '../../../constants/enums'
 import { splitContentByMentions } from './mentionUtils'
 
 /**
- * Renders stored text with its "@<n>" mention tokens replaced by inline actor/tribe cards.
+ * Renders stored text with its "@[n,actor]" / "@[n,tribe]" / "@[n,content]" mention tokens replaced by inline cards.
  * Tokens of deleted (or no longer existing) targets render as the "deleted" label.
  */
 export default function MentionText({ text, mentions }) {

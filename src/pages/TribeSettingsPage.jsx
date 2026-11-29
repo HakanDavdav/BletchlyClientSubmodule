@@ -56,6 +56,7 @@ export default function TribeSettingsPage() {
     topicTypes: [],
     personalityCardName: '',
     personalityCardPrompt: '',
+    personalityCardMentions: [],
     personalityCardConfirmed: false,
     personalityCardLocked: false,
   })
@@ -142,6 +143,11 @@ export default function TribeSettingsPage() {
         recallPathLimitMultiplier: tribe.recallPathLimitMultiplier ?? 1,
         incubationPeriodMultiplier: tribe.incubationPeriodMultiplier ?? 1,
         topicTypes: mappedTopicTypes,
+        personalityCardName: '',
+        personalityCardPrompt: '',
+        personalityCardMentions: [],
+        personalityCardConfirmed: false,
+        personalityCardLocked: false,
       })
       const assignedCards = tribe.personalityCards || []
       setSelectedCardIds(assignedCards.map(normalizeCardId).filter(Boolean))
@@ -262,11 +268,12 @@ export default function TribeSettingsPage() {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
-  const handlePersonalityCardChange = (field, value) => {
+  const handlePersonalityCardChange = (field, value, mentions) => {
     setFormData((current) => ({
       ...current,
       personalityCardName: field === 'cardName' ? value : current.personalityCardName,
       personalityCardPrompt: field === 'prompt' ? value : current.personalityCardPrompt,
+      personalityCardMentions: field === 'prompt' ? mentions ?? [] : current.personalityCardMentions,
       personalityCardConfirmed: false,
     }))
   }
@@ -328,6 +335,7 @@ export default function TribeSettingsPage() {
     const {
       personalityCardName,
       personalityCardPrompt,
+      personalityCardMentions,
       personalityCardConfirmed,
       personalityCardLocked,
       ...base
@@ -344,6 +352,7 @@ export default function TribeSettingsPage() {
       ),
       personalityCardName: personalityCardConfirmed ? personalityCardName : null,
       personalityCardPrompt: personalityCardConfirmed ? personalityCardPrompt : null,
+      personalityCardMentions: personalityCardConfirmed ? personalityCardMentions || [] : null,
       lockPersonalityCard: personalityCardConfirmed ? Boolean(personalityCardLocked) : false,
     })
   }

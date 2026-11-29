@@ -1,8 +1,14 @@
 import { MentionTargetType } from '../../../constants/enums'
 
-// Stored mention format (same as the backend MentionRenderer): the text carries "@<n>" tokens, and n is the
-// localKey of the content item's / card's mention that holds the target.
-const TOKEN_PATTERN = /@<(\d+)>/g
+// Stored mention format (same as the backend DynamicMentionRenderer): the text carries "@[n,actor]", "@[n,tribe]",
+// or "@[n,content]" tokens, and n is the localKey of the owner's mention that holds the target.
+const TOKEN_PATTERN = /@\[(\d+),(actor|tribe|content)\]/gi
+
+function targetTypeToken(targetType) {
+  if (targetType === MentionTargetType.Tribe) return 'tribe'
+  if (targetType === MentionTargetType.Content) return 'content'
+  return 'actor'
+}
 
 export const MENTION_NODE = 'mention'
 
@@ -18,9 +24,13 @@ export function mentionTargetName(mention) {
   if (mention.targetType === MentionTargetType.Tribe) return mention.tribe?.tribeName
   if (mention.targetType === MentionTargetType.Content) {
     const id = mentionTargetId(mention)
+    const preview =
+      mention.entry?.contentPreview && mention.entry?.mentions?.length
+        ? mentionsToPlainText(mention.entry.contentPreview, mention.entry.mentions, '[deleted]')
+        : mention.entry?.contentPreview
     return (
       mention.post?.title ||
-      mention.entry?.contentPreview ||
+      preview ||
       mention.entry?.title ||
       (id ? `#${id.slice(0, 8)}` : '')
     )
@@ -44,8 +54,8 @@ export function mentionDtosToInputs(mentions) {
 }
 
 /**
- * Splits stored text into text segments and mention segments by its "@<n>" tokens. A token whose mention is
- * missing or whose target is deleted becomes { deleted: true }.
+ * Splits stored text into text segments and mention segments by its "@[n,actor]" / "@[n,tribe]" / "@[n,content]" tokens.
+ * A token whose mention is missing, mismatched in type, or whose target is deleted becomes { deleted: true }.
  * @returns {Array<string | {mention: object} | {deleted: true}>}
  */
 export function splitContentByMentions(text, mentions) {
@@ -57,7 +67,8 @@ export function splitContentByMentions(text, mentions) {
   for (const match of text.matchAll(TOKEN_PATTERN)) {
     if (match.index > cursor) segments.push(text.slice(cursor, match.index))
     const mention = byKey.get(Number(match[1]))
-    segments.push(mention && mentionIsRenderable(mention) ? { mention } : { deleted: true })
+    const typeMatches = mention && targetTypeToken(mention.targetType) === match[2].toLowerCase()
+    segments.push(typeMatches && mentionIsRenderable(mention) ? { mention } : { deleted: true })
     cursor = match.index + match[0].length
   }
   if (cursor < text.length) segments.push(text.slice(cursor))
@@ -84,11 +95,15 @@ export function mentionNodeAttrs(targetType, entity) {
     }
   }
   if (targetType === MentionTargetType.Content) {
+    const preview =
+      entity.contentPreview && entity.mentions?.length
+        ? mentionsToPlainText(entity.contentPreview, entity.mentions, '[deleted]')
+        : entity.contentPreview
     return {
       id: entity.contentItemId,
       label:
         entity.title ||
-        entity.contentPreview ||
+        preview ||
         (entity.contentItemId ? `#${entity.contentItemId.slice(0, 8)}` : ''),
       targetType,
       entity,
@@ -134,11 +149,11 @@ export function contentToDoc(text, mentions, deletedLabel) {
 
 /**
  * TipTap document -> request payload.
- * - content: plain text where each mention chip is "@<n>". n is assigned per target in order of first
- *   appearance, so the same target mentioned twice shares one n. A literal "@<n>" typed as text is broken
- *   with a zero-width space so it is never read as a token.
+ * - content: plain text where each mention chip is "@[n,actor]", "@[n,tribe]", or "@[n,content]". n is assigned per target
+ *   in order of first appearance, so the same target mentioned twice shares one n. A literal "@[n,type]" typed as text is
+ *   broken with a zero-width space so it is never read as a token.
  * - mentions: [{ targetType, targetId, localKey }] for the API
- * - mentionDtos: [{ targetType, localKey, actor | tribe }] for optimistic local rendering
+ * - mentionDtos: [{ targetType, localKey, actor | tribe | post | entry }] for optimistic local rendering
  */
 export function docToPayload(doc) {
   const lines = []
@@ -167,10 +182,10 @@ export function docToPayload(doc) {
           }
           byTarget.set(key, entry)
         }
-        line += `@<${entry.localKey}>`
+        line += `@[${entry.localKey},${targetTypeToken(targetType)}]`
         return
       }
-      line += (child.text || '').replace(TOKEN_PATTERN, '@​<$1>')
+      line += (child.text || '').replace(TOKEN_PATTERN, '@[\u200B$1,$2]')
     })
     lines.push(line)
   })

@@ -56,6 +56,7 @@ export default function PersonalityCard({
   variant = 'default',
   editorCardName = '',
   editorPrompt = '',
+  editorMentions = null,
   editorImageUrl = '',
   editorConfirmed = false,
   showValidation = false,
@@ -369,7 +370,10 @@ export default function PersonalityCard({
           <MentionEditor
             className="personality-card-editor__prompt"
             initialContent={editorPrompt}
-            onChange={({ content, mentions }) => onEditorChange?.('prompt', content, mentions)}
+            initialMentions={editorMentions}
+            onChange={({ content, mentions, mentionDtos }) =>
+              onEditorChange?.('prompt', content, mentions, mentionDtos)
+            }
             placeholder={t('card.personality_prompt_placeholder')}
             disabled={disabled || editorConfirmed}
             invalid={(showValidation && !editorPrompt.trim()) || editorPrompt.length > 2000}
@@ -458,7 +462,7 @@ export default function PersonalityCard({
     card?.ownership?.originalCard?.cardHint ||
     card?.ownership?.originalCard?.personalityPrompt ||
     ''
-  // Mentions belong to the prompt (only the creator receives them); tokens without a match stay plain text.
+  // Creator receives all prompt mentions; non-creators receive only the subset referenced in cardHint.
   const promptMentions = card?.mentions || card?.card?.mentions || card?.ownership?.originalCard?.mentions || null
   const rawTags =
     card?.cardTags ||

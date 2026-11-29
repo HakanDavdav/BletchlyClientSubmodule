@@ -25,15 +25,16 @@ export default function useDrawerSwipe({
   isOpen,
   onOpen,
   onClose,
+  enableOpenSwipe = true,
   edgeWidth = 28,
   openThreshold = 60,
   closeThreshold = 80,
   flickThreshold = 36,
   flickVelocity = 0.55,
 }) {
-  // Açma jesti: sol kenardan sağa sürükle
+  // Açma jesti: sol kenardan sağa sürükle (yalnızca standalone/app modunda aktif)
   useEffect(() => {
-    if (isOpen) return undefined
+    if (!enableOpenSwipe || isOpen) return undefined
     let active = false
     let mode = null
     let startX = 0
@@ -107,7 +108,7 @@ export default function useDrawerSwipe({
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
     }
-  }, [isOpen, onOpen, edgeWidth, openThreshold])
+  }, [enableOpenSwipe, isOpen, onOpen, edgeWidth, openThreshold])
 
   // Kapatma jesti: drawer üzerinde sola sürükle (parmağı takip eder)
   useEffect(() => {

@@ -44,8 +44,8 @@ export default function PostDetailPage() {
 
   const [page, setPage] = useState(1)
 
-  // Backend'de LoadPostEntryModules sayfa başına sabit 18 ana entry getirir.
-  const inferredPerPage = 18
+  // Backend'de LoadPostEntryModules sayfa başına sabit 16 ana entry getirir.
+  const inferredPerPage = 16
 
   const {
     data: entriesData,

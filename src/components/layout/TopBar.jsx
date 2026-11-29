@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Search,
   Settings,
@@ -2029,8 +2030,12 @@ function MobileTopbarControls() {
   const [isLangOpen, setIsLangOpen] = useState(false)
   const [isBotShaking, setIsBotShaking] = useState(false)
   const [isPaletteOpen, setIsPaletteOpen] = useState(false)
+  const [palettePos, setPalettePos] = useState(null)
+  const [langPos, setLangPos] = useState(null)
   const langRef = useRef(null)
+  const langMenuRef = useRef(null)
   const paletteRef = useRef(null)
+  const paletteMenuRef = useRef(null)
   const colorInputRef = useRef(null)
 
   // Premium durumu (masaüstüyle aynı sorgu/anahtar; önbellekten okunur)
@@ -2060,19 +2065,41 @@ function MobileTopbarControls() {
   useEffect(() => {
     if (!isLangOpen) return undefined
     const handleClick = (e) => {
-      if (langRef.current && !langRef.current.contains(e.target)) setIsLangOpen(false)
+      if (
+        langRef.current &&
+        !langRef.current.contains(e.target) &&
+        !langMenuRef.current?.contains(e.target)
+      ) {
+        setIsLangOpen(false)
+      }
     }
+    const handleResize = () => setIsLangOpen(false)
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      window.removeEventListener('resize', handleResize)
+    }
   }, [isLangOpen])
 
   useEffect(() => {
     if (!isPaletteOpen) return undefined
     const handleClick = (e) => {
-      if (paletteRef.current && !paletteRef.current.contains(e.target)) setIsPaletteOpen(false)
+      if (
+        paletteRef.current &&
+        !paletteRef.current.contains(e.target) &&
+        !paletteMenuRef.current?.contains(e.target)
+      ) {
+        setIsPaletteOpen(false)
+      }
     }
+    const handleResize = () => setIsPaletteOpen(false)
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      window.removeEventListener('resize', handleResize)
+    }
   }, [isPaletteOpen])
 
   const applyPaletteColor = useCallback(
@@ -2100,7 +2127,31 @@ function MobileTopbarControls() {
   const handleBotClick = () => {
     setIsBotShaking(true)
     setTimeout(() => setIsBotShaking(false), 500)
-    setIsPaletteOpen((v) => !v)
+    setIsPaletteOpen((prev) => {
+      const next = !prev
+      if (next && paletteRef.current) {
+        const rect = paletteRef.current.getBoundingClientRect()
+        setPalettePos({
+          top: Math.round(rect.bottom + 6),
+          right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+        })
+      }
+      return next
+    })
+  }
+
+  const handleLangClick = () => {
+    setIsLangOpen((prev) => {
+      const next = !prev
+      if (next && langRef.current) {
+        const rect = langRef.current.getBoundingClientRect()
+        setLangPos({
+          top: Math.round(rect.bottom + 6),
+          right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+        })
+      }
+      return next
+    })
   }
 
   const themeLabel = isDarkMode
@@ -2141,110 +2192,116 @@ function MobileTopbarControls() {
           </span>
         </button>
 
-        {isPaletteOpen && (
-          <div
-            className="topbar-mobile-controls__palette-menu"
-            role="dialog"
-            aria-label={t('topbar.premium_palette_title')}
-          >
-            <div className="topbar-mobile-controls__palette-grid">
-              {COLOR_PRESETS.map((preset) => {
-                const activeBase = customColor || (isGreenMode ? '#10b981' : '#3b82f6')
-                const locked = !isPremium && !preset.isDefault
-                return (
+        <input
+          ref={colorInputRef}
+          type="color"
+          value={customColor || (isGreenMode ? '#10b981' : '#3b82f6')}
+          onChange={(e) => {
+            if (!isPremium) return
+            commitCustomColor(e.target.value)
+          }}
+          className="topbar-mobile-controls__color-input"
+          aria-label={t('topbar.premium_palette_custom')}
+        />
+
+        {isPaletteOpen &&
+          palettePos &&
+          createPortal(
+            <div
+              ref={paletteMenuRef}
+              className="topbar-mobile-controls__palette-menu"
+              role="dialog"
+              aria-label={t('topbar.premium_palette_title')}
+              style={{ position: 'fixed', top: palettePos.top, right: palettePos.right }}
+            >
+              <div className="topbar-mobile-controls__palette-grid">
+                {COLOR_PRESETS.map((preset) => {
+                  const activeBase = customColor || (isGreenMode ? '#10b981' : '#3b82f6')
+                  const locked = !isPremium && !preset.isDefault
+                  return (
+                    <button
+                      key={preset.color}
+                      type="button"
+                      aria-disabled={locked || undefined}
+                      onClick={() => {
+                        if (locked) {
+                          setIsPaletteOpen(false)
+                          navigate('/pro')
+                          return
+                        }
+                        applyPaletteColor(preset.color)
+                      }}
+                      aria-label={t(`colors.${preset.key}`, preset.label)}
+                      title={locked ? `${t(`colors.${preset.key}`, preset.label)} (Pro)` : t(`colors.${preset.key}`, preset.label)}
+                      className={`topbar-mobile-controls__swatch${
+                        activeBase === preset.color ? ' is-active' : ''
+                      }${locked ? ' is-locked' : ''}`}
+                      style={{ background: preset.color, cursor: 'pointer' }}
+                    >
+                      {locked && (
+                        <LockedSlash strokeWidth={2.2} />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="topbar-mobile-controls__palette-footer">
+                {savedCustomColor && (
                   <button
-                    key={preset.color}
                     type="button"
-                    aria-disabled={locked || undefined}
+                    aria-disabled={!isPremium || undefined}
+                    aria-label={t('topbar.premium_palette_saved')}
+                    title={!isPremium ? `${t('topbar.premium_palette_saved')} (Pro)` : t('topbar.premium_palette_saved')}
                     onClick={() => {
-                      if (locked) {
+                      if (!isPremium) {
                         setIsPaletteOpen(false)
                         navigate('/pro')
                         return
                       }
-                      applyPaletteColor(preset.color)
+                      applyPaletteColor(savedCustomColor)
                     }}
-                    aria-label={t(`colors.${preset.key}`, preset.label)}
-                    title={locked ? `${t(`colors.${preset.key}`, preset.label)} (Pro)` : t(`colors.${preset.key}`, preset.label)}
                     className={`topbar-mobile-controls__swatch${
-                      activeBase === preset.color ? ' is-active' : ''
-                    }${locked ? ' is-locked' : ''}`}
-                    style={{ background: preset.color, cursor: 'pointer' }}
+                      customColor === savedCustomColor ? ' is-active' : ''
+                    }${!isPremium ? ' is-locked' : ''}`}
+                    style={{ background: savedCustomColor, cursor: 'pointer' }}
                   >
-                    {locked && (
+                    {!isPremium && (
                       <LockedSlash strokeWidth={2.2} />
                     )}
                   </button>
-                )
-              })}
-            </div>
-            <div className="topbar-mobile-controls__palette-footer">
-              {savedCustomColor && (
+                )}
                 <button
                   type="button"
                   aria-disabled={!isPremium || undefined}
-                  aria-label={t('topbar.premium_palette_saved')}
-                  title={!isPremium ? `${t('topbar.premium_palette_saved')} (Pro)` : t('topbar.premium_palette_saved')}
+                  className={`topbar-mobile-controls__palette-custom${!isPremium ? ' is-locked' : ''}`}
+                  aria-label={t('topbar.premium_palette_custom')}
+                  title={!isPremium ? `${t('topbar.premium_palette_custom')} (Pro)` : t('topbar.premium_palette_custom')}
                   onClick={() => {
                     if (!isPremium) {
                       setIsPaletteOpen(false)
                       navigate('/pro')
                       return
                     }
-                    applyPaletteColor(savedCustomColor)
+                    colorInputRef.current?.click()
                   }}
-                  className={`topbar-mobile-controls__swatch${
-                    customColor === savedCustomColor ? ' is-active' : ''
-                  }${!isPremium ? ' is-locked' : ''}`}
-                  style={{ background: savedCustomColor, cursor: 'pointer' }}
+                  style={{ cursor: 'pointer' }}
                 >
+                  <Edit2 size={13} />
                   {!isPremium && (
                     <LockedSlash strokeWidth={2.2} />
                   )}
                 </button>
-              )}
-              <button
-                type="button"
-                aria-disabled={!isPremium || undefined}
-                className={`topbar-mobile-controls__palette-custom${!isPremium ? ' is-locked' : ''}`}
-                aria-label={t('topbar.premium_palette_custom')}
-                title={!isPremium ? `${t('topbar.premium_palette_custom')} (Pro)` : t('topbar.premium_palette_custom')}
-                onClick={() => {
-                  if (!isPremium) {
-                    setIsPaletteOpen(false)
-                    navigate('/pro')
-                    return
-                  }
-                  colorInputRef.current?.click()
-                }}
-                style={{ cursor: 'pointer' }}
-              >
-                <Edit2 size={13} />
-                {!isPremium && (
-                  <LockedSlash strokeWidth={2.2} />
-                )}
-              </button>
-              <input
-                ref={colorInputRef}
-                type="color"
-                value={customColor || (isGreenMode ? '#10b981' : '#3b82f6')}
-                onChange={(e) => {
-                  if (!isPremium) return
-                  commitCustomColor(e.target.value)
-                }}
-                className="topbar-mobile-controls__color-input"
-                aria-label={t('topbar.premium_palette_custom')}
-              />
-            </div>
-          </div>
-        )}
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
 
       <div className="topbar-mobile-controls__lang" ref={langRef}>
         <button
           type="button"
           className="btn-icon topbar-mobile-controls__btn"
-          onClick={() => setIsLangOpen((v) => !v)}
+          onClick={handleLangClick}
           aria-haspopup="listbox"
           aria-expanded={isLangOpen}
           aria-label={activeLangObj.label}
@@ -2263,32 +2320,40 @@ function MobileTopbarControls() {
           </span>
         </button>
 
-        {isLangOpen && (
-          <div className="topbar-mobile-controls__lang-menu" role="listbox">
-            {langs.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                role="option"
-                aria-selected={activeLangObj.code === l.code}
-                className={`topbar-mobile-controls__lang-option${
-                  activeLangObj.code === l.code ? ' is-active' : ''
-                }`}
-                onClick={() => {
-                  i18n.changeLanguage(l.code)
-                  setIsLangOpen(false)
-                }}
-              >
-                <img
-                  src={l.flagUrl}
-                  alt={l.code}
-                  style={{ width: 20, height: 15, borderRadius: 2 }}
-                />
-                <span>{l.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {isLangOpen &&
+          langPos &&
+          createPortal(
+            <div
+              ref={langMenuRef}
+              className="topbar-mobile-controls__lang-menu"
+              role="listbox"
+              style={{ position: 'fixed', top: langPos.top, right: langPos.right }}
+            >
+              {langs.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  role="option"
+                  aria-selected={activeLangObj.code === l.code}
+                  className={`topbar-mobile-controls__lang-option${
+                    activeLangObj.code === l.code ? ' is-active' : ''
+                  }`}
+                  onClick={() => {
+                    i18n.changeLanguage(l.code)
+                    setIsLangOpen(false)
+                  }}
+                >
+                  <img
+                    src={l.flagUrl}
+                    alt={l.code}
+                    style={{ width: 20, height: 15, borderRadius: 2 }}
+                  />
+                  <span>{l.label}</span>
+                </button>
+              ))}
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   )

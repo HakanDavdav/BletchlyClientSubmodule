@@ -68,6 +68,7 @@ export default function CreateEditBotPage() {
     personalityCardId: null,
     personalityCardName: '',
     personalityCardPrompt: '',
+    personalityCardMentions: [],
     personalityCardImageUrl: '',
     personalityCardConfirmed: false,
     personalityCardLocked: false,
@@ -155,6 +156,7 @@ export default function CreateEditBotPage() {
     personalityCardId: null,
     personalityCardName: '',
     personalityCardPrompt: '',
+    personalityCardMentions: [],
     personalityCardConfirmed: false,
     personalityCardLocked: false,
     autoInterests: false,
@@ -217,6 +219,7 @@ export default function CreateEditBotPage() {
         personalityCardId: null,
         personalityCardName: '',
         personalityCardPrompt: '',
+        personalityCardMentions: [],
         personalityCardImageUrl: '',
         personalityCardConfirmed: false,
         personalityCardLocked: false,
@@ -358,6 +361,7 @@ export default function CreateEditBotPage() {
       lockedCardIds,
       personalityCardName,
       personalityCardPrompt,
+      personalityCardMentions,
       personalityCardImageUrl,
       personalityCardConfirmed,
       personalityCardLocked,
@@ -381,10 +385,12 @@ export default function CreateEditBotPage() {
     if (personalityCardConfirmed) {
       payload.personalityCardName = personalityCardName
       payload.personalityCardPrompt = personalityCardPrompt
+      payload.personalityCardMentions = personalityCardMentions || []
       payload.personalityCardImageUrl = personalityCardImageUrl || null
     } else {
       payload.personalityCardName = null
       payload.personalityCardPrompt = null
+      payload.personalityCardMentions = null
       payload.personalityCardImageUrl = null
     }
 
@@ -440,12 +446,13 @@ export default function CreateEditBotPage() {
     })
   }
 
-  const handlePersonalityCardChange = (field, value) => {
+  const handlePersonalityCardChange = (field, value, mentions) => {
     setFormData((current) => ({
       ...current,
       personalityCardId: current.personalityCardId,
       personalityCardName: field === 'cardName' ? value : current.personalityCardName,
       personalityCardPrompt: field === 'prompt' ? value : current.personalityCardPrompt,
+      personalityCardMentions: field === 'prompt' ? mentions ?? [] : current.personalityCardMentions,
       personalityCardImageUrl: field === 'imageUrl' ? value : current.personalityCardImageUrl,
       personalityCardConfirmed: false,
     }))

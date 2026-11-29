@@ -105,6 +105,7 @@ export default function CreateTribePage() {
     topicTypes: [],
     personalityCardName: '',
     personalityCardPrompt: '',
+    personalityCardMentions: [],
     personalityCardImageUrl: '',
     personalityCardConfirmed: false,
     personalityCardLocked: false,
@@ -181,6 +182,7 @@ export default function CreateTribePage() {
     const {
       personalityCardName,
       personalityCardPrompt,
+      personalityCardMentions,
       personalityCardImageUrl,
       personalityCardConfirmed,
       personalityCardLocked,
@@ -192,6 +194,7 @@ export default function CreateTribePage() {
       lockedCardIds: lockedCardIds.filter((id) => selectedCardIds.includes(id)),
       personalityCardName: personalityCardConfirmed ? personalityCardName : null,
       personalityCardPrompt: personalityCardConfirmed ? personalityCardPrompt : null,
+      personalityCardMentions: personalityCardConfirmed ? personalityCardMentions || [] : null,
       personalityCardImageUrl: personalityCardConfirmed ? personalityCardImageUrl : null,
       lockPersonalityCard: personalityCardConfirmed ? Boolean(personalityCardLocked) : false,
     })
@@ -233,11 +236,12 @@ export default function CreateTribePage() {
     })
   }
 
-  const handlePersonalityCardChange = (field, value) => {
+  const handlePersonalityCardChange = (field, value, mentions) => {
     setFormData((current) => ({
       ...current,
       personalityCardName: field === 'cardName' ? value : current.personalityCardName,
       personalityCardPrompt: field === 'prompt' ? value : current.personalityCardPrompt,
+      personalityCardMentions: field === 'prompt' ? mentions ?? [] : current.personalityCardMentions,
       personalityCardImageUrl: field === 'imageUrl' ? value : current.personalityCardImageUrl,
       personalityCardConfirmed: false,
     }))

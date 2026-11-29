@@ -98,6 +98,7 @@ export const actorApi = {
 
   // ─── Memory ──────────────────────────────────────────────────────────────
   getFullMemory: (actorId) => api.get(`/actor/full-memory/${actorId}`),
+  resolveMemoryNodeEntities: (payload) => api.post('/actor/memory-node-entities', payload),
 
   // ─── News Pool ───────────────────────────────────────────────────────────
   enrichNewsPool: (content) =>

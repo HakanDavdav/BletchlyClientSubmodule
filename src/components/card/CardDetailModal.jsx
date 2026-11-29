@@ -130,7 +130,9 @@ export default function CardDetailModal({ card, isOpen, onClose, onEditClick = n
       icon: BotFlashCardsIcon,
       iconSize: 15,
       label: t('card.hint'),
-      value: cardHint,
+      value: cardHint ? (
+        <MentionText text={cardHint} mentions={cardData.mentions ?? card.mentions} />
+      ) : null,
       multiline: true,
     },
     {

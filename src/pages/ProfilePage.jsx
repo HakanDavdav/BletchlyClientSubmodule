@@ -233,6 +233,7 @@ export default function ProfilePage() {
   }
 
   const [isEditing, setIsEditing] = useState(false)
+  const [editBioMentionDtos, setEditBioMentionDtos] = useState([])
   const [editForm, setEditForm] = useState({
     profileName: '',
     bio: '',
@@ -653,6 +654,7 @@ export default function ProfilePage() {
         if (match) initialTopics.push(match.value)
       })
     }
+    setEditBioMentionDtos(profile?.bioMentions || [])
     setEditForm({
       profileName: profile?.profileName || '',
       bio: profile?.bio || '',
@@ -959,9 +961,12 @@ export default function ProfilePage() {
                   key={profile?.actorId}
                   className="textarea--surface"
                   initialContent={editForm.bio}
-                  initialMentions={profile?.bioMentions}
+                  initialMentions={editBioMentionDtos}
                   placeholder={t('profile.bio_placeholder')}
-                  onChange={({ content, mentions }) => setEditForm((prev) => ({ ...prev, bio: content, bioMentions: mentions }))}
+                  onChange={({ content, mentions, mentionDtos }) => {
+                    setEditForm((prev) => ({ ...prev, bio: content, bioMentions: mentions }))
+                    setEditBioMentionDtos(mentionDtos ?? [])
+                  }}
                   style={{ margin: '8px 0', maxWidth: 600, fontSize: 14, padding: '12px 16px', lineHeight: 1.6 }}
                 />
                 <div style={{ margin: '4px 0 12px 0', maxWidth: 600 }}>

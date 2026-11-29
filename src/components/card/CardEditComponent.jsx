@@ -17,6 +17,7 @@ import useAuthStore from '../../store/authStore'
 import useIsMobile from '../../hooks/useIsMobile'
 import { UserCapabilities } from '../../constants/enums'
 import MentionEditor from '../content/mention/MentionEditor'
+import MentionText from '../content/mention/MentionText'
 import { mentionDtosToInputs } from '../content/mention/mentionUtils'
 
 
@@ -427,9 +428,19 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
                 }}
               >
                 "
-                {cardData?.cardHint ||
-                  card?.cardHint ||
-                  t('card.hint_placeholder')}
+                {(cardData?.cardHint || card?.cardHint) ? (
+                  <MentionText
+                    text={cardData?.cardHint || card?.cardHint}
+                    mentions={
+                      cardData?.mentions ||
+                      card?.mentions ||
+                      card?.ownership?.originalCard?.mentions ||
+                      null
+                    }
+                  />
+                ) : (
+                  t('card.hint_placeholder')
+                )}
                 "
               </p>
             </div>
