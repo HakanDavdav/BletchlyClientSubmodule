@@ -1,13 +1,14 @@
 import axios from 'axios'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 /**
  * Merkezi Axios instance.
- * - baseURL: Vite proxy üzerinden /api backend'e yönleniyor
+ * - baseURL: Web'de Vite proxy üzerinden /api, mobil (Capacitor) build'de VITE_API_ORIGIN + /api
  * - withCredentials: ASP.NET Core Identity cookie auth için zorunlu
  * - Response interceptor: WebIdentityResult envelope'u unwrap eder
  */
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: resolveBackendUrl('/api'),
   withCredentials: true,
   timeout: 90000,
   headers: {

@@ -1,0 +1,21 @@
+{
+  "appId": "com.bletchly.app",
+  "appName": "Bletchly",
+  "webDir": "dist-mobile",
+  "server": {
+    "hostname": "app.bletchly.com",
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "backgroundColor": "#ffffff",
+      "style": "LIGHT"
+    }
+  }
+}

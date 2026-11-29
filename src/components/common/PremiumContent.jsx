@@ -62,7 +62,8 @@ import {
   AmbientBots,
   RainbowCardsAmbience,
 } from './ambiances'
-const PREMIUM_MEDIA_BASE = '/media/static/premium/v1'
+import { resolveBackendUrl } from '../../utils/apiUrl'
+const PREMIUM_MEDIA_BASE = resolveBackendUrl('/media/static/premium/v1')
 
 export function FramedThemeIcon({ type, isLocked = false, size = 20 }) {
   return (
@@ -1805,6 +1806,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
                 {/* Presentation Row: Left Emblems Group <---> Center Slider <---> Right Emblems Group */}
                 <div
+                  className="premium-memory-presentation-row"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1848,6 +1850,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
                   {/* Center Slider */}
                   <div
+                    className="premium-memory-presentation-slider"
                     style={{
                       flex: 1,
                       minWidth: 80,

@@ -14,6 +14,7 @@ import HowItWorksHelp from '../components/common/HowItWorksHelp'
 import SearchFilterBar from '../components/common/SearchFilterBar'
 import InfiniteScrollStatus from '../components/common/InfiniteScrollStatus'
 import useInfiniteScroll from '../hooks/useInfiniteScroll'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 const isLive = (d) => d.status === 1 || d.status === 'InProgress' || d.Status === 1 || d.Status === 'InProgress'
 const isCompleted = (d) => d.status === 2 || d.status === 'Completed' || d.Status === 2 || d.Status === 'Completed'
@@ -101,7 +102,7 @@ export default function ActiveDebatesPage() {
     const connectToLobby = async () => {
       try {
         connection = new signalR.HubConnectionBuilder()
-          .withUrl('/hubs/debate', {
+          .withUrl(resolveBackendUrl('/hubs/debate'), {
             withCredentials: true,
           })
           .withAutomaticReconnect()

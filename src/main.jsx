@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import App from './App.jsx'
 import './index.css'
 import './components/layout/layout.css'
+import './styles/mobile-full-bleed.css'
 import i18n from './i18n'
 
 // Toast hata mesajlarına traceId entegrasyonu

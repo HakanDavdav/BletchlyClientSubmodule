@@ -12,6 +12,7 @@ import CardIcon from '../common/icons/CardIcon'
 import ImageWithLoader from '../common/ImageWithLoader'
 import InlineCardShell from '../common/InlineCardShell'
 import { mentionsToPlainText } from '../content/mention/mentionUtils'
+import { resolveBackendUrl } from '../../utils/apiUrl'
 
 /**
  * TribeMinimalCard — plan.md Component #4
@@ -163,7 +164,7 @@ export default function TribeMinimalCard({
       >
         {showImage ? (
           <img
-            src={imageUrl}
+            src={resolveBackendUrl(imageUrl)}
             alt={tribeName}
             className="tribe-card-img"
             onError={() => setFailedUrl(imageUrl)}

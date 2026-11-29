@@ -17,6 +17,7 @@ import ChangePhoneModal from '../components/auth/ChangePhoneModal'
 import useDevLog from '../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import useAuthStore from '../store/authStore'
+import { getCookieConsent, setCookieConsent } from '../utils/analytics'
 
 export default function AccountSettingsPage() {
   useDevLog('AccountSettingsPage', arguments[0] || {})
@@ -51,6 +52,14 @@ export default function AccountSettingsPage() {
 
   const handleToggleNotification = (newVal) => {
     switchNotificationMutation.mutate(newVal)
+  }
+
+  // Çerez onayı tarayıcıda (localStorage) tutulur; kapatmak sayfayı yeniler (setCookieConsent)
+  const [cookieConsent, setCookieConsentState] = useState(getCookieConsent)
+  const handleToggleCookies = (granted) => {
+    setCookieConsentState(granted ? 'granted' : 'denied')
+    setCookieConsent(granted ? 'granted' : 'denied')
+    if (granted) toast.success(t('settings.cookie_preferences_updated'))
   }
 
   return (
@@ -115,6 +124,7 @@ export default function AccountSettingsPage() {
       {/* E-posta Bildirimleri Bölümü */}
       <div style={{ marginBottom: 32 }}>
         <div
+          className="mobile-band"
           style={{
             padding: '16px 20px',
             borderRadius: 14,
@@ -146,8 +156,41 @@ export default function AccountSettingsPage() {
         </div>
       </div>
 
+      {/* Çerez Tercihleri Bölümü */}
+      <div style={{ marginBottom: 32 }}>
+        <div
+          className="mobile-band"
+          style={{
+            padding: '16px 20px',
+            borderRadius: 14,
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            display: 'flex',
+            alignItems: 'center',
+            transition: 'border-color 0.2s ease-in-out, background-color 0.2s ease-in-out',
+          }}
+        >
+          <SelectionMarker
+            checked={cookieConsent === 'granted'}
+            onChange={(e) => handleToggleCookies(e.target.checked)}
+            label={t('settings.cookie_preferences')}
+            style={{ alignItems: 'center', width: '100%' }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginLeft: 12 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                {t('settings.cookie_preferences')}
+              </span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+                {t('settings.cookie_preferences_desc')}
+              </span>
+            </div>
+          </SelectionMarker>
+        </div>
+      </div>
+
       {/* Tehlikeli Alan Bölümü */}
       <div
+        className="mobile-band"
         style={{
           padding: 24,
           borderRadius: 12,

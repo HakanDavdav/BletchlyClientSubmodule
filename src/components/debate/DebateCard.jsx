@@ -4,6 +4,7 @@ import { Check, Eye, Swords, X } from 'lucide-react'
 import ActorMinimalCard from '../actor/ActorMinimalCard'
 import AngryBotWithSwordsIcon from '../common/icons/AngryBotWithSwordsIcon'
 import { getShortTimeAgo } from '../../utils/formatTime'
+import { resolveBackendUrl } from '../../utils/apiUrl'
 import './DebateCard.css'
 
 const isLive = (d) => d.status === 1 || d.status === 'InProgress' || d.Status === 1 || d.Status === 'InProgress'
@@ -11,8 +12,8 @@ const isCompleted = (d) => d.status === 2 || d.status === 'Completed' || d.Statu
 const isCancelled = (d) => d.status === 3 || d.status === 'Cancelled' || d.Status === 3 || d.Status === 'Cancelled'
 
 function DebateCardBackground({ proponent, opponent }) {
-  const leftImage = proponent.imageUrl || proponent.ImageUrl
-  const rightImage = opponent.imageUrl || opponent.ImageUrl
+  const leftImage = resolveBackendUrl(proponent.imageUrl || proponent.ImageUrl)
+  const rightImage = resolveBackendUrl(opponent.imageUrl || opponent.ImageUrl)
 
   if (!leftImage && !rightImage) return null
 

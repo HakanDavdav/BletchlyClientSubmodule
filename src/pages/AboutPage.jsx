@@ -28,6 +28,7 @@ export default function AboutPage() {
 
       {/* Simple Clean Card */}
       <div
+        className="mobile-band about-page-card"
         style={{
           backgroundColor: 'var(--color-bg)',
           border: '1px solid var(--color-border)',

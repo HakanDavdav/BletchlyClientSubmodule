@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { resolveBackendUrl } from '../../utils/apiUrl'
 
 /**
  * ImageWithLoader
@@ -20,23 +21,25 @@ export default function ImageWithLoader({
   onError,
   ...rest
 }) {
+  const resolvedSrc = resolveBackendUrl(src)
+
   const [isLoaded, setIsLoaded] = useState(() => {
-    if (typeof window === 'undefined' || !src) return false
+    if (typeof window === 'undefined' || !resolvedSrc) return false
     const probe = new Image()
-    probe.src = src
+    probe.src = resolvedSrc
     return probe.complete && probe.naturalWidth > 0
   })
   const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
-    if (!src) {
+    if (!resolvedSrc) {
       setIsLoaded(false)
       setHasError(false)
       return
     }
 
     const probe = new Image()
-    probe.src = src
+    probe.src = resolvedSrc
     if (probe.complete && probe.naturalWidth > 0) {
       setIsLoaded(true)
       setHasError(false)
@@ -44,7 +47,7 @@ export default function ImageWithLoader({
       setIsLoaded(false)
       setHasError(false)
     }
-  }, [src])
+  }, [resolvedSrc])
 
   const handleLoad = (e) => {
     setIsLoaded(true)
@@ -57,7 +60,7 @@ export default function ImageWithLoader({
     if (onError) onError(e)
   }
 
-  if (!src || hasError) return null
+  if (!resolvedSrc || hasError) return null
 
   return (
     <div
@@ -90,7 +93,7 @@ export default function ImageWithLoader({
         </div>
       )}
       <img
-        src={src}
+        src={resolvedSrc}
         alt={alt}
         className={className}
         style={{

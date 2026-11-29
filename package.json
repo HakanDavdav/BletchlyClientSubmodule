@@ -8,10 +8,17 @@
     "dev:admin": "vite --config vite.admin.config.js",
     "build": "vite build",
     "build:admin": "vite build --config vite.admin.config.js",
+    "build:mobile": "vite build --mode mobile --outDir dist-mobile",
+    "cap:sync:android": "npm run build:mobile && npx cap sync android",
+    "build:android": "npm run cap:sync:android && cd android && ./gradlew assembleDebug && mkdir -p ../dist-android && cp app/build/outputs/apk/debug/app-debug.apk ../dist-android/bletchly-debug.apk",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/status-bar": "^7.0.6",
     "@emotion/is-prop-valid": "^1.4.0",
     "@hookform/resolvers": "^5.4.0",
     "@microsoft/signalr": "^10.0.11",
@@ -47,6 +54,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",

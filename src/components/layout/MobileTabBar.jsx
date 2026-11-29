@@ -61,6 +61,18 @@ export default function MobileTabBar() {
     setIsQuickOpen(false)
   }, [path, isLeftDrawerOpen])
 
+  // 2. kat alt bar açıkken geri aksiyonunda sayfadan çıkmak yerine önce bu barı kapat
+  useEffect(() => {
+    if (!isQuickOpen) return undefined
+    const handleBackNav = (e) => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setIsQuickOpen(false)
+    }
+    window.addEventListener('app-back-navigation', handleBackNav, true)
+    return () => window.removeEventListener('app-back-navigation', handleBackNav, true)
+  }, [isQuickOpen])
+
   const goBack = () => {
     closeDrawers()
 

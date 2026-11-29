@@ -1,12 +1,13 @@
 import axios from 'axios'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 /**
  * Merkezi Axios instance for BotMicroservice
- * - baseURL: Vite proxy üzerinden /bot-api backend'e yönleniyor
+ * - baseURL: Web'de Vite proxy üzerinden /bot-api/api, mobil (Capacitor) build'de VITE_API_ORIGIN + /bot-api/api
  * - withCredentials: ASP.NET Core Identity cookie auth için zorunlu
  */
 const botApi = axios.create({
-  baseURL: '/bot-api/api',
+  baseURL: resolveBackendUrl('/bot-api/api'),
   withCredentials: true,
   timeout: 90000,
   headers: {

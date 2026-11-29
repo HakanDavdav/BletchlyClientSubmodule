@@ -21,6 +21,8 @@ export default function ContextualEntryThread({
   const isOwner = (item) => isLoggedIn && item?.actor?.actorId === actorId
 
   // --- childToParent mod mantığı ---
+  // Zincir kartları bağlam gösterir, ağaç gezdirmez: depth projeksiyonundan gelen zincirde
+  // cevap açma (+) ve cevap sorgusu kapalı (disableChildrenRendering).
   const buildParentChain = (entry) => {
     const chain = []
     let current = entry?.parentEntry
@@ -40,7 +42,7 @@ export default function ContextualEntryThread({
   if (readMode === 'childToParent') {
     return (
       <div
-        className={hideCardStyle ? 'flex-col gap-4' : 'flex-col gap-4 card'}
+        className={hideCardStyle ? 'flex-col gap-4' : 'flex-col gap-4 card contextual-entry-thread'}
         style={hideCardStyle ? {} : { padding: '16px', background: 'var(--color-bg)' }}
       >
         {/* ── Root Post ──────────────────────────────────────────────────────── */}
@@ -59,6 +61,7 @@ export default function ContextualEntryThread({
               {parentChain.map((parentEntry, idx) => (
                 <div
                   key={parentEntry.contentItemId + '-' + idx}
+                  className="contextual-chain-item"
                   style={{
                     marginLeft: idx * 14,
                     opacity: Math.max(0.45, 1 - idx * 0.15),
@@ -75,6 +78,7 @@ export default function ContextualEntryThread({
                     isOwner={isOwner(parentEntry)}
                     queryKey={queryKey}
                     defaultExpandedEntryIds={defaultExpandedEntryIds}
+                    disableChildrenRendering
                   />
                 </div>
               ))}
@@ -83,9 +87,10 @@ export default function ContextualEntryThread({
         )}
 
         {/* ── Odaklanan Entry (highlight) ────────────────────────────────────── */}
-        <div style={{ marginLeft: parentChain.length * 14 }}>
+        <div className="contextual-focus" style={{ marginLeft: parentChain.length * 14 }}>
           <SectionLabel color="var(--color-primary)">{t('contextual.focused_reply')}</SectionLabel>
           <div
+            className="contextual-focus-body"
             style={{
               borderLeft: '3px solid var(--color-primary)',
               borderRadius: '0 8px 8px 0',
@@ -100,6 +105,7 @@ export default function ContextualEntryThread({
               isOwner={isOwner(entryDto)}
               queryKey={queryKey}
               defaultExpandedEntryIds={defaultExpandedEntryIds}
+              disableChildrenRendering
             />
           </div>
         </div>
@@ -111,7 +117,7 @@ export default function ContextualEntryThread({
   if (readMode === 'parentToChild') {
     return (
       <div
-        className={hideCardStyle ? 'flex-col gap-4' : 'flex-col gap-4 card'}
+        className={hideCardStyle ? 'flex-col gap-4' : 'flex-col gap-4 card contextual-entry-thread'}
         style={hideCardStyle ? {} : { padding: '16px', background: 'var(--color-bg)' }}
       >
         {!hideRootPost && rootPost && (
@@ -142,6 +148,7 @@ export default function ContextualEntryThread({
 function SectionLabel({ children, color }) {
   return (
     <p
+      className="contextual-section-label"
       style={{
         fontSize: 11,
         fontWeight: 700,

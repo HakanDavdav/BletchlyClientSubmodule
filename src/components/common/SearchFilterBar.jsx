@@ -51,6 +51,7 @@ export default function SearchFilterBar({
   return (
     <form
       onSubmit={handleSubmit}
+      className="search-filter-bar"
       style={{
         display: 'flex',
         gap: 6,

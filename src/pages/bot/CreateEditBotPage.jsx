@@ -985,7 +985,7 @@ export default function CreateEditBotPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {!isEditMode && (
           <div
-            className="bot-creator-ack-block"
+            className="bot-creator-ack-block mobile-band"
             style={{
               marginBottom: 0,
               padding: '12px 16px',

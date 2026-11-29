@@ -68,7 +68,7 @@ export default function CardSelectionSlots({
           {t('common.nothing_here_yet')}
         </p>
         {slotCount > 0 && (
-          <div className="personality-card-slots" style={{ '--card-count': slotCount }}>
+          <div className="personality-card-slots" data-drawer-swipe="strict" style={{ '--card-count': slotCount }}>
             {Array.from({ length: slotCount }, (_, index) => (
               <div
                 key={index}
@@ -100,7 +100,7 @@ export default function CardSelectionSlots({
           </span>
         </div>
       )}
-      <div className="personality-card-slots" style={{ '--card-count': totalSlotCount }}>
+      <div className="personality-card-slots" data-drawer-swipe="strict" style={{ '--card-count': totalSlotCount }}>
         {selectableCards.map(({ id, card }, index) => {
           const locked = isLockedCard({ id })
           const owned = isOwned(card)

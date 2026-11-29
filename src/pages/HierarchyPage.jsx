@@ -704,6 +704,7 @@ export default function HierarchyPage() {
           }
         }}
         className="hierarchy-viewport"
+        data-drawer-swipe="strict"
         style={{
           flex: 1,
           width: '100%',

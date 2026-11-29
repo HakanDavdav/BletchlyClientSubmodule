@@ -1,0 +1,361 @@
+/* ════════════════════════════════════════════════════════════════════ */
+/* MOBİL FULL-BLEED (EDGE-TO-EDGE) BLOKLAR                              */
+/*                                                                      */
+/* Mobilde ana içerik blokları 4 kenarlı yuvarlatılmış kutu yerine,     */
+/* ekranın yatay sınırlarına kadar uzanan ve yalnızca üst/alt yatay     */
+/* çizgileri olan bantlara dönüşür. Masaüstü (> 900px) etkilenmez.      */
+/*                                                                      */
+/* - .layout-center-inner mobil padding'i: sol 24px (18px sol drawer    */
+/*   rayı + 6px), sağ 10px (≤640px: 8px). Bantlar solda yalnızca rayın  */
+/*   bittiği yere (18px) kadar, sağda ekran kenarına kadar uzanır;      */
+/*   rayın altına asla girmez. İç padding içeriği geri hizalar.         */
+/* - Sayfa bantları modal / dropdown / drawer / embedded / auth /       */
+/*   önizleme kopyalarının içinde uygulanmaz (guard).                   */
+/* - Modalların kendisi ≤640px'te ekran genişliğinde bant olur (4).     */
+/* - Bu dosya main.jsx'te en son yüklenir.                              */
+/* ════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 900px) {
+  :root {
+    /* 24px iç boşluk − 18px sol drawer rayı: bant rayın sağ kenarında başlar */
+    --mobile-bleed-l: 6px;
+    --mobile-bleed-r: 10px;
+    --mobile-band-pad-l: 14px;
+    --mobile-band-pad-r: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --mobile-bleed-r: 8px;
+    --mobile-band-pad-l: 12px;
+    --mobile-band-pad-r: 12px;
+  }
+}
+
+/* ─── 1) Genel bantlar (≤ 900px) ───────────────────────────────────── */
+@media (max-width: 900px) {
+  .layout-center-inner
+    :is(
+      .post-card,
+      .profile-header-card,
+      .personality-card-slots,
+      .danger-zone-card,
+      .jury-panel,
+      .legal-content-card,
+      .card-surface,
+      .mobile-band,
+      .hierarchy-page-root
+    ):where(
+      :not(
+        .modal-box *,
+        .dropdown-menu-panel *,
+        .auth-welcome-bg *,
+        .tribe-page-embedded *,
+        .premium-profile-preview-card
+      )
+    ) {
+    margin-left: calc(-1 * var(--mobile-bleed-l)) !important;
+    margin-right: calc(-1 * var(--mobile-bleed-r)) !important;
+    align-self: stretch !important;
+    width: auto !important;
+    max-width: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding-left: var(--mobile-band-pad-l) !important;
+    padding-right: var(--mobile-band-pad-r) !important;
+  }
+
+  /* Aktivite geçmişi: panel padding almaz; zeminli başlık şeridi ve alt
+     çizgisi bant genişliğinde uzanır, iç boşluğu başlık ve liste verir */
+  .layout-center-inner .profile-activities-panel:where(:not(.modal-box *, .tribe-page-embedded *)) {
+    margin-left: calc(-1 * var(--mobile-bleed-l));
+    margin-right: calc(-1 * var(--mobile-bleed-r));
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .layout-center-inner
+    .profile-activities-panel
+    > :is(.profile-activities-header, .profile-activities-list) {
+    padding-left: var(--mobile-band-pad-l);
+    padding-right: var(--mobile-band-pad-r);
+  }
+
+  /* Dokunmatikte yapışkan hover kaldırma/gölge efektleri bantlarda kapalı */
+  .layout-center-inner .post-card:hover {
+    transform: none !important;
+  }
+
+  .layout-center-inner .post-card::before {
+    display: none;
+  }
+
+  /* Profil / Klan: açılır-kapanır sarmalayıcı bantları kendisi taşırır;
+     içindeki kartlar sarmalayıcıya göre tam genişlikte kalır (kırpma yok) */
+  .layout-center-inner .profile-collapsible-section:where(:not(.tribe-page-embedded *)) {
+    margin-left: calc(-1 * var(--mobile-bleed-l)) !important;
+    margin-right: calc(-1 * var(--mobile-bleed-r)) !important;
+  }
+
+  .layout-center-inner
+    .profile-collapsible-section
+    > :is(.profile-header-card, .profile-activities-panel) {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  /* Sarmalayıcı içindeki bant olmayan öğeler (klan üye başlığı ve minimal
+     kart listesi) normal içerik hizasında kutulu kalır */
+  .layout-center-inner
+    .profile-collapsible-section
+    > :not(.profile-header-card, .profile-activities-panel) {
+    margin-left: var(--mobile-bleed-l);
+    margin-right: var(--mobile-bleed-r);
+  }
+
+  /* Profil / Klan: uzun isimler başlık bandında taşmak yerine "…" ile kısalır */
+  .layout-center-inner .profile-header-left > .flex.items-center {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Profil / Klan: başlık bandının içindeki kart destesi, başlığın iç
+     padding'ine göre kenara uzanır */
+  .layout-center-inner .profile-header-card .personality-card-slots {
+    margin-left: calc(-1 * var(--mobile-band-pad-l)) !important;
+    margin-right: calc(-1 * var(--mobile-band-pad-r)) !important;
+  }
+
+  /* Yatay kart destesi: ilk kartın köşe rozeti bant kenarına yapışmasın */
+  .layout-center-inner .personality-card-slots.personality-card-slots {
+    padding-left: calc(var(--mobile-band-pad-l) + 4px) !important;
+  }
+
+  /* Profil / Klan sekme şeridi: alt çizgi ekran kenarlarına uzanır */
+  .layout-center-inner .profile-tabs-container:where(:not(.tribe-page-embedded *)) {
+    margin-left: calc(-1 * var(--mobile-bleed-l));
+    margin-right: calc(-1 * var(--mobile-bleed-r));
+    padding-left: calc(var(--mobile-bleed-l) + 4px);
+    padding-right: calc(var(--mobile-bleed-r) + 4px);
+    border-radius: 0;
+  }
+
+  /* ─── Yorum zincirleri (ContextualEntryThread) ─────────────────────
+     Dış çerçeve şeffaf, kenardan kenara bir taşıyıcıdır. İçindeki tüm
+     post/entry kartları sağ ekran kenarına kadar uzanan bantlardır; iç içe
+     yanıtlar yalnızca soldan seviye başına 12px girintilenir ve seviyeyi
+     renkli sol çizgileri gösterir. Zincir sarmalayıcılarının masaüstündeki
+     ek girinti / gri çizgisi mobilde kalkar (çift girinti olmaz). */
+  .layout-center-inner .card.contextual-entry-thread.flex-col.gap-4 {
+    margin-left: calc(-1 * var(--mobile-bleed-l)) !important;
+    margin-right: calc(-1 * var(--mobile-bleed-r)) !important;
+    width: auto !important;
+    max-width: none !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .contextual-section-label {
+    padding-left: var(--mobile-band-pad-l) !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread :is(.contextual-chain-item, .contextual-focus) {
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+    border-left: none !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .contextual-focus-body {
+    border-left: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    padding-left: 0 !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread :is(.post-card, .entry-card) {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding-left: var(--mobile-band-pad-l) !important;
+    padding-right: var(--mobile-band-pad-r) !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread :is(.post-card, .entry-card:not([class*='depth-'])) {
+    border-left: none !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .entry-card[class*='depth-'] {
+    padding-left: 12px !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .entry-card.depth-1 {
+    margin-left: 12px !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .entry-card.depth-2 {
+    margin-left: 24px !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .entry-card.depth-3 {
+    margin-left: 36px !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .entry-card.depth-4 {
+    margin-left: 48px !important;
+  }
+
+  .layout-center-inner .contextual-entry-thread .entry-card.depth-5 {
+    margin-left: 60px !important;
+  }
+
+  /* Odaktaki yanıt: tema renkli sol çizgi + hafif zemin, sağ kenara kadar */
+  .layout-center-inner .contextual-entry-thread .contextual-focus-body > .entry-card:first-child {
+    border-left: 3px solid var(--color-primary) !important;
+    padding-left: 12px !important;
+    background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  }
+
+  /* ─── Münazara sayfaları ─────────────────────────────────────────── */
+  .layout-center-inner .debate-container {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .layout-center-inner .debate-container > .debate-arena-wrap {
+    margin-left: calc(-1 * var(--mobile-bleed-l));
+    margin-right: calc(-1 * var(--mobile-bleed-r));
+  }
+
+  .layout-center-inner .debate-arena.single-chat {
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+  }
+
+  .layout-center-inner .debate-arena.single-chat .chat-messages-container {
+    padding-left: var(--mobile-band-pad-l);
+    padding-right: var(--mobile-band-pad-r);
+  }
+
+  /* Sayfa üstü arama/filtre çubuğu: kompakt, altındaki bantla çift çizgi yapmaz */
+  .layout-center-inner .search-filter-bar {
+    margin-bottom: 16px !important;
+    padding-bottom: 12px !important;
+  }
+}
+
+/* ─── 2) Memory slider'lar (tek sütun: ≤ 768px) ────────────────────── */
+@media (max-width: 768px) {
+  .layout-center-inner .memory-tuning-row .memory-slider {
+    margin-left: calc(-1 * var(--mobile-bleed-l));
+    margin-right: calc(-1 * var(--mobile-bleed-r));
+    align-self: stretch;
+    width: auto !important;
+    max-width: none !important;
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+    padding-left: var(--mobile-band-pad-l);
+    padding-right: var(--mobile-band-pad-r);
+  }
+}
+
+/* ─── 3) Tek sütuna inen gridler (≤ 640px) ─────────────────────────── */
+@media (max-width: 640px) {
+  .layout-center-inner
+    .mobile-band-640:where(
+      :not(.modal-box *, .dropdown-menu-panel *, .auth-welcome-bg *)
+    ) {
+    margin-left: calc(-1 * var(--mobile-bleed-l)) !important;
+    margin-right: calc(-1 * var(--mobile-bleed-r)) !important;
+    align-self: stretch !important;
+    width: auto !important;
+    max-width: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding-left: var(--mobile-band-pad-l) !important;
+    padding-right: var(--mobile-band-pad-r) !important;
+  }
+
+  .layout-center-inner .about-page-card {
+    padding-top: 24px !important;
+    padding-bottom: 24px !important;
+  }
+}
+
+/* ─── 4) Modallar ──────────────────────────────────────────────────── */
+/* Overlay topbar'ın da üstünü kapladığından modallar sayfadan sayfaya
+   değişen topbar yüksekliğini (44–110px) beklemez. Tam ekran eşiğinin
+   altındaki modallar dikeyde ortalanır (standart diyalog yerleşimi);
+   margin-block: auto, içerik uzadığında üstten kırpılmadan kaymayı sağlar.
+   --modal-top-tall yalnızca max-height hesaplarında kullanılır. */
+@media (max-width: 900px) {
+  :root {
+    --modal-top-tall: calc(44px + env(safe-area-inset-top, 0px) + 20px);
+  }
+
+  .modal-overlay:not(.is-modal-fullscreen, .mobile-drawer-overlay) {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 16px) !important;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px) !important;
+  }
+
+  .modal-overlay:not(.is-modal-fullscreen, .mobile-drawer-overlay)
+    > :is(.modal-box, .avatar-crop-modal, .mind-node-panel) {
+    margin-block: auto !important;
+  }
+}
+
+/* Telefonda modallar ekran genişliğinde, yalnızca üst/alt çizgili bant
+   olur (sol drawer rayı overlay'in altında kaldığından 0'dan başlar) */
+@media (max-width: 640px) {
+  .modal-overlay:not(.mobile-drawer-overlay) {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .modal-overlay :is(.modal-box, .avatar-crop-modal, .mind-node-panel) {
+    width: 100% !important;
+    max-width: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+  }
+}
+
+/* Uzun modallar (doğal yüksekliği ekranın %75'ini geçen; bkz.
+   useMobileModalFullscreen) en tepeden başlayıp tüm ekranı kaplar.
+   Çentik / alt çubuk boşlukları modal zemin rengiyle dolar. */
+@media (max-width: 640px) {
+  .modal-overlay.is-modal-fullscreen {
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) !important;
+    background: var(--color-bg);
+    backdrop-filter: none;
+  }
+
+  .modal-overlay.is-modal-fullscreen :is(.modal-box, .avatar-crop-modal, .mind-node-panel) {
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Düğüm panelinin üstteki renkli çizgisi (inline border-top) korunur */
+  .modal-overlay.is-modal-fullscreen :is(.modal-box, .avatar-crop-modal) {
+    border-top: none !important;
+  }
+}

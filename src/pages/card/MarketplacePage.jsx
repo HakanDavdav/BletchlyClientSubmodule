@@ -177,6 +177,7 @@ export default function MarketplacePage() {
           visibleCards.map((card, index) => (
             <div
               key={`${card.personalityCardId || card.card?.personalityCardId || card.cardId || 'mc'}-${index}`}
+              className="mobile-band-640"
               style={{
                 background: 'var(--color-surface-1)',
                 border: '1px solid var(--color-border)',

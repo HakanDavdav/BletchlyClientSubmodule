@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { Cookie, X, ShieldCheck } from 'lucide-react'
+import { Cookie } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import useThemeStore from '../../store/themeStore'
 import { getCookieConsent, setCookieConsent } from '../../utils/analytics'
@@ -17,7 +17,15 @@ export default function CookieConsentBanner() {
     if (!consent) {
       // Slight delay so page renders smoothly before the banner animates in
       const timer = setTimeout(() => setIsVisible(true), 600)
-      return () => clearTimeout(timer)
+      // Seçim başka bir yerden (ör. hesap ayarları) yapılırsa banner kapanır
+      const onConsent = () => {
+        if (getCookieConsent()) setIsVisible(false)
+      }
+      window.addEventListener('cookie-consent-updated', onConsent)
+      return () => {
+        clearTimeout(timer)
+        window.removeEventListener('cookie-consent-updated', onConsent)
+      }
     }
   }, [])
 
@@ -27,12 +35,6 @@ export default function CookieConsentBanner() {
   }
 
   const handleDecline = () => {
-    setCookieConsent('denied')
-    setIsVisible(false)
-  }
-
-  const handleDismiss = () => {
-    // Dismissing without choosing acts as necessary only for this session
     setCookieConsent('denied')
     setIsVisible(false)
   }
@@ -66,6 +68,7 @@ export default function CookieConsentBanner() {
             {/* Left Info: Icon + Title & Description */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
               <div
+                className="cookie-consent-icon"
                 style={{
                   width: 40,
                   height: 40,
@@ -120,7 +123,7 @@ export default function CookieConsentBanner() {
               </div>
             </div>
 
-            {/* Right Actions: Decline, Accept, Close */}
+            {/* Right Actions: Decline, Accept */}
             <div
               className="cookie-consent-actions"
               style={{
@@ -169,27 +172,6 @@ export default function CookieConsentBanner() {
                 }}
               >
                 {t('cookie.accept')}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDismiss}
-                aria-label={t('common.close')}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: isDarkMode ? '#94a3b8' : '#64748b',
-                  cursor: 'pointer',
-                  padding: 6,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'color 0.15s ease',
-                  marginLeft: 2,
-                }}
-              >
-                <X size={16} />
               </button>
             </div>
           </div>

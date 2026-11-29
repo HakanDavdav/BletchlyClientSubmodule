@@ -28,6 +28,7 @@ import { PageTopDockRow } from '../components/layout/PageTopDock'
 import { TopicTagList } from '../components/topic/TopicTag'
 import { TopicTypes } from '../constants/TopicTypes'
 import ImageWithLoader from '../components/common/ImageWithLoader'
+import ImagePreviewModal from '../components/common/ImagePreviewModal'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import InfiniteScrollStatus from '../components/common/InfiniteScrollStatus'
 import FossilTogglePill from '../components/common/FossilTogglePill'
@@ -61,6 +62,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
   const [isBouncing, setIsBouncing] = useState(false)
   const [modifiersModalOpen, setModifiersModalOpen] = useState(false)
   const [tribeImgFailed, setTribeImgFailed] = useState(false)
+  const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false)
   // Fosil (dormant) üyeler varsayılan olarak gizli.
   const [showFossilMembers, setShowFossilMembers] = useState(false)
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false)
@@ -306,6 +308,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
         {!isHeaderCollapsed && (
           <motion.div
             key="tribe-header-collapsible"
+            className="profile-collapsible-section"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -467,6 +470,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   src={tribe.imageUrl}
                   alt={tribe.tribeName}
                   onError={() => setTribeImgFailed(true)}
+                  onClick={() => setIsImagePreviewOpen(true)}
                   spinnerSize="md"
                   spinnerOpacity={0.45}
                   wrapperStyle={{
@@ -480,6 +484,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                     height: 144,
                     objectFit: 'cover',
                     borderRadius: 24,
+                    cursor: 'pointer',
                   }}
                 />
               ) : (
@@ -721,6 +726,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
 
           {/* ─── GRİ AYRAÇ — kart bloğu hep bu çizginin ALTINDA (profil düzeniyle uyumlu) ─── */}
           <div
+            className="profile-limits-divider-line"
             style={{
               width: '100%',
               height: 0,
@@ -972,6 +978,14 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
           </>
         )
       })()}
+
+      {isImagePreviewOpen && tribe.imageUrl && (
+        <ImagePreviewModal
+          imageUrl={tribe.imageUrl}
+          title={tribe.tribeName}
+          onClose={() => setIsImagePreviewOpen(false)}
+        />
+      )}
 
       <ProfileModifiersModal
         profile={{ ...tribe, discriminator: 'Tribe' }}

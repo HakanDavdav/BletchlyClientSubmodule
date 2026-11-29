@@ -435,7 +435,8 @@ export default function ActorMinimalCard({
   const chipContent = (
     <div
       className={`actor-chip flex items-center gap-1${selectable ? ' actor-chip--selectable' : ''}${selected ? ' actor-chip--selected' : ''}${isDormant ? ' actor-chip--dormant' : ''}`}
-      onClick={selectable ? handleActorClick : undefined}
+      // Tıklama kartın tamamında yakalanır: mobilde ikinci satırdaki boşluklar da profile götürür
+      onClick={selectable || clickable ? handleActorClick : undefined}
       style={{
         position: 'relative',
         zIndex: 2,
@@ -444,7 +445,7 @@ export default function ActorMinimalCard({
         justifyContent: selectable ? 'space-between' : undefined,
         paddingRight: selectable ? 12 : 10,
         paddingLeft: selectable ? 6 : undefined,
-        cursor: selectable ? (disabled ? 'not-allowed' : 'pointer') : undefined,
+        cursor: selectable ? (disabled ? 'not-allowed' : 'pointer') : clickable ? 'pointer' : undefined,
         border: selectable && selected ? '1.5px solid var(--color-primary)' : undefined,
         background:
           selectable && selected
@@ -456,7 +457,6 @@ export default function ActorMinimalCard({
       }}
     >
       <div
-        onClick={selectable ? undefined : handleActorClick}
         style={{
           display: 'flex',
           alignItems: 'center',

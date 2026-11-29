@@ -21,6 +21,7 @@ import MentionText from '../components/content/mention/MentionText'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
 import { MentionTargetType } from '../constants/enums'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 function buildNodeMentions(node, resolvedEntities) {
   if (!node?.localIdMap || typeof node.localIdMap !== 'string') return []
@@ -1426,7 +1427,7 @@ function buildNeuronObject(node) {
     visualGroup.add(avatarRingMesh)
 
     new THREE.TextureLoader().load(
-      node.avatarUrl,
+      resolveBackendUrl(node.avatarUrl),
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace
         avatarMat.map = tex
@@ -5388,6 +5389,7 @@ export default function MemoryMapPage() {
         {/* Graph Alanı */}
         <div
           ref={containerRef}
+          data-drawer-swipe="strict"
           style={{
             flex: 1,
             width: '100%',

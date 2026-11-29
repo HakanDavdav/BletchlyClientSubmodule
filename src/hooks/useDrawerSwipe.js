@@ -2,6 +2,15 @@ import { useEffect } from 'react'
 
 const MOBILE_QUERY = '(max-width: 900px)'
 
+// Parmakla yoğun etkileşilen bloklar (zihin haritası / hiyerarşi tuvalleri, kart slotları):
+// sol kenardan açma jesti burada daha dar bir kenar şeridi, daha uzun ve daha yatay bir
+// sürükleme ister; kazara açılmayı önler ama jesti tamamen kapatmaz.
+const isStrictDrawerSwipeZone = (target) => {
+  const node = target instanceof Element ? target : target?.parentElement
+  if (!node || typeof node.closest !== 'function') return false
+  return !!node.closest('[data-drawer-swipe="strict"]')
+}
+
 const isExcludedFromDrawerSwipe = (target) => {
   const node = target instanceof Element ? target : target?.parentElement
   if (!node || typeof node.closest !== 'function') return false
@@ -31,6 +40,9 @@ export default function useDrawerSwipe({
   closeThreshold = 80,
   flickThreshold = 36,
   flickVelocity = 0.55,
+  strictEdgeWidth = 32,
+  strictOpenThreshold = 110,
+  strictDominance = 2.5,
 }) {
   // Açma jesti: sol kenardan sağa sürükle (yalnızca standalone/app modunda aktif)
   useEffect(() => {
@@ -39,21 +51,26 @@ export default function useDrawerSwipe({
     let mode = null
     let startX = 0
     let startY = 0
+    let threshold = openThreshold
+    let dominance = 1
 
-    const start = (x, y, m) => {
+    const start = (x, y, m, target) => {
       if (active || !window.matchMedia(MOBILE_QUERY).matches) return
-      if (x > edgeWidth) return
+      const strict = isStrictDrawerSwipeZone(target)
+      if (x > (strict ? Math.min(edgeWidth, strictEdgeWidth) : edgeWidth)) return
       active = true
       mode = m
       startX = x
       startY = y
+      threshold = strict ? Math.max(openThreshold, strictOpenThreshold) : openThreshold
+      dominance = strict ? strictDominance : 1
     }
 
     const move = (x, y, m) => {
       if (!active || mode !== m) return
       const dx = x - startX
       const dy = y - startY
-      if (dx >= openThreshold && Math.abs(dx) > Math.abs(dy)) {
+      if (dx >= threshold && Math.abs(dx) > Math.abs(dy) * dominance) {
         active = false
         mode = null
         onOpen()
@@ -72,7 +89,7 @@ export default function useDrawerSwipe({
 
     const onTouchStart = (e) => {
       const t = e.touches[0]
-      if (t) start(t.clientX, t.clientY, 'touch')
+      if (t) start(t.clientX, t.clientY, 'touch', e.target)
     }
     const onTouchMove = (e) => {
       const t = e.touches[0]
@@ -82,7 +99,7 @@ export default function useDrawerSwipe({
 
     const onPointerDown = (e) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return
-      start(e.clientX, e.clientY, 'mouse')
+      start(e.clientX, e.clientY, 'mouse', e.target)
     }
     const onPointerMove = (e) => {
       if (e.pointerType !== 'mouse') return
@@ -108,7 +125,7 @@ export default function useDrawerSwipe({
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
     }
-  }, [enableOpenSwipe, isOpen, onOpen, edgeWidth, openThreshold])
+  }, [enableOpenSwipe, isOpen, onOpen, edgeWidth, openThreshold, strictEdgeWidth, strictOpenThreshold, strictDominance])
 
   // Kapatma jesti: drawer üzerinde sola sürükle (parmağı takip eder)
   useEffect(() => {

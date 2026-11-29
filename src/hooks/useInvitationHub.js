@@ -6,6 +6,7 @@ import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import useAuthStore from '../store/authStore'
 import useChatDeckStore from '../store/chatDeckStore'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 export function useInvitationHub() {
   const navigate = useNavigate()
@@ -52,7 +53,7 @@ export function useInvitationHub() {
     }
 
     const connection = new signalR.HubConnectionBuilder()
-      .withUrl('/hubs/user-alerts', {
+      .withUrl(resolveBackendUrl('/hubs/user-alerts'), {
         withCredentials: true,
       })
       .withAutomaticReconnect()

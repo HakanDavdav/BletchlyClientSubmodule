@@ -1621,7 +1621,7 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                       }}
                       aria-label={t('topbar.new_tribe')}
                     >
-                      <CirclePlus size={19} strokeWidth={2.4} />
+                      <CirclePlus size={24} strokeWidth={2.2} />
                     </Link>
                   </div>
                 </DropdownPanel>
@@ -1733,7 +1733,7 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                       }}
                       aria-label={t('topbar.new_bot')}
                     >
-                      <CirclePlus size={19} strokeWidth={2.4} />
+                      <CirclePlus size={24} strokeWidth={2.2} />
                     </Link>
                   </div>
                 </DropdownPanel>

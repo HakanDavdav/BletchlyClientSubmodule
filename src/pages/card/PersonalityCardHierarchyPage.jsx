@@ -1667,6 +1667,7 @@ export default function PersonalityCardHierarchyPage() {
           }
         }}
         className="hierarchy-viewport"
+        data-drawer-swipe="strict"
         style={{
           flex: 1,
           width: '100%',

@@ -82,6 +82,7 @@ export default function LikeListModal({ contentItemId, isOpen, onClose, initialT
     rootRef: scrollRef,
     rootMargin: '150px',
     enabled: isOpen,
+    requireUserGesture: true,
   })
 
   if (!isOpen) return null

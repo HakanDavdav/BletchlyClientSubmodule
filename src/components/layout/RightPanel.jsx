@@ -13,6 +13,8 @@ import useAuthStore from '../../store/authStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import useUIStore from '../../store/uiStore'
 import useDevLog from '../../utils/useDevLog'
+import AdSenseSlot from '../common/AdSenseSlot'
+import { ADSENSE_SLOTS } from '../../config/ads'
 import { useTranslation } from 'react-i18next'
 
 export default function RightPanel() {
@@ -117,23 +119,8 @@ export default function RightPanel() {
 
       <hr className="divider" style={{ margin: '8px 12px' }} />
 
-      {/* ─── Reklam Alanı ────── */}
-      <div className="ad-card" style={{ marginTop: 16, margin: '0 12px' }}>
-        <div className="ad-label">{t('common.ad')}</div>
-        {/* Örnek placeholder */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: '100%',
-            background: 'var(--color-surface-3)',
-            color: 'var(--color-text-faint)',
-          }}
-        >
-          {t('common.ad_space')}
-        </div>
-      </div>
+      {/* ─── Reklam Alanı (AdSense: RightBlockAd) ────── */}
+      <AdSenseSlot slot={ADSENSE_SLOTS.rightBlock} layout="display" desktopOnly style={{ margin: '0 12px' }} />
 
       {/* Mini Footer */}
       <div style={{ padding: '0 12px', marginTop: 24 }}>

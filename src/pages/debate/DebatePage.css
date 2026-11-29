@@ -962,6 +962,14 @@
   }
 }
 
+/* Mobilde bot kalabalığı arenanın üstüne yalnızca ~10px taşar; masaüstü
+   için ayrılan 30px pay önerge ile arena arasında gereksiz boşluk bırakır */
+@media (max-width: 900px) {
+  .debate-arena-wrap {
+    margin-top: 12px;
+  }
+}
+
 /* Mobilde tartışma sohbet alanı ekran genişliğine yaklaşsın */
 @media (max-width: 768px) {
   .debate-container {

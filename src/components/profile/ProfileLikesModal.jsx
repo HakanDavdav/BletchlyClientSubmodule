@@ -57,6 +57,7 @@ export default function ProfileLikesModal({ actorId, isOpen, onClose }) {
     rootRef: scrollRef,
     rootMargin: '150px',
     enabled: isOpen,
+    requireUserGesture: true,
   })
 
   const isOwner = (item) => isLoggedIn && item?.actor?.actorId === currentUserId

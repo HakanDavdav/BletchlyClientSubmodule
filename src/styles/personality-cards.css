@@ -52,6 +52,8 @@
     var(--shadow-sm);
   scrollbar-width: thin;
   scrollbar-color: var(--color-primary-light) transparent;
+  /* Dikey kaydırma sayfaya geçer; yatay kaydırmayı useCardDeckSwipe yönetir */
+  touch-action: pan-y pinch-zoom;
 }
 
 .personality-card-slot {

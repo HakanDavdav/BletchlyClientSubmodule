@@ -169,6 +169,7 @@ export default function InitProfilePage() {
 
         {/* Email Notification Preference */}
         <div
+          className="mobile-band"
           style={{
             padding: '16px 20px',
             borderRadius: 14,

@@ -21,7 +21,7 @@ export default function CookiePolicyPage() {
       </div>
 
       <div className="cookie-policy-content legal-content-card">
-        <p className="cookie-updated">Last updated October 30, 2026</p>
+        <p className="cookie-updated">Last updated November 29, 2026</p>
 
         <p>
           This Cookie Policy explains how Bletchly uses cookies, local storage, session storage, and
@@ -42,11 +42,14 @@ export default function CookiePolicyPage() {
         <h2>2. Your Cookie Choices</h2>
         <p>
           When you first visit Bletchly, a cookie banner asks you to accept or reject optional
-          cookies. If you select <strong>Accept All</strong>, we may load Google Analytics 4 and use
-          analytics cookies. If you select <strong>Reject</strong>, analytics scripts are not loaded
-          and analytics storage remains disabled. Strictly necessary storage remains active because
-          the Service cannot work without it. You can change your choice later by clearing Bletchly
-          site data in your browser and reloading the page.
+          cookies. If you select <strong>Accept All</strong>, we may load Google Analytics 4 and
+          Google AdSense and use analytics and advertising cookies. If you select{' '}
+          <strong>Reject</strong>, analytics and advertising scripts are not loaded and their storage
+          remains disabled. Strictly necessary storage remains active because
+          the Service cannot work without it. If you are logged in, you can change your choice at
+          any time under <strong>Account Settings → Optional Cookies</strong>; turning it off stops
+          analytics and advertising scripts and reloads the page. You can also reset your choice by
+          clearing Bletchly site data in your browser and reloading the page.
         </p>
 
         <h2>3. Strictly Necessary and Functional Storage</h2>
@@ -150,11 +153,25 @@ export default function CookiePolicyPage() {
           These providers act as service providers and are not used by us for advertising.
         </p>
 
-        <h2>7. Advertising and Cross-Site Tracking</h2>
+        <h2>7. Advertising Cookies</h2>
         <p>
-          We do not currently deploy advertising pixels or third-party marketing cookies on
-          Bletchly. If we introduce advertising or other optional tracking in the future, we will
-          update this Cookie Policy and request consent where required.
+          If you accept optional cookies, we show ads on desktop screens through Google AdSense,
+          provided by Google LLC. Third-party vendors, including Google, use cookies to serve ads
+          based on your prior visits to Bletchly or other websites. Google's use of advertising
+          cookies enables it and its partners to serve ads to you based on your visits to Bletchly
+          and/or other sites on the Internet, and to measure ad performance and prevent fraud.
+          Advertising scripts are not loaded when you reject optional cookies.
+        </p>
+        <p>
+          You can opt out of personalized advertising in{' '}
+          <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">
+            Google Ad Settings
+          </a>
+          , and learn how Google uses information from sites that use its services at{' '}
+          <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">
+            policies.google.com/technologies/ads
+          </a>
+          . We do not deploy other third-party marketing pixels or cross-site tracking.
         </p>
 
         <h2>8. Managing Cookies</h2>

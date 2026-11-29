@@ -9,9 +9,14 @@ import {
   clearCustomColorVars,
   resolveBaseColor,
 } from './utils/themeColor'
-import { useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { Toaster, ToastBar, toast } from 'react-hot-toast'
 import useIsMobile from './hooks/useIsMobile'
+import useAndroidBackButton from './hooks/useAndroidBackButton'
+import useCardDeckSwipe from './hooks/useCardDeckSwipe'
+import useMobileModalFullscreen from './hooks/useMobileModalFullscreen'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { StatusBar, Style } from '@capacitor/status-bar'
 import InitProfileGuard from './components/auth/InitProfileGuard'
 import { useTranslation } from 'react-i18next'
 import ScrollToTop from './components/common/ScrollToTop'
@@ -59,6 +64,9 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { initGA, trackPageView } from './utils/analytics'
 import { formatPageTitle } from './config/site'
 import { isDynamicTitleRoute, resolveStaticPageTitle } from './config/pageTitles'
+
+// Android yerel eklentisi (android/.../SystemBarsThemePlugin.java)
+const SystemBarsTheme = registerPlugin('SystemBarsTheme')
 
 const AdminApp = import.meta.env.VITE_IS_ADMIN_BUILD === 'true'
   ? lazy(() => import('./AdminApp'))
@@ -128,6 +136,9 @@ function SwipeableToast({ toast: t, enabled, children }) {
 export default function App() {
   const { t: translate, i18n } = useTranslation()
   const isMobile = useIsMobile()
+  useAndroidBackButton()
+  useCardDeckSwipe()
+  useMobileModalFullscreen()
   const { isDarkMode, isGreenMode, customColor } = useThemeStore()
   const { incomingInvitation, isInvitationModalOpen, openInvitationModal, closeInvitation } =
     useInvitationHub()
@@ -170,15 +181,26 @@ export default function App() {
     document.title = formatPageTitle(resolveStaticPageTitle(location.pathname, translate))
   }, [location.pathname, translate, i18n.language])
 
-  useEffect(() => {
+  // Tema sınıfları ve renk değişkenleri ilk boyamadan önce uygulanır;
+  // aksi halde ilk karede index.html'deki varsayılan yeşil görünür.
+  useLayoutEffect(() => {
     if (isDarkMode) {
       document.documentElement.classList.add('dark')
     } else {
       document.documentElement.classList.remove('dark')
     }
+
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setStyle({ style: isDarkMode ? Style.Dark : Style.Light }).catch(() => {})
+      if (Capacitor.getPlatform() === 'android') {
+        const background = isDarkMode ? '#09090b' : '#ffffff'
+        StatusBar.setBackgroundColor({ color: background }).catch(() => {})
+        SystemBarsTheme.apply({ dark: isDarkMode, color: background }).catch(() => {})
+      }
+    }
   }, [isDarkMode])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (customColor) {
       applyCustomColorVars(customColor, isDarkMode)
     } else {

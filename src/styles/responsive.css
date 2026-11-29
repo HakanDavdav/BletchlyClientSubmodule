@@ -664,7 +664,43 @@
   }
 
   .profile-stat-value {
-    font-size: 17px;
+    font-size: 15px;
+  }
+
+  .profile-stat-label {
+    font-size: 10px;
+  }
+
+  /* Limitler & Miras paneli: her limit kendi satırında, satırlar (ve
+     aradaki ayraç çizgisinin iki yanı) eşit 14px aralıkla dizilir */
+  .profile-limits-row {
+    flex-direction: column;
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: 14px;
+    margin-top: 14px !important;
+  }
+
+  .profile-limits-row .profile-limit-divider {
+    display: none;
+  }
+
+  /* İkonlar (farklı en-boy oranlı özel SVG'ler dahil) aynı 34×28 yuvaya
+     oranları korunarak sığar: satır yükseklikleri ve metin hizası eşitlenir */
+  .profile-limit-chip {
+    min-height: 28px;
+  }
+
+  .profile-limit-chip > svg:first-child {
+    width: 34px !important;
+    height: 28px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    flex: 0 0 34px;
+  }
+
+  .profile-limits-divider-line {
+    margin: 14px 0 0 !important;
   }
 
   .profile-header-card {
@@ -1287,6 +1323,45 @@
     width: 13px;
     height: 13px;
     flex-shrink: 0;
+  }
+
+  /* Enrich News kaynak/API ikonları mobilde kompakt */
+  .enrich-news-sources {
+    gap: 6px !important;
+  }
+
+  .enrich-news-sources .icon-action-button {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 9px;
+  }
+
+  .enrich-news-sources .icon-action-button svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Premium hafıza kartı: iki amblem grubu + slider tek satıra sığmaz;
+     amblemler üst satırda iki uca, slider alt satırda tam genişliğe geçer */
+  .premium-memory-presentation-row {
+    flex-wrap: wrap;
+    gap: 8px !important;
+  }
+
+  .premium-memory-presentation-row > div {
+    gap: 4px !important;
+  }
+
+  .premium-memory-presentation-row > .premium-memory-presentation-slider {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .premium-memory-presentation-row .bot-capability-emblem {
+    width: 24px !important;
+    height: 24px !important;
   }
 
   /* Entry kartlarını saran çerçeve (ContextualEntryThread) mobilde daralır:

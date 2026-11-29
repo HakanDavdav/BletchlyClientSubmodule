@@ -1826,6 +1826,25 @@ textarea {
   );
 }
 
+/* ─── Image Preview Modal (avatar / klan görseli) ───────────────────── */
+.image-preview-modal-box {
+  /* Görseller 512px kare; kısa ekranlarda modal kaydırma çıkarmadan küçülür */
+  max-width: min(560px, calc(100vh - 220px));
+}
+
+.image-preview-modal-frame {
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--color-surface-2);
+}
+
+.image-preview-modal-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* ─── Cookie Consent Banner ─────────────────────────────────────────── */
 .cookie-consent-banner {
   --cookie-banner-bottom: 24px;
@@ -1869,6 +1888,11 @@ textarea {
   .cookie-consent-banner {
     --cookie-banner-bottom: 74px !important;
     width: calc(100% - 24px);
+  }
+
+  /* Mobilde soldaki çerez ikonu gizlenir; metin tüm genişliği kullanır */
+  .cookie-consent-icon {
+    display: none !important;
   }
 }
 

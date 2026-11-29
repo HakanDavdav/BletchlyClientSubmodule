@@ -284,6 +284,7 @@ export default function EnrichNewsPoolPage() {
           </div>
 
           <div
+            className="enrich-news-sources"
             style={{
               display: 'flex',
               flexWrap: 'wrap',

@@ -72,6 +72,7 @@ import useDocumentTitle from '../hooks/useDocumentTitle'
 import { getQueryErrorMessage } from '../utils/errorHelper'
 import { formatDate } from '../utils/formatDate'
 import AvatarUpload from '../components/common/AvatarUpload'
+import ImagePreviewModal from '../components/common/ImagePreviewModal'
 import PremiumModal from '../components/common/PremiumModal'
 import ModifierArrowSvg from '../assets/FigmaNew/modifierarrow.svg?react'
 import TRexSkullIcon from '../assets/t-rex-skull-svgrepo-com.svg?react'
@@ -233,6 +234,7 @@ export default function ProfilePage() {
   }
 
   const [isEditing, setIsEditing] = useState(false)
+  const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false)
   const [editBioMentionDtos, setEditBioMentionDtos] = useState([])
   const [editForm, setEditForm] = useState({
     profileName: '',
@@ -881,6 +883,7 @@ export default function ProfilePage() {
         {!isHeaderCollapsed && (
           <motion.div
             key="profile-header-collapsible"
+            className="profile-collapsible-section"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -1212,6 +1215,7 @@ export default function ProfilePage() {
                   userGrade={profile.userSettings?.userGrades}
                   size="xxxl"
                   clickable={false}
+                  onClick={profile.imageUrl ? () => setIsAvatarPreviewOpen(true) : undefined}
                 />
                 <div className="fossil-stamp" style={{ borderRadius: '50%' }}>
                   <TRexSkullIcon className="fossil-stamp-icon" />
@@ -1227,6 +1231,7 @@ export default function ProfilePage() {
                 userGrade={profile.userSettings?.userGrades}
                 size="xxxl"
                 clickable={false}
+                onClick={profile.imageUrl ? () => setIsAvatarPreviewOpen(true) : undefined}
               />
             )}
 
@@ -1541,6 +1546,7 @@ export default function ProfilePage() {
 
           {/* ─── STATS BOTTOM DIVIDER ─── */}
           <div
+            className="profile-limits-divider-line"
             style={{
               width: '100%',
               height: 0,
@@ -1871,6 +1877,14 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
+
+      {isAvatarPreviewOpen && profile.imageUrl && (
+        <ImagePreviewModal
+          imageUrl={profile.imageUrl}
+          title={profile.profileName}
+          onClose={() => setIsAvatarPreviewOpen(false)}
+        />
+      )}
 
       <FollowListModal
         actorId={actorId}

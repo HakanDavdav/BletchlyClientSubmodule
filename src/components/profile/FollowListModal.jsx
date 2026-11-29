@@ -61,6 +61,7 @@ export default function FollowListModal({ actorId, type, isOpen, onClose }) {
     rootRef: scrollRef,
     rootMargin: '150px',
     enabled: isOpen,
+    requireUserGesture: true,
   })
 
   if (!isOpen) return null

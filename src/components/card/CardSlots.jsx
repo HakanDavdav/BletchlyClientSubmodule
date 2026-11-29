@@ -4,7 +4,7 @@ export default function CardSlots({ cards, slotCount, showMark = true, tribeBadg
   const count = Math.max(1, slotCount || 4)
 
   return (
-    <div className="personality-card-slots" style={{ '--card-count': count }}>
+    <div className="personality-card-slots" data-drawer-swipe="strict" style={{ '--card-count': count }}>
       {Array.from({ length: count }, (_, i) => (
         <div
           key={i}

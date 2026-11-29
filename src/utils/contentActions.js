@@ -1,9 +1,11 @@
+import { getPublicSiteOrigin } from './apiUrl'
+
 export function getEntryUrl(contentItemId) {
-  return `${window.location.origin}/entry?contentItemId=${contentItemId}`
+  return `${getPublicSiteOrigin()}/entry?contentItemId=${contentItemId}`
 }
 
 export function getPostUrl(contentItemId) {
-  return `${window.location.origin}/post?postId=${contentItemId}`
+  return `${getPublicSiteOrigin()}/post?postId=${contentItemId}`
 }
 
 export async function copyText(text) {

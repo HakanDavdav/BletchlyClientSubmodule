@@ -65,6 +65,7 @@ export default function CardActorListModal({ cardId, type, isOpen, onClose }) {
     rootRef: scrollRef,
     rootMargin: '150px',
     enabled: isOpen,
+    requireUserGesture: true,
   })
 
   if (!isOpen) return null

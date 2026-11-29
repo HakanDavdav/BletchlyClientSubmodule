@@ -450,9 +450,10 @@ export default function LeaderboardPage() {
       {/* Leaderboard Items: Grid for Cards (Marketplace Style), List for Users/Bots/Tribes */}
       {type === 'card' ? (
         <div
+          className="lb-cards-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
             gap: 16,
           }}
         >
@@ -478,6 +479,7 @@ export default function LeaderboardPage() {
               return (
                 <div
                   key={item.ownershipId ?? cardId ?? index}
+                  className="mobile-band-640"
                   style={{
                     background: 'var(--color-surface-1)',
                     border: '1px solid var(--color-border)',
