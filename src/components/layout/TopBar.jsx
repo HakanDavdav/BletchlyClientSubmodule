@@ -56,6 +56,7 @@ import Logo from '../common/icons/Logo'
 import FossilTogglePill from '../common/FossilTogglePill'
 import LockedSlash from '../common/LockedSlash'
 import SearchSuggestionsDropdown from '../common/SearchSuggestionsDropdown'
+import { SearchClearButton } from '../common/SearchInput'
 import { DropdownCaret, DropdownOption, DropdownPanel } from '../common/Dropdown'
 import useSearchSuggestions from '../../hooks/useSearchSuggestions'
 import ModifierArrowSvg from '../../assets/FigmaNew/modifierarrow.svg?react'
@@ -172,6 +173,9 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [isTopicOpen, setIsTopicOpen] = useState(false)
   const [topicDropdownPos, setTopicDropdownPos] = useState(null)
+  const [draftTopTopic, setDraftTopTopic] = useState(activeLeftTopicType)
+  const draftTopTopicRef = useRef(activeLeftTopicType)
+  const isTopicOpenRef = useRef(false)
   const [tribesDropdownPos, setTribesDropdownPos] = useState(null)
   const [botsDropdownPos, setBotsDropdownPos] = useState(null)
   const [showSuggestions, setShowSuggestions] = useState(false)
@@ -414,8 +418,25 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
         setIsFilterOpen(false)
       }
       if (topicRef.current && !topicRef.current.contains(e.target)) {
-        setIsTopicOpen(false)
-        setTopicDropdownPos(null)
+        if (isTopicOpenRef.current) {
+          isTopicOpenRef.current = false
+          setIsTopicOpen(false)
+          setTopicDropdownPos(null)
+          const clickedSortTab = Boolean(
+            e.target?.closest?.('.topbar-nav-row > button.btn')
+          )
+          if (!clickedSortTab) {
+            const next = draftTopTopicRef.current ?? null
+            const uiState = useUIStore.getState()
+            if (
+              next !== uiState.activeLeftTopicType ||
+              (next != null && uiState.activeLeftCacheType !== 'topicPopular')
+            ) {
+              uiState.setActiveLeftTopicType(next)
+              uiState.setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+            }
+          }
+        }
       }
       if (searchRef.current && !searchRef.current.contains(e.target)) {
         setShowSuggestions(false)
@@ -427,8 +448,28 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
         setIsPaletteOpen(false)
       }
     }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isTopicOpenRef.current) {
+        isTopicOpenRef.current = false
+        setIsTopicOpen(false)
+        setTopicDropdownPos(null)
+        const next = draftTopTopicRef.current ?? null
+        const uiState = useUIStore.getState()
+        if (
+          next !== uiState.activeLeftTopicType ||
+          (next != null && uiState.activeLeftCacheType !== 'topicPopular')
+        ) {
+          uiState.setActiveLeftTopicType(next)
+          uiState.setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+        }
+      }
+    }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
   }, [])
 
   // Sayfa değiştiğinde arama önerilerini kapat
@@ -624,11 +665,12 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                 transform: 'translateY(-50%)',
                 color: 'var(--color-text-faint)',
                 zIndex: 1,
+                pointerEvents: 'none',
               }}
             />
             <input
               className="input"
-              style={{ paddingLeft: 32 }}
+              style={{ paddingLeft: 32, paddingRight: 32 }}
               placeholder={t('topbar.search')}
               value={searchQuery}
               onChange={(e) => {
@@ -642,6 +684,12 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                 if (!suppressSuggestionsRef.current) setShowSuggestions(true)
               }}
             />
+            {searchQuery && (
+              <SearchClearButton
+                onClick={() => setSearchQuery('')}
+                label={t('common.clear')}
+              />
+            )}
 
             {/* Search Suggestions & Recent Searches Dropdown */}
             <SearchSuggestionsDropdown
@@ -1422,13 +1470,30 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
             className={`btn ${activeLeftCacheType === 'topicPopular' ? 'btn-primary' : 'btn-ghost'}`}
             style={{ padding: '6px 10px', minWidth: 42, fontSize: 12 }}
             onClick={(e) => {
+              if (isTopicOpenRef.current) {
+                isTopicOpenRef.current = false
+                setIsTopicOpen(false)
+                setTopicDropdownPos(null)
+                const next = draftTopTopicRef.current ?? null
+                if (
+                  next !== activeLeftTopicType ||
+                  (next != null && activeLeftCacheType !== 'topicPopular')
+                ) {
+                  setActiveLeftTopicType(next)
+                  setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+                }
+                return
+              }
               const rect = e.currentTarget.getBoundingClientRect()
-              const menuWidth = 320
+              const menuWidth = 340
+              draftTopTopicRef.current = activeLeftTopicType
+              setDraftTopTopic(activeLeftTopicType)
+              isTopicOpenRef.current = true
               setTopicDropdownPos({
                 top: rect.bottom + 4,
                 left: Math.min(window.innerWidth - menuWidth - 8, Math.max(8, rect.left)),
               })
-              setIsTopicOpen((value) => !value)
+              setIsTopicOpen(true)
             }}
             aria-label={t('sort.topic')}
             title={t('sort.topic')}
@@ -1449,16 +1514,15 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
             }}
           >
             <TopicFilterDropdownContent
-              selectedValue={activeLeftTopicType}
+              selectedValue={draftTopTopic}
               onSelect={(topic) => {
-                setActiveLeftTopicType(topic.value)
-                setActiveLeftCacheType('topicPopular')
-                setIsTopicOpen(false)
+                const next = topic.value
+                draftTopTopicRef.current = next
+                setDraftTopTopic(next)
               }}
               onClearAll={() => {
-                setActiveLeftTopicType(null)
-                setActiveLeftCacheType('trending')
-                setIsTopicOpen(false)
+                draftTopTopicRef.current = null
+                setDraftTopTopic(null)
               }}
               allLabel={t('sort.all_topics')}
             />

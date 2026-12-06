@@ -1048,6 +1048,13 @@
     display: none !important;
   }
 
+  .mobile-search-form__filter-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: var(--radius-md);
+  }
+
   .mobile-search-form__modes {
     display: flex;
     gap: 6px;

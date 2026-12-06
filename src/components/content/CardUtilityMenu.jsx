@@ -165,8 +165,9 @@ export default function CardUtilityMenu({
     setIsOpen(true)
   }
 
-  const run = (handler) => (event) => {
+  const run = (handler, isDisabled = false) => (event) => {
     event.stopPropagation()
+    if (isDisabled) return
     closeMenu()
     handler?.()
   }
@@ -209,8 +210,9 @@ export default function CardUtilityMenu({
             <DropdownOption
               role="menuitem"
               className="dropdown-option-btn--start card-utility-fav-item"
-              onClick={run(onToggleFavourite)}
+              onClick={run(onToggleFavourite, favouriteDisabled)}
               disabled={favouriteDisabled}
+              aria-disabled={favouriteDisabled}
             >
               <Star size={14} fill={isFavourite ? 'currentColor' : 'none'} />
               {isFavourite

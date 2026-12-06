@@ -13,8 +13,10 @@ import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 're
 import { Toaster, ToastBar, toast } from 'react-hot-toast'
 import useIsMobile from './hooks/useIsMobile'
 import useAndroidBackButton from './hooks/useAndroidBackButton'
+import usePullToRefresh from './hooks/usePullToRefresh'
 import useCardDeckSwipe from './hooks/useCardDeckSwipe'
 import useMobileModalFullscreen from './hooks/useMobileModalFullscreen'
+import { RefreshCw } from 'lucide-react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import InitProfileGuard from './components/auth/InitProfileGuard'
@@ -137,6 +139,7 @@ export default function App() {
   const { t: translate, i18n } = useTranslation()
   const isMobile = useIsMobile()
   useAndroidBackButton()
+  const { pullDistance, isRefreshing, isReady } = usePullToRefresh()
   useCardDeckSwipe()
   useMobileModalFullscreen()
   const { isDarkMode, isGreenMode, customColor } = useThemeStore()
@@ -225,6 +228,27 @@ export default function App() {
   return (
     <>
       <ScrollToTop />
+      {(pullDistance > 8 || isRefreshing) && (
+        <div
+          className={`pull-to-refresh-indicator${isRefreshing ? ' pull-to-refresh-indicator--refreshing' : ''}`}
+          aria-hidden="true"
+          style={{
+            transform: `translate(-50%, ${Math.max(0, pullDistance - 24)}px)`,
+            opacity: isRefreshing ? 1 : Math.min(1, pullDistance / 48),
+          }}
+        >
+          <RefreshCw
+            size={18}
+            strokeWidth={2.4}
+            className="pull-to-refresh-indicator__icon"
+            style={
+              isRefreshing
+                ? undefined
+                : { transform: `rotate(${Math.round(pullDistance * 4)}deg) scale(${isReady ? 1.08 : 0.94})` }
+            }
+          />
+        </div>
+      )}
       <Toaster
         position={isMobile ? 'top-center' : 'top-right'}
         toastOptions={{ duration: 10000 }}

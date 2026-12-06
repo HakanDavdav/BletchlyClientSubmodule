@@ -39,9 +39,28 @@ export default function LeftPanel() {
   const { t } = useTranslation()
   const [isMobileTopicOpen, setIsMobileTopicOpen] = useState(false)
   const [mobileTopicPos, setMobileTopicPos] = useState(null)
+  const [draftMobileTopic, setDraftMobileTopic] = useState(activeLeftTopicType)
+  const draftMobileTopicRef = useRef(activeLeftTopicType)
+  const isMobileTopicOpenRef = useRef(false)
   const mobileTopicBtnRef = useRef(null)
   const mobileTopicPanelRef = useRef(null)
   const [cacheTabsRef, cacheTabsScroll] = useHorizontalScrollIndicator([])
+
+  const closeMobileTopics = React.useCallback(
+    (commit = true) => {
+      if (!isMobileTopicOpenRef.current) return
+      isMobileTopicOpenRef.current = false
+      setIsMobileTopicOpen(false)
+      setMobileTopicPos(null)
+      if (!commit) return
+      const next = draftMobileTopicRef.current ?? null
+      if (next !== activeLeftTopicType || (next != null && activeLeftCacheType !== 'topicPopular')) {
+        setActiveLeftTopicType(next)
+        setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+      }
+    },
+    [activeLeftTopicType, activeLeftCacheType, setActiveLeftTopicType, setActiveLeftCacheType]
+  )
 
   // Sekmelerde yatay kaydırma yaparken dokunma jestinin sol çekmeceye (drawer swipe)
   // yayılmasını engelleyerek çekmecenin sürüklenmesini önle
@@ -65,26 +84,33 @@ export default function LeftPanel() {
 
   useEffect(() => {
     const handleOutside = (event) => {
+      if (!isMobileTopicOpenRef.current) return
       if (
         mobileTopicBtnRef.current &&
         !mobileTopicBtnRef.current.contains(event.target) &&
         !mobileTopicPanelRef.current?.contains(event.target)
       ) {
-        setIsMobileTopicOpen(false)
-        setMobileTopicPos(null)
+        const clickedSortTab = Boolean(event.target?.closest?.('.left-cache-tabs'))
+        closeMobileTopics(!clickedSortTab)
+      }
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && isMobileTopicOpenRef.current) {
+        closeMobileTopics(true)
       }
     }
     const handleResize = () => {
-      setIsMobileTopicOpen(false)
-      setMobileTopicPos(null)
+      closeMobileTopics(true)
     }
     document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKeyDown)
     window.addEventListener('resize', handleResize)
     return () => {
       document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('resize', handleResize)
     }
-  }, [])
+  }, [closeMobileTopics])
 
   // ─── Cache Widgets ────────────────────────────────────────────────────────
   const { data: recentPosts } = useQuery({
@@ -227,19 +253,20 @@ export default function LeftPanel() {
     return topic ? t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label) : ''
   }, [activeLeftTopicType, t])
 
-  const handleTopicChange = (value) => {
-    const numericValue = value ? Number(value) : null
-    setActiveLeftTopicType(numericValue)
-    setActiveLeftCacheType(numericValue ? 'topicPopular' : 'trending')
-  }
-
   const toggleMobileTopics = (event) => {
     event.stopPropagation()
+    if (isMobileTopicOpenRef.current) {
+      closeMobileTopics(true)
+      return
+    }
     const rect = event.currentTarget.getBoundingClientRect()
     const panelWidth = Math.min(320, window.innerWidth - 16)
     const left = Math.min(window.innerWidth - panelWidth - 8, Math.max(8, rect.right - panelWidth))
+    draftMobileTopicRef.current = activeLeftTopicType
+    setDraftMobileTopic(activeLeftTopicType)
+    isMobileTopicOpenRef.current = true
     setMobileTopicPos({ top: rect.bottom + 6, left, width: panelWidth })
-    setIsMobileTopicOpen((value) => !value)
+    setIsMobileTopicOpen(true)
   }
 
   const handleToggleActivities = () => {
@@ -665,17 +692,16 @@ export default function LeftPanel() {
           }}
         >
           <TopicFilterDropdownContent
-            selectedValue={activeLeftTopicType}
+            selectedValue={draftMobileTopic}
             roleItem="menuitem"
             onSelect={(topic) => {
-              handleTopicChange(String(topic.value))
-              setIsMobileTopicOpen(false)
-              setMobileTopicPos(null)
+              const next = topic.value
+              draftMobileTopicRef.current = next
+              setDraftMobileTopic(next)
             }}
             onClearAll={() => {
-              handleTopicChange('')
-              setIsMobileTopicOpen(false)
-              setMobileTopicPos(null)
+              draftMobileTopicRef.current = null
+              setDraftMobileTopic(null)
             }}
             allLabel={t('sort.all_topics')}
           />

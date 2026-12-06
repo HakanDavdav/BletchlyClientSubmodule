@@ -70,6 +70,7 @@ Tüm sayfalarda ikonlu üst başlık satırı için standart yapı:
 - `.auth-modal-field`, `.auth-modal-label`, `.auth-modal-input`: Form alanı (`gap: 8px`), etiket (`13px`, `600`) ve `42px` yüksekliğinde input
 - `.auth-modal-progress-track`: Geri sayım çubuğu dış izi (`height: 3px`)
 - `.auth-modal-footer`: Üst çizgili (`border-top`) sağa hizalı modal alt buton satırı
+- `.auth-oauth-row`, `.auth-oauth-btn`, `.auth-oauth-btn__icon`: Login/Register sayfalarındaki tema uyumlu Google/Microsoft OAuth butonları ve monokrom-tonal tema ikonları
 
 ### 3.3. Liste & Sonsuz Kaydırma Modalları (`.list-modal-*`)
 Takipçi/takip edilen, beğenenler, kart sahipleri/atananlar ve tepki geçmişi modalları için:
@@ -111,6 +112,7 @@ Tekrarlı JSX yapılarını önlemek için kullanılan merkezi bileşenler:
 - **`SearchSuggestionsDropdown` (`src/components/common/SearchSuggestionsDropdown.jsx`):** Masaüstü (`TopBar`) ve mobil (`SearchPage`) arama kutularındaki son aramalar + canlı öneri (aktör/klan/gönderi) açılır menüsünü tek bileşende birleştirir.
 - **`FramedThemeIcon` (`src/components/common/PremiumContent.jsx`) & `LockedSlash` (`src/components/common/LockedSlash.jsx`):** Çerçeveli tema ikonları (`brain`, `hierarchy`, `bot`, `rainbow`, opsiyonel `isLocked` çizgisiyle) ve kilitli özellik/renk diyagonal çizgisi için tekil bileşenlerdir.
 - **`SelectionMarker` (`src/components/common/SelectionMarker.jsx`) & `ModelGlassToggle` (`src/components/common/ModelGlassToggle.jsx`):** Checkbox/radio seçim işaretçileri ve AI model seçici anahtar için standart bileşenlerdir.
+- **`OAuthProviderButtons` (`src/components/auth/OAuthProviderButtons.jsx`):** `LoginPage` ve `RegisterPage` üzerinde global CSS tema değişkenleriyle çalışan ortak Google/Microsoft OAuth giriş butonları.
 
 ---
 

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import { Search, X } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { getRecentSearches, saveRecentSearch, removeRecentSearch } from '../utils/recentSearches'
 import { searchApi } from '../api/searchApi'
 import PostCard from '../components/content/PostCard'
@@ -9,6 +9,8 @@ import MinimalContentCard from '../components/content/MinimalContentCard'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
 import SearchSuggestionsDropdown from '../components/common/SearchSuggestionsDropdown'
+import SearchFiltersPopover from '../components/common/SearchFiltersPopover'
+import { SearchClearButton } from '../components/common/SearchInput'
 import useSearchSuggestions from '../hooks/useSearchSuggestions'
 import BackButton from '../components/common/BackButton'
 import useDevLog from '../utils/useDevLog'
@@ -29,6 +31,9 @@ export default function SearchPage() {
   // arama sayfasının kendi içinde bir form bulunur.
   const [localQuery, setLocalQuery] = useState(query)
   const [localMode, setLocalMode] = useState(mode)
+  const [localOrderType, setLocalOrderType] = useState(orderType === 'None' ? '' : orderType)
+  const [localStartDate, setLocalStartDate] = useState(startDate)
+  const [localEndDate, setLocalEndDate] = useState(endDate)
 
   useEffect(() => {
     setLocalQuery(query)
@@ -37,6 +42,42 @@ export default function SearchPage() {
   useEffect(() => {
     setLocalMode(mode)
   }, [mode])
+
+  useEffect(() => {
+    setLocalOrderType(orderType === 'None' ? '' : orderType)
+  }, [orderType])
+
+  useEffect(() => {
+    setLocalStartDate(startDate)
+  }, [startDate])
+
+  useEffect(() => {
+    setLocalEndDate(endDate)
+  }, [endDate])
+
+  useEffect(() => {
+    if ((localMode === 'actors' || localMode === 'tribes') && localOrderType === 'MostLiked') {
+      setLocalOrderType('')
+    }
+  }, [localMode, localOrderType])
+
+  const submitMobileSearch = (overrides = {}) => {
+    const nextQuery = overrides.query !== undefined ? overrides.query : localQuery
+    const nextMode = overrides.mode !== undefined ? overrides.mode : localMode
+    const nextOrder = overrides.orderType !== undefined ? overrides.orderType : localOrderType
+    const nextStart = overrides.startDate !== undefined ? overrides.startDate : localStartDate
+    const nextEnd = overrides.endDate !== undefined ? overrides.endDate : localEndDate
+
+    const params = new URLSearchParams()
+    if (nextQuery) params.append('query', nextQuery)
+    if (nextMode) params.append('mode', nextMode)
+    if (nextMode !== 'general') {
+      params.append('orderType', nextOrder || 'None')
+      if (nextStart) params.append('startDate', nextStart)
+      if (nextEnd) params.append('endDate', nextEnd)
+    }
+    navigate('/search?' + params.toString())
+  }
 
   useDevLog('SearchPage', arguments[0] || {})
 
@@ -94,13 +135,20 @@ export default function SearchPage() {
         <MobileSearchForm
           query={localQuery}
           mode={localMode}
+          orderType={localOrderType}
+          startDate={localStartDate}
+          endDate={localEndDate}
           onQueryChange={setLocalQuery}
           onModeChange={setLocalMode}
-          onSubmit={() =>
-            navigate(
-              `/search?query=${encodeURIComponent(localQuery)}&mode=${localMode}`
-            )
-          }
+          onOrderTypeChange={setLocalOrderType}
+          onStartDateChange={setLocalStartDate}
+          onEndDateChange={setLocalEndDate}
+          onClearFilters={() => {
+            setLocalOrderType('')
+            setLocalStartDate('')
+            setLocalEndDate('')
+          }}
+          onSubmit={submitMobileSearch}
           t={t}
         />
         <div className="empty-state">{t('search.type_to_search')}</div>
@@ -253,11 +301,21 @@ export default function SearchPage() {
       <MobileSearchForm
         query={localQuery}
         mode={localMode}
+        orderType={localOrderType}
+        startDate={localStartDate}
+        endDate={localEndDate}
         onQueryChange={setLocalQuery}
         onModeChange={setLocalMode}
-        onSubmit={() =>
-          navigate(`/search?query=${encodeURIComponent(localQuery)}&mode=${localMode}`)
-        }
+        onOrderTypeChange={setLocalOrderType}
+        onStartDateChange={setLocalStartDate}
+        onEndDateChange={setLocalEndDate}
+        onClearFilters={() => {
+          setLocalOrderType('')
+          setLocalStartDate('')
+          setLocalEndDate('')
+          submitMobileSearch({ orderType: '', startDate: '', endDate: '' })
+        }}
+        onSubmit={submitMobileSearch}
         t={t}
       />
       <div style={{ paddingBottom: 16, borderBottom: '1px solid var(--color-border)' }}>
@@ -302,8 +360,23 @@ export default function SearchPage() {
  * Mobil (≤900px) ekranlarda üst bardaki arama formunun yerini alan
  * sayfa içi arama formu. Masaüstünde gizlenir.
  */
-function MobileSearchForm({ query, mode, onQueryChange, onModeChange, onSubmit, t }) {
+function MobileSearchForm({
+  query,
+  mode,
+  orderType,
+  startDate,
+  endDate,
+  onQueryChange,
+  onModeChange,
+  onOrderTypeChange,
+  onStartDateChange,
+  onEndDateChange,
+  onClearFilters,
+  onSubmit,
+  t,
+}) {
   const [showSuggestions, setShowSuggestions] = useState(false)
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches())
   const searchWrapRef = useRef(null)
 
@@ -323,6 +396,7 @@ function MobileSearchForm({ query, mode, onQueryChange, onModeChange, onSubmit, 
   // Debounced search suggestions (shared with the PC topbar)
   const { suggestions, isLoading: isLoadingSuggestions } = useSearchSuggestions(query, {
     mode,
+    filters: { orderType, startDate, endDate },
     limit: 5,
     generalLimit: 3,
   })
@@ -391,6 +465,7 @@ function MobileSearchForm({ query, mode, onQueryChange, onModeChange, onSubmit, 
           setRecentSearches(getRecentSearches())
         }
         setShowSuggestions(false)
+        setIsFilterOpen(false)
         onSubmit()
       }}
     >
@@ -404,41 +479,46 @@ function MobileSearchForm({ query, mode, onQueryChange, onModeChange, onSubmit, 
             onChange={(e) => {
               onQueryChange(e.target.value)
               setShowSuggestions(true)
+              setIsFilterOpen(false)
             }}
             onFocus={() => {
               setShowSuggestions(true)
+              setIsFilterOpen(false)
             }}
             onClick={() => {
               setShowSuggestions(true)
+              setIsFilterOpen(false)
             }}
           />
           {query && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{
-                position: 'absolute',
-                right: 8,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                padding: 0,
-                width: 24,
-                height: 24,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '50%',
-              }}
+            <SearchClearButton
               onClick={() => {
                 onQueryChange('')
                 setShowSuggestions(false)
               }}
-              aria-label={t('common.clear')}
-            >
-              <X size={15} />
-            </button>
+              label={t('common.clear')}
+            />
           )}
         </div>
+        <SearchFiltersPopover
+          mode={mode}
+          orderType={orderType}
+          startDate={startDate}
+          endDate={endDate}
+          isOpen={isFilterOpen}
+          onOpenChange={(open) => {
+            setIsFilterOpen(open)
+            if (open) setShowSuggestions(false)
+          }}
+          onOrderTypeChange={onOrderTypeChange}
+          onStartDateChange={onStartDateChange}
+          onEndDateChange={onEndDateChange}
+          onClearAll={() => {
+            setShowSuggestions(false)
+            onClearFilters?.()
+          }}
+          triggerClassName="mobile-search-form__filter-btn"
+        />
         <button
           type="submit"
           className="btn btn-primary btn-sm hide-under-900"
@@ -451,7 +531,7 @@ function MobileSearchForm({ query, mode, onQueryChange, onModeChange, onSubmit, 
 
         {/* Search Suggestions & Recent Searches Dropdown */}
         <SearchSuggestionsDropdown
-          show={showSuggestions}
+          show={showSuggestions && !isFilterOpen}
           query={query}
           mode={mode}
           isLoading={isLoadingSuggestions}
@@ -464,7 +544,7 @@ function MobileSearchForm({ query, mode, onQueryChange, onModeChange, onSubmit, 
             setShowSuggestions(false)
             saveRecentSearch(item)
             setRecentSearches(getRecentSearches())
-            onSubmit()
+            onSubmit({ query: item })
           }}
           onRemoveRecent={(item) => {
             removeRecentSearch(item)

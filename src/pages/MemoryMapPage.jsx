@@ -31,6 +31,7 @@ import { formatMultiplier } from '../components/common/MemoryTuningSlider'
 import { formatDateTime } from '../utils/formatDate'
 import { RotateCcwClock } from '../components/common/icons'
 import ModalPortal from '../components/common/ModalPortal'
+import { SearchClearButton } from '../components/common/SearchInput'
 import MentionText from '../components/content/mention/MentionText'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
@@ -5680,11 +5681,18 @@ export default function MemoryMapPage() {
                           <input
                             type="text"
                             className="input"
-                            style={{ paddingLeft: 30, height: 32, fontSize: 12, width: '100%' }}
+                            style={{ paddingLeft: 30, paddingRight: 30, height: 32, fontSize: 12, width: '100%' }}
                             placeholder={t('topbar.search')}
                             value={nodeSearch}
                             onChange={(e) => setNodeSearch(e.target.value)}
                           />
+                          {nodeSearch && (
+                            <SearchClearButton
+                              onClick={() => setNodeSearch('')}
+                              label={t('common.clear')}
+                              size={13}
+                            />
+                          )}
                         </div>
 
                         {/* Filtre butonu + dropdown (site geneli stil) */}

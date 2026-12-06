@@ -1100,9 +1100,16 @@ textarea {
     color 0.15s ease;
 }
 
-.season-option-btn:hover,
-.dropdown-option-btn:hover {
+.season-option-btn:hover:not(:disabled),
+.dropdown-option-btn:hover:not(:disabled) {
   background: var(--color-surface-2);
+}
+
+.season-option-btn:disabled,
+.dropdown-option-btn:disabled {
+  opacity: 0.45;
+  color: var(--color-text-muted);
+  cursor: not-allowed;
 }
 
 .season-option-btn.active,
@@ -1758,6 +1765,33 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px;
   }
+}
+
+/* Explore üst kontrol grubu: All (158) dropdown + Tribes/Persons/Fossil şeridi */
+.explore-top-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.explore-mode-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Explore üst şeridindeki All (158) butonu: Leaderboard Live (S1) ile aynı pill/outline stil */
+.topic-browse-trigger--dock {
+  border-radius: 20px;
+  padding: 6px 14px;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.topic-browse-trigger--dock.is-open {
+  background: var(--color-primary-lighter);
 }
 
 /* Areas chip şeridi: tek satırda kalır, oklarla yatay kaydırılır */

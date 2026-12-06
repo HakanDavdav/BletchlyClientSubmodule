@@ -24,7 +24,7 @@ export default function CenterDeck({ children, enabled }) {
 
   useEffect(() => {
     closeChatDeck()
-  }, [location.pathname, closeChatDeck])
+  }, [location.pathname, location.search, location.hash, location.key, closeChatDeck])
 
   useEffect(() => {
     if (!canUseDeck || !isLoggedIn) closeChatDeck()

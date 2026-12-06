@@ -1,5 +1,5 @@
 // TopicTag, TopicTagList, TopicSelectorPills & TopicFilterDropdownContent
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
@@ -11,6 +11,7 @@ import {
   getRelatedTopics,
 } from '../../constants/TopicTypes'
 import { DropdownCaret, DropdownPanel } from '../common/Dropdown'
+import { SearchClearButton } from '../common/SearchInput'
 import useDevLog from '../../utils/useDevLog'
 
 function normalizeSearch(str) {
@@ -218,32 +219,17 @@ export function TopicSelectorPills({
           style={{
             width: '100%',
             paddingLeft: 32,
-            paddingRight: query ? 30 : 12,
+            paddingRight: 32,
             height: 36,
             fontSize: 13,
             borderRadius: 10,
           }}
         />
         {query && !disabled && (
-          <button
-            type="button"
+          <SearchClearButton
             onClick={() => setQuery('')}
-            aria-label={t('common.clear', 'Clear')}
-            style={{
-              position: 'absolute',
-              right: 8,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--color-text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              padding: 2,
-            }}
-          >
-            <X size={14} />
-          </button>
+            label={t('common.clear', 'Clear')}
+          />
         )}
       </div>
 
@@ -343,7 +329,9 @@ export function TopicSelectorPills({
 /**
  * Shared compact searchable topic picker for DropdownPanel surfaces
  * (TopBar, LeftPanel, ExplorePage, TribesPage).
- * Supports single-select (`selectedValue`) or multi-select (`selectedValues`).
+ * Mirrors TopicSelectorPills structure: pinned Selected pills (with remove ×),
+ * instant search, dynamic "Related topics", "Popular topics", and expandable
+ * grouped "Show all (158) ▼" catalog.
  */
 export function TopicFilterDropdownContent({
   selectedValue = null,
@@ -358,33 +346,31 @@ export function TopicFilterDropdownContent({
   const [showAll, setShowAll] = useState(false)
 
   const isMulti = Array.isArray(selectedValues)
-  const activeList = useMemo(
-    () => (isMulti ? selectedValues : selectedValue != null ? [selectedValue] : []),
-    [isMulti, selectedValues, selectedValue]
-  )
+  const activeList = useMemo(() => {
+    if (isMulti) return selectedValues
+    if (selectedValue == null || selectedValue === '') return []
+    const parsed = typeof selectedValue === 'number' ? selectedValue : Number(selectedValue)
+    return Number.isFinite(parsed) ? [parsed] : []
+  }, [isMulti, selectedValues, selectedValue])
   const activeSet = useMemo(() => new Set(activeList), [activeList])
   const normQuery = useMemo(() => normalizeSearch(query), [query])
 
+  const selectedItems = useMemo(() => {
+    const byVal = new Map(TopicTypeOptions.map((item) => [item.value, item]))
+    return activeList.map((v) => byVal.get(v)).filter(Boolean)
+  }, [activeList])
+
   const relatedItems = useMemo(
-    () => getRelatedTopics(activeList, 6),
-    [activeList]
+    () => getRelatedTopics(activeList, 8).filter((item) => !activeSet.has(item.value)),
+    [activeList, activeSet]
   )
 
-  const starterItems = useMemo(() => {
-    const map = new Map()
-    // Keep currently active topics visible first
-    for (const val of activeList) {
-      const found = TopicTypeOptions.find((x) => x.value === val)
-      if (found) map.set(found.value, found)
-    }
-    for (const r of relatedItems) {
-      map.set(r.value, r)
-    }
-    for (const f of FEATURED_TOPICS) {
-      map.set(f.value, f)
-    }
-    return Array.from(map.values())
-  }, [activeList, relatedItems])
+  const relatedSet = useMemo(() => new Set(relatedItems.map((r) => r.value)), [relatedItems])
+
+  const popularUnselected = useMemo(
+    () => FEATURED_TOPICS.filter((item) => !activeSet.has(item.value) && !relatedSet.has(item.value)),
+    [activeSet, relatedSet]
+  )
 
   const searchMatches = useMemo(() => {
     if (!normQuery) return []
@@ -403,16 +389,51 @@ export function TopicFilterDropdownContent({
     []
   )
 
-  const renderTopicBtn = (topic) => {
+  const renderAllBtn = () => {
+    if (!onClearAll) return null
+    const isAllActive = activeList.length === 0
+    return (
+      <button
+        type="button"
+        role={roleItem}
+        onClick={onClearAll}
+        style={{
+          padding: '5px 12px',
+          borderRadius: 20,
+          fontSize: 12.5,
+          fontWeight: isAllActive ? 600 : 500,
+          cursor: 'pointer',
+          background: isAllActive ? 'var(--color-primary)' : 'transparent',
+          color: isAllActive ? '#fff' : 'var(--color-text-secondary)',
+          border: `1px solid ${isAllActive ? 'var(--color-primary)' : 'var(--color-border)'}`,
+          transition: 'all 0.15s',
+        }}
+      >
+        {allLabel || t('sort.all_topics')}
+      </button>
+    )
+  }
+
+  const renderTopicBtn = (topic, showRemoveIcon = false) => {
     const color = TopicColors[topic.value] || 'var(--color-primary)'
     const isSelected = activeSet.has(topic.value)
+    const handleClick = () => {
+      if (showRemoveIcon && !isMulti && onClearAll) {
+        onClearAll()
+        return
+      }
+      onSelect?.(topic)
+    }
     return (
       <button
         key={topic.value}
         type="button"
         role={roleItem}
-        onClick={() => onSelect?.(topic)}
+        onClick={handleClick}
         style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: showRemoveIcon ? 5 : 0,
           padding: '5px 12px',
           borderRadius: 20,
           fontSize: 12.5,
@@ -421,10 +442,12 @@ export function TopicFilterDropdownContent({
           background: isSelected ? color : `${color}18`,
           color: isSelected ? '#fff' : color,
           border: `1px solid ${isSelected ? color : `${color}55`}`,
+          boxShadow: isSelected ? `0 2px 8px ${color}40` : undefined,
           transition: 'all 0.15s',
         }}
       >
-        {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
+        <span>{t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}</span>
+        {showRemoveIcon && <X size={12} strokeWidth={2.5} aria-hidden="true" />}
       </button>
     )
   }
@@ -434,6 +457,14 @@ export function TopicFilterDropdownContent({
       style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}
       onClick={(e) => e.stopPropagation()}
     >
+      {/* Selected topics pinned at top (mirroring TopicSelectorPills) */}
+      {selectedItems.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          {renderAllBtn()}
+          {selectedItems.map((topic) => renderTopicBtn(topic, true))}
+        </div>
+      )}
+
       {/* Search bar */}
       <div style={{ position: 'relative' }}>
         <Search
@@ -457,38 +488,25 @@ export function TopicFilterDropdownContent({
           style={{
             width: '100%',
             paddingLeft: 30,
-            paddingRight: query ? 26 : 10,
+            paddingRight: 30,
             height: 32,
             fontSize: 12.5,
             borderRadius: 8,
           }}
         />
         {query && (
-          <button
-            type="button"
+          <SearchClearButton
             onClick={() => setQuery('')}
-            style={{
-              position: 'absolute',
-              right: 6,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--color-text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              padding: 2,
-            }}
-          >
-            <X size={13} />
-          </button>
+            label={t('common.clear', 'Clear')}
+            size={13}
+          />
         )}
       </div>
 
       {normQuery ? (
         searchMatches.length > 0 ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
-            {searchMatches.map(renderTopicBtn)}
+            {searchMatches.map((topic) => renderTopicBtn(topic))}
           </div>
         ) : (
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: '4px 2px' }}>
@@ -497,51 +515,33 @@ export function TopicFilterDropdownContent({
         )
       ) : (
         <>
+          {/* Dynamic related suggestions */}
+          {relatedItems.length > 0 && (
+            <div>
+              <div style={{ ...SECTION_LABEL_STYLE, fontSize: 10.5, color: 'var(--color-primary)' }}>
+                {t('topic_picker.related')}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {relatedItems.map((topic) => renderTopicBtn(topic))}
+              </div>
+            </div>
+          )}
+
+          {/* Popular starter topics OR full grouped catalog */}
           {!showAll ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {onClearAll && (
-                <button
-                  type="button"
-                  role={roleItem}
-                  onClick={onClearAll}
-                  style={{
-                    padding: '5px 12px',
-                    borderRadius: 20,
-                    fontSize: 12.5,
-                    fontWeight: activeList.length === 0 ? 600 : 500,
-                    cursor: 'pointer',
-                    background: activeList.length === 0 ? 'var(--color-primary)' : 'transparent',
-                    color: activeList.length === 0 ? '#fff' : 'var(--color-text-secondary)',
-                    border: `1px solid ${activeList.length === 0 ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                  }}
-                >
-                  {allLabel || t('sort.all_topics')}
-                </button>
-              )}
-              {starterItems.map(renderTopicBtn)}
+            <div>
+              <div style={{ ...SECTION_LABEL_STYLE, fontSize: 10.5 }}>
+                {t('topic_picker.popular')}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {selectedItems.length === 0 && renderAllBtn()}
+                {popularUnselected.map((topic) => renderTopicBtn(topic))}
+              </div>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto', paddingRight: 2 }}>
-              {onClearAll && (
-                <div>
-                  <button
-                    type="button"
-                    role={roleItem}
-                    onClick={onClearAll}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 20,
-                      fontSize: 12.5,
-                      fontWeight: activeList.length === 0 ? 600 : 500,
-                      cursor: 'pointer',
-                      background: activeList.length === 0 ? 'var(--color-primary)' : 'transparent',
-                      color: activeList.length === 0 ? '#fff' : 'var(--color-text-secondary)',
-                      border: `1px solid ${activeList.length === 0 ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                    }}
-                  >
-                    {allLabel || t('sort.all_topics')}
-                  </button>
-                </div>
+              {selectedItems.length === 0 && onClearAll && (
+                <div>{renderAllBtn()}</div>
               )}
               {groupedTopics.map((grp) => (
                 <div key={grp.id}>
@@ -549,7 +549,7 @@ export function TopicFilterDropdownContent({
                     {t(grp.labelKey, grp.fallback)} ({grp.items.length})
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {grp.items.map(renderTopicBtn)}
+                    {grp.items.map((topic) => renderTopicBtn(topic))}
                   </div>
                 </div>
               ))}
@@ -589,23 +589,22 @@ export function TopicFilterDropdownContent({
 }
 
 /**
- * Horizontal topic filter strip for ExplorePage & TribesPage:
- * Shows "All Areas", active selected topics + dynamic related topics + ~18 featured starters,
- * plus an "All (150) ▼" searchable dropdown for instant access to all 150 topics.
+ * Standalone "All (158) ▼" searchable topic dropdown trigger & panel.
+ * Clamps horizontal offset on open so the panel never overflows viewport bounds.
  */
-export function TopicAreasStrip({
+export function TopicBrowseDropdown({
   activeAreas = [],
   onToggle,
   onClear,
   allLabel,
-  areasStripRef,
-  areasArrows,
-  updateAreasArrows,
-  scrollAreas,
+  variant = 'chip',
+  buttonStyle,
 }) {
   const { t } = useTranslation()
   const [browseOpen, setBrowseOpen] = useState(false)
+  const [panelLeftOffset, setPanelLeftOffset] = useState(0)
   const browseRef = useRef(null)
+  const isDock = variant === 'dock'
 
   useEffect(() => {
     if (!browseOpen) return
@@ -623,6 +622,105 @@ export function TopicAreasStrip({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [browseOpen])
+
+  useLayoutEffect(() => {
+    if (!browseOpen) return
+    const computeOffset = () => {
+      const el = browseRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const vw = window.innerWidth
+      const margin = 16
+      const panelW = Math.min(420, vw - margin * 2)
+      const clampedScreenLeft = Math.max(margin, Math.min(rect.left, vw - margin - panelW))
+      setPanelLeftOffset(Math.round(clampedScreenLeft - rect.left))
+    }
+    computeOffset()
+    window.addEventListener('resize', computeOffset)
+    return () => window.removeEventListener('resize', computeOffset)
+  }, [browseOpen])
+
+  return (
+    <div ref={browseRef} style={{ position: 'relative', flexShrink: 0 }}>
+      <button
+        type="button"
+        className={
+          isDock
+            ? `btn btn-sm btn-outline topic-browse-trigger--dock${browseOpen ? ' is-open' : ''}`
+            : undefined
+        }
+        onClick={() => setBrowseOpen((v) => !v)}
+        aria-expanded={browseOpen}
+        style={
+          isDock
+            ? buttonStyle
+            : {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 12px',
+                borderRadius: 20,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: browseOpen ? 'var(--color-primary-lighter)' : 'var(--color-surface)',
+                color: 'var(--color-primary)',
+                border: '1px solid var(--color-primary)',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s',
+                ...buttonStyle,
+              }
+        }
+      >
+        <Search size={isDock ? 14 : 12} aria-hidden="true" />
+        <span>{t('topic_picker.browse_all', { count: TopicTypeOptions.length })}</span>
+        <DropdownCaret open={browseOpen} />
+      </button>
+
+      <DropdownPanel
+        open={browseOpen}
+        style={{
+          position: 'absolute',
+          top: 'calc(100% + 8px)',
+          left: panelLeftOffset,
+          width: 'min(420px, calc(100vw - 32px))',
+          maxHeight: 'min(480px, 70vh)',
+          overflowY: 'auto',
+          zIndex: 60,
+          padding: 12,
+        }}
+      >
+        <TopicFilterDropdownContent
+          selectedValues={activeAreas}
+          onSelect={(topic) => onToggle?.(topic)}
+          onClearAll={() => {
+            onClear?.()
+            setBrowseOpen(false)
+          }}
+          allLabel={allLabel || t('tribes_page.all_areas')}
+        />
+      </DropdownPanel>
+    </div>
+  )
+}
+
+/**
+ * Horizontal topic filter strip for ExplorePage & TribesPage:
+ * Shows "All Areas", active selected topics + dynamic related topics + ~18 featured starters,
+ * plus an optional "All (158) ▼" searchable dropdown for instant access to all topics.
+ */
+export function TopicAreasStrip({
+  activeAreas = [],
+  onToggle,
+  onClear,
+  allLabel,
+  areasStripRef,
+  areasArrows,
+  updateAreasArrows,
+  scrollAreas,
+  showBrowseButton = true,
+}) {
+  const { t } = useTranslation()
 
   const stripTopics = useMemo(() => {
     const map = new Map()
@@ -648,54 +746,14 @@ export function TopicAreasStrip({
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, position: 'relative' }}>
-      <div ref={browseRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button
-          type="button"
-          onClick={() => setBrowseOpen((v) => !v)}
-          aria-expanded={browseOpen}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '5px 12px',
-            borderRadius: 20,
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: browseOpen ? 'var(--color-primary-lighter)' : 'var(--color-surface)',
-            color: 'var(--color-primary)',
-            border: '1px solid var(--color-primary)',
-            whiteSpace: 'nowrap',
-            transition: 'all 0.15s',
-          }}
-        >
-          <Search size={12} aria-hidden="true" />
-          <span>{t('topic_picker.browse_all', { count: TopicTypeOptions.length })}</span>
-          <DropdownCaret open={browseOpen} />
-        </button>
-
-        <DropdownPanel
-          open={browseOpen}
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            left: 0,
-            width: 'min(420px, calc(100vw - 32px))',
-            zIndex: 60,
-            padding: 12,
-          }}
-        >
-          <TopicFilterDropdownContent
-            selectedValues={activeAreas}
-            onSelect={(topic) => onToggle?.(topic)}
-            onClearAll={() => {
-              onClear?.()
-              setBrowseOpen(false)
-            }}
-            allLabel={allLabel || t('tribes_page.all_areas')}
-          />
-        </DropdownPanel>
-      </div>
+      {showBrowseButton && (
+        <TopicBrowseDropdown
+          activeAreas={activeAreas}
+          onToggle={onToggle}
+          onClear={onClear}
+          allLabel={allLabel}
+        />
+      )}
 
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div

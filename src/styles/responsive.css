@@ -285,6 +285,37 @@
     min-width: 0;
   }
 
+  /* Explore üst kontrol satırı: All (158) solda sabit, Tribes/Persons/Fossil yanında tek satırda */
+  .explore-top-dock-row {
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  .explore-top-dock-row .page-top-dock-row-fallback__left,
+  .explore-top-dock-row .page-top-dock-row-fallback__center {
+    display: none;
+  }
+
+  .explore-top-dock-row .page-top-dock-row-fallback__right {
+    width: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .explore-top-controls {
+    width: 100%;
+  }
+
+  .explore-mode-controls {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Explore konu şeridi kenar gölgelenmesi: mobilde PC'ye (180px) göre daha dar kalır */
+  .tribes-areas-fade {
+    width: 96px;
+  }
+
   /* Memory Map graph: overlay soldan içeri alınır (drawer rayı + diğer sayfalarla uyum) */
   .mind-page-root {
     left: 24px !important;
@@ -1631,14 +1662,44 @@
     display: none !important;
   }
 
+  /* Dar mobilde konu şeridi kenar gölgelenmesi PC'deki (180px) yumuşak geçişi korur ama kompakt kalır */
+  .tribes-areas-fade {
+    width: 68px;
+  }
+
   /* ── Assigned satırları: web ile aynı düzen (etiket solda, kart + fosil pill
-     aynı satırda). Dar ekranda isme yer açmak için girintiler daraltılır. ── */
+     aynı satırda). Dar ekranda L kolu "Assigned:" yazısının içine girmesin diye
+     yatay kol kaldırılıp temiz dikey I çizgisi (|) kullanılır. ── */
   .personality-card__assignment-row--branch {
-    padding-left: 6px;
+    padding-left: 8px;
+  }
+
+  .personality-card__assignment-row--branch::before {
+    left: 2px;
+    top: -6px;
+    height: 22px;
+    width: 0;
+    border-bottom: none;
+    border-bottom-left-radius: 0;
+  }
+
+  .personality-card__assignment-row--source-layer.personality-card__assignment-row--has-target-layer::after {
+    left: 10px;
+    top: 20px;
+    bottom: -6px;
   }
 
   .personality-card__assignment-row--target-layer.personality-card__assignment-row--has-source-layer {
-    padding-left: 14px;
+    padding-left: 16px;
+  }
+
+  .personality-card__assignment-row--target-layer.personality-card__assignment-row--has-source-layer::before {
+    left: 10px;
+    top: -6px;
+    height: 22px;
+    width: 0;
+    border-bottom: none;
+    border-bottom-left-radius: 0;
   }
 
   .personality-card

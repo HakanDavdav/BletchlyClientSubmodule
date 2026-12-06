@@ -7,7 +7,7 @@ import BackButton from '../components/common/BackButton'
 import { PageTopDockRow } from '../components/layout/PageTopDock'
 import FossilTogglePill from '../components/common/FossilTogglePill'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
-import { TopicTag, TopicAreasStrip } from '../components/topic/TopicTag'
+import { TopicTag, TopicAreasStrip, TopicBrowseDropdown } from '../components/topic/TopicTag'
 import { tribeApi } from '../api/tribeApi'
 import { actorApi } from '../api/actorApi'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
@@ -461,29 +461,39 @@ export default function ExplorePage() {
   return (
     <div className="flex-col gap-4" style={{ paddingBottom: 60, width: '100%' }}>
       <PageTopDockRow
+        className="explore-top-dock-row"
         left={<BackButton style={{ marginBottom: 0 }} />}
         right={
-          <div className="hscroll-strip" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <button
-              className={`btn btn-sm ${mode === 'tribes' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setMode('tribes')}
-              style={{ borderRadius: 20, padding: '6px 14px' }}
-            >
-              {t('explore_page.tribes')}
-            </button>
-            <button
-              className={`btn btn-sm ${mode === 'persons' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setMode('persons')}
-              style={{ borderRadius: 20, padding: '6px 14px' }}
-            >
-              {t('explore_page.persons')}
-            </button>
-            <FossilTogglePill
-              count={fossilCount}
-              open={showFossils}
-              onToggle={() => setShowFossils((prev) => !prev)}
-              loading={showFossils && (activeIsLoading || activeIsExploreLoading)}
+          <div className="explore-top-controls">
+            <TopicBrowseDropdown
+              activeAreas={activeAreas}
+              onToggle={handleAreaToggle}
+              onClear={clearAreas}
+              allLabel={t('tribes_page.all_areas')}
+              variant="dock"
             />
+            <div className="hscroll-strip explore-mode-controls">
+              <button
+                className={`btn btn-sm ${mode === 'tribes' ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setMode('tribes')}
+                style={{ borderRadius: 20, padding: '6px 14px' }}
+              >
+                {t('explore_page.tribes')}
+              </button>
+              <button
+                className={`btn btn-sm ${mode === 'persons' ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setMode('persons')}
+                style={{ borderRadius: 20, padding: '6px 14px' }}
+              >
+                {t('explore_page.persons')}
+              </button>
+              <FossilTogglePill
+                count={fossilCount}
+                open={showFossils}
+                onToggle={() => setShowFossils((prev) => !prev)}
+                loading={showFossils && (activeIsLoading || activeIsExploreLoading)}
+              />
+            </div>
           </div>
         }
         style={{ marginBottom: 16 }}
@@ -521,6 +531,7 @@ export default function ExplorePage() {
           areasArrows={areasArrows}
           updateAreasArrows={updateAreasArrows}
           scrollAreas={scrollAreas}
+          showBrowseButton={false}
         />
       </div>
 

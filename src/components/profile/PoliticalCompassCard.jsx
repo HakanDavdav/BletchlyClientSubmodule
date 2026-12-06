@@ -659,6 +659,8 @@ export default function PoliticalCompassCard({
       onClick={canExpand ? () => setExpanded((v) => !v) : undefined}
       role={canExpand ? 'button' : undefined}
       tabIndex={canExpand ? 0 : undefined}
+      aria-expanded={canExpand ? expanded : undefined}
+      aria-label={canExpand ? (expanded ? t('compass.collapse_hint') : t('compass.expand_hint')) : undefined}
       onKeyDown={
         canExpand
           ? (e) => {
@@ -679,8 +681,7 @@ export default function PoliticalCompassCard({
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
+          gap: 6,
           marginBottom: 12,
         }}
       >
@@ -690,15 +691,13 @@ export default function PoliticalCompassCard({
 
         {canExpand && (
           <span
+            title={expanded ? t('compass.collapse_hint') : t('compass.expand_hint')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
-              fontSize: 11,
               color: 'var(--color-text-muted)',
             }}
           >
-            <span>{expanded ? t('compass.collapse_hint') : t('compass.expand_hint')}</span>
             <DropdownCaret open={expanded} />
           </span>
         )}

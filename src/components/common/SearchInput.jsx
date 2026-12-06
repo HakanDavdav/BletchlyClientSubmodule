@@ -1,6 +1,25 @@
 import { Search as SearchIcon, X } from 'lucide-react'
 import './SearchInput.css'
 
+export function SearchClearButton({
+  onClick,
+  label = 'Clear',
+  size = 14,
+  className = '',
+}) {
+  return (
+    <button
+      type="button"
+      className={`app-search__clear${className ? ` ${className}` : ''}`}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      aria-label={label}
+    >
+      <X size={size} strokeWidth={2} aria-hidden="true" />
+    </button>
+  )
+}
+
 export default function SearchInput({
   value,
   onChange,
@@ -23,14 +42,7 @@ export default function SearchInput({
         {...inputProps}
       />
       {value && onClear && (
-        <button
-          type="button"
-          className="app-search__clear"
-          onClick={onClear}
-          aria-label={clearLabel}
-        >
-          <X size={13} />
-        </button>
+        <SearchClearButton onClick={onClear} label={clearLabel} />
       )}
     </div>
   )

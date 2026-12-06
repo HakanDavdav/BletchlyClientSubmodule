@@ -1601,6 +1601,207 @@ body:has(.modal-overlay) {
   border-top: 1px solid var(--color-border);
 }
 
+/* ─── Auth OAuth Provider Buttons (Google / Microsoft) ───────────────────── */
+.auth-oauth-row {
+  margin-top: 14px;
+  display: flex;
+  gap: 10px;
+}
+
+.auth-oauth-btn {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+:root.dark .auth-oauth-btn {
+  background: var(--color-surface-2);
+  border-color: color-mix(in srgb, var(--color-primary-dark) 34%, var(--color-border));
+}
+
+.auth-oauth-btn:hover:not(:disabled) {
+  background: var(--color-primary-lighter);
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--color-primary) 18%, transparent);
+  transform: translateY(-1px);
+}
+
+:root.dark .auth-oauth-btn:hover:not(:disabled) {
+  border-color: var(--color-primary-dark);
+}
+
+.auth-oauth-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.auth-oauth-btn__icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--color-synapse-zap);
+  transition: transform var(--transition-fast);
+}
+
+.auth-oauth-btn:hover:not(:disabled) .auth-oauth-btn__icon {
+  transform: scale(1.06);
+}
+
+/* ─── Capacitor Native Pull-to-Refresh Indicator ─────────────────────────── */
+.pull-to-refresh-indicator {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  z-index: 1200;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--color-bg);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+  color: var(--color-synapse-zap);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+:root.dark .pull-to-refresh-indicator {
+  background: var(--color-surface-2);
+}
+
+.pull-to-refresh-indicator__icon {
+  display: block;
+  transition: transform 0.12s ease;
+}
+
+.pull-to-refresh-indicator--refreshing .pull-to-refresh-indicator__icon {
+  animation: spin 0.75s linear infinite;
+}
+
+/* ─── Search Filters Popover (Mobile SearchPage & shared) ────────────────── */
+.search-filter-trigger-wrap {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.search-filter-trigger-btn.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.search-filter-clear-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  background: var(--color-error);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  z-index: 10;
+}
+
+.search-filter-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 200;
+  width: min(260px, calc(100vw - 24px));
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.search-filter-panel__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-border-light);
+  padding-bottom: 6px;
+}
+
+.search-filter-panel__close {
+  background: transparent;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.search-filter-panel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.search-filter-panel__label {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.search-filter-panel__control {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.search-filter-panel__input {
+  padding: 4px 8px;
+  height: 34px;
+  font-size: 13px;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-filter-panel__clear {
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.search-filter-panel__submit {
+  width: 100%;
+  margin-top: 2px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
 /* ─── Standardized Form Labels, Hints, Hierarchy & Admin Primitives ──────── */
 .form-section-label,
 .section-divider-title {
