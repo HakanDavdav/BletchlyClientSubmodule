@@ -165,6 +165,10 @@ export default function EntryCard({
     meta: { showErrorToast: true },
     onSuccess: () => {
       if (queryKey) queryClient.invalidateQueries({ queryKey })
+      if (Array.isArray(queryKey) && queryKey[0] === 'post-entries' && queryKey[1]) {
+        queryClient.invalidateQueries({ queryKey: ['post', queryKey[1]] })
+      }
+      queryClient.invalidateQueries({ queryKey: ['entryEntries'] })
       if (onDelete) onDelete()
     },
   })
@@ -425,10 +429,16 @@ export default function EntryCard({
                 <Pencil size={13} />
               </button>
               <button
+                type="button"
                 className="btn-icon"
-                style={{ color: 'var(--color-error)' }}
+                disabled={deleteMutation.isPending}
+                style={{
+                  color: 'var(--color-error)',
+                  opacity: deleteMutation.isPending ? 0.5 : 1,
+                }}
                 onClick={(e) => {
                   e.stopPropagation()
+                  if (deleteMutation.isPending) return
                   deleteMutation.mutate()
                 }}
                 aria-label={t('action.delete')}
@@ -471,6 +481,9 @@ export default function EntryCard({
               onSuccess={() => {
                 setShowReplyDraft(false)
                 if (queryKey) queryClient.invalidateQueries({ queryKey })
+                if (Array.isArray(queryKey) && queryKey[0] === 'post-entries' && queryKey[1]) {
+                  queryClient.invalidateQueries({ queryKey: ['post', queryKey[1]] })
+                }
                 queryClient.invalidateQueries({ queryKey: ['entryEntries', contentItemId] })
                 // Otomatik olarak yanıtları genişlet
                 setIsExpanded(true)

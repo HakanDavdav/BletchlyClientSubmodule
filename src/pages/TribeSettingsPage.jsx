@@ -57,6 +57,7 @@ export default function TribeSettingsPage() {
     personalityCardName: '',
     personalityCardPrompt: '',
     personalityCardMentions: [],
+    personalityCardImageUrl: '',
     personalityCardConfirmed: false,
     personalityCardLocked: false,
   })
@@ -146,6 +147,7 @@ export default function TribeSettingsPage() {
         personalityCardName: '',
         personalityCardPrompt: '',
         personalityCardMentions: [],
+        personalityCardImageUrl: '',
         personalityCardConfirmed: false,
         personalityCardLocked: false,
       })
@@ -274,6 +276,7 @@ export default function TribeSettingsPage() {
       personalityCardName: field === 'cardName' ? value : current.personalityCardName,
       personalityCardPrompt: field === 'prompt' ? value : current.personalityCardPrompt,
       personalityCardMentions: field === 'prompt' ? mentions ?? [] : current.personalityCardMentions,
+      personalityCardImageUrl: field === 'imageUrl' ? value : current.personalityCardImageUrl,
       personalityCardConfirmed: false,
     }))
   }
@@ -336,6 +339,7 @@ export default function TribeSettingsPage() {
       personalityCardName,
       personalityCardPrompt,
       personalityCardMentions,
+      personalityCardImageUrl,
       personalityCardConfirmed,
       personalityCardLocked,
       ...base
@@ -353,6 +357,7 @@ export default function TribeSettingsPage() {
       personalityCardName: personalityCardConfirmed ? personalityCardName : null,
       personalityCardPrompt: personalityCardConfirmed ? personalityCardPrompt : null,
       personalityCardMentions: personalityCardConfirmed ? personalityCardMentions || [] : null,
+      personalityCardImageUrl: personalityCardConfirmed ? personalityCardImageUrl || null : null,
       lockPersonalityCard: personalityCardConfirmed ? Boolean(personalityCardLocked) : false,
     })
   }
@@ -430,9 +435,11 @@ export default function TribeSettingsPage() {
             {t('card.create_personality_optional')}
           </label>
           <PersonalityCard
+            key={tribe?.tribeId}
             variant="editor"
             editorCardName={formData.personalityCardName}
             editorPrompt={formData.personalityCardPrompt}
+            editorImageUrl={formData.personalityCardImageUrl}
             editorConfirmed={formData.personalityCardConfirmed}
             editorLocked={formData.personalityCardLocked}
             disabled={editMutation.isPending}
@@ -613,6 +620,7 @@ export default function TribeSettingsPage() {
                 value={formData.maxStrengthMultiplier}
                 min={0.5}
                 max={2}
+                centerValue={1}
                 onChange={(v) =>
                   setFormData((current) => ({
                     ...current,

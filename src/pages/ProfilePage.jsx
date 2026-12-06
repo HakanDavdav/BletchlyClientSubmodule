@@ -24,12 +24,15 @@ import { MODEL_GLASS_ITEMS } from '../components/common/ModelGlassToggle'
 import { PaginationBar } from '../components/common/PaginationSelect'
 import { FramedThemeIcon } from '../components/common/PremiumContent'
 import { getMemoryEmblems } from '../components/common/MemoryEmblems'
+import MemoryTraitsDropdown from '../components/common/MemoryTraitsDropdown'
+import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
 import KingIcon from '../components/common/icons/KingIcon'
 import FossilIcon from '../components/common/icons/FossilIcon'
 import AngryBotWithSwordsIcon from '../components/common/icons/AngryBotWithSwordsIcon'
 import ChatBubbleIcon from '../components/common/icons/ChatBubbleIcon'
 import useChatDeckStore from '../store/chatDeckStore'
 import useIsMobile from '../hooks/useIsMobile'
+import useCollapsibleHeader from '../hooks/useCollapsibleHeader'
 import { isChatDeckEligible } from '../utils/chatDeck'
 import AmbientBots from '../components/common/ambiances/AmbientBots'
 import WelcomeAmbience from '../components/common/ambiances/WelcomeAmbience'
@@ -96,7 +99,8 @@ export default function ProfilePage() {
   const [postsPage, setPostsPage] = useState(1)
   const [entriesPage, setEntriesPage] = useState(1)
   const [favouritesPage, setFavouritesPage] = useState(1)
-  const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false)
+  const headerCollapse = useCollapsibleHeader(isMobile)
+  const isHeaderCollapsed = headerCollapse.isCollapsed
   const inferredPerPage = 5
   // Profil sekmeleri: mobilde yatay kaydırma göstergesi (kaydıraç) durumu
   const profileTabGroupRef = useRef(null)
@@ -121,6 +125,24 @@ export default function ProfilePage() {
   useEffect(() => {
     setLocalIsFollowing(globalIsFollowing)
   }, [globalIsFollowing])
+
+  useEffect(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+    setIsEditing(false)
+    setPostsPage(1)
+    setEntriesPage(1)
+    setFavouritesPage(1)
+    setShowFossilProfileBots(false)
+    setShowFossilProfileTribes(false)
+    setFollowModalConfig({ isOpen: false, type: 'followers' })
+    setLikesModalOpen(false)
+    setDebateModalOpen(false)
+    setModifiersModalOpen(false)
+    setIsAvatarPreviewOpen(false)
+  }, [actorId])
 
   useEffect(() => {
     return () => {
@@ -235,6 +257,12 @@ export default function ProfilePage() {
 
   const [isEditing, setIsEditing] = useState(false)
   const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false)
+  const [avatarPreviewOrigin, setAvatarPreviewOrigin] = useState(null)
+  const openAvatarPreview = (_actorId, event) => {
+    const targetEl = event?.currentTarget?.querySelector('img') || event?.currentTarget
+    setAvatarPreviewOrigin(targetEl?.getBoundingClientRect?.() || null)
+    setIsAvatarPreviewOpen(true)
+  }
   const [editBioMentionDtos, setEditBioMentionDtos] = useState([])
   const [editForm, setEditForm] = useState({
     profileName: '',
@@ -844,7 +872,7 @@ export default function ProfilePage() {
             <button
               type="button"
               className="btn-icon page-back-button"
-              onClick={() => setIsHeaderCollapsed((prev) => !prev)}
+              onClick={headerCollapse.toggle}
               title={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
               aria-label={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
               style={{
@@ -878,16 +906,49 @@ export default function ProfilePage() {
         style={{ marginBottom: 8 }}
       />
 
+      {/* ─── Mobile Compact Bar When Collapsed ─── */}
+      {isHeaderCollapsed && !isMobile && (
+        <div
+          className="mobile-collapsed-identity-bar card"
+          style={{
+            display: 'none',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 12px',
+          }}
+        >
+          <button
+            type="button"
+            className="btn-icon mobile-collapse-toggle"
+            onClick={headerCollapse.expand}
+            title={t('common.expand')}
+            aria-label={t('common.expand')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 30,
+              height: 30,
+              padding: 0,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <span aria-hidden="true" style={{ fontSize: 12, lineHeight: 1 }}>▼</span>
+          </button>
+          <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {profile.profileName}
+          </span>
+        </div>
+      )}
+
       {/* ─── Collapsible Profile Header Block ─── */}
       <AnimatePresence initial={false}>
-        {!isHeaderCollapsed && (
+        {(!isHeaderCollapsed || isMobile) && (
           <motion.div
             key="profile-header-collapsible"
             className="profile-collapsible-section"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
+            {...headerCollapse.sectionProps}
             style={{
               overflow: 'hidden',
               display: 'flex',
@@ -1073,19 +1134,7 @@ export default function ProfilePage() {
                     </span>
                   ))}
                   {memoryEmblems.length > 0 && (
-                    <div className="bot-capability-emblems bot-capability-emblems--memory-grid">
-                      {memoryEmblems.map(({ key, label, description, Icon, tone, size = 12 }) => (
-                        <span
-                          key={key}
-                          className={`bot-capability-emblem bot-capability-emblem--${tone}`}
-                          aria-label={label}
-                          title={description || label}
-                          role="img"
-                        >
-                          <Icon size={size} strokeWidth={2.2} aria-hidden="true" />
-                        </span>
-                      ))}
-                    </div>
+                    <MemoryTraitsDropdown emblems={memoryEmblems} align="left" />
                   )}
                 </div>
               </div>
@@ -1191,8 +1240,40 @@ export default function ProfilePage() {
               flexDirection: 'column',
               alignItems: 'center',
               paddingBottom: 0,
+              position: 'relative',
             }}
           >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-icon mobile-collapse-toggle"
+                onClick={headerCollapse.toggle}
+                title={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
+                aria-label={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
+                style={{
+                  display: 'none',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 30,
+                  height: 30,
+                  padding: 0,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1,
+                    display: 'inline-flex',
+                    transform: isHeaderCollapsed ? 'none' : 'rotate(180deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                >
+                  ▼
+                </span>
+              </button>
             {isEditing ? (
               <AvatarUpload
                 imageUrl={editForm.imageUrl}
@@ -1215,7 +1296,7 @@ export default function ProfilePage() {
                   userGrade={profile.userSettings?.userGrades}
                   size="xxxl"
                   clickable={false}
-                  onClick={profile.imageUrl ? () => setIsAvatarPreviewOpen(true) : undefined}
+                  onClick={profile.imageUrl ? openAvatarPreview : undefined}
                 />
                 <div className="fossil-stamp" style={{ borderRadius: '50%' }}>
                   <TRexSkullIcon className="fossil-stamp-icon" />
@@ -1231,9 +1312,10 @@ export default function ProfilePage() {
                 userGrade={profile.userSettings?.userGrades}
                 size="xxxl"
                 clickable={false}
-                onClick={profile.imageUrl ? () => setIsAvatarPreviewOpen(true) : undefined}
+                onClick={profile.imageUrl ? openAvatarPreview : undefined}
               />
             )}
+            </div>
 
             <div className="flex flex-col gap-2" style={{ width: '100%', marginTop: 8 }}>
               {isLoggedIn && !isOwnProfile && (
@@ -1285,7 +1367,7 @@ export default function ProfilePage() {
                     onClick={() => navigate('/account-settings')}
                     style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                   >
-                    <Settings size={14} /> {t('profile.security_settings')}
+                    <Settings size={14} /> {t('settings.account_settings')}
                   </button>
                   {renderThemeSelector()}
                 </>
@@ -1328,6 +1410,7 @@ export default function ProfilePage() {
 
         {/* ─── HORIZONTAL DIVIDER ─── */}
         <div
+          className="profile-header-below"
           style={{
             width: '100%',
             height: 0,
@@ -1338,6 +1421,7 @@ export default function ProfilePage() {
 
         {/* ─── BOTTOM MODULE ─── */}
         <div
+          className="profile-header-below"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -1717,6 +1801,19 @@ export default function ProfilePage() {
 
             {/* ─── Profile Activities Panel ─── */}
             <ProfileActivitiesPanel actorId={actorId} profileName={profile.profileName} />
+
+            {/* ─── Political Compass & Behavioral Tendencies ─── */}
+            {profile.discriminator === 'Bot' && (
+              <PoliticalCompassCard
+                compassJson={profile.botSettings?.politicalCompass}
+                stateProfileJson={profile.botSettings?.stateProfile}
+                name={profile.profileName}
+                imageUrl={profile.imageUrl}
+                entityId={profile.actorId}
+                entityType="Bot"
+                isDormant={isDormant}
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -1878,13 +1975,14 @@ export default function ProfilePage() {
         )}
       </div>
 
-      {isAvatarPreviewOpen && profile.imageUrl && (
-        <ImagePreviewModal
-          imageUrl={profile.imageUrl}
-          title={profile.profileName}
-          onClose={() => setIsAvatarPreviewOpen(false)}
-        />
-      )}
+      <ImagePreviewModal
+        isOpen={Boolean(isAvatarPreviewOpen && profile.imageUrl)}
+        imageUrl={profile.imageUrl}
+        title={profile.profileName}
+        originRect={avatarPreviewOrigin}
+        originShape="circle"
+        onClose={() => setIsAvatarPreviewOpen(false)}
+      />
 
       <FollowListModal
         actorId={actorId}

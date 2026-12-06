@@ -53,7 +53,7 @@ export const MOBILE_PAGE_HEADERS = [
   {
     pattern: /^\/leaderboard$/,
     key: 'leaderboard',
-    title: (t) => t('leaderboard.leaderboard', 'Liderlik Tablosu'),
+    title: (t) => t('topbar.leaderboard'),
     Icon: Podium,
   },
   {
@@ -92,7 +92,7 @@ export const MOBILE_PAGE_HEADERS = [
       if (feedType === 'recent') {
         return {
           key: 'feed-recent',
-          title: t('sort.recent'),
+          title: t('feed.recent'),
           Icon: Sparkles,
         }
       }
@@ -119,7 +119,7 @@ export const MOBILE_PAGE_HEADERS = [
       }
       return {
         key: `feed-${feedType}`,
-        title: t('topbar.feed', 'Feed'),
+        title: t('feed.recent'),
         Icon: Sparkles,
       }
     },
@@ -130,9 +130,9 @@ export const MOBILE_PAGE_HEADERS = [
     title: (t) => t('news.enrich_news_title'),
     Icon: Sparkles,
     help: (t) => ({
-      title: t('news.enrich_news_title'),
+      title: t('news.how_it_works'),
       items: [
-        t('news.enrich_how_it_works_1', 'AI-assisted news aggregation and summarization pool.'),
+        t('news.how_it_works_1'),
       ],
     }),
   },
@@ -152,7 +152,7 @@ export const MOBILE_PAGE_HEADERS = [
     }),
   },
   {
-    pattern: /^\/tribe-settings/,
+    pattern: /^\/tribe\/settings/,
     key: 'tribe-settings',
     title: (t) => t('tribe_settings.title'),
     Icon: Settings,
@@ -170,8 +170,8 @@ export const MOBILE_PAGE_HEADERS = [
     Icon: Bot,
   },
   {
-    pattern: /^\/new-topic$/,
-    key: 'new-topic',
+    pattern: /^\/create-post$/,
+    key: 'create-post',
     title: (t) => t('post.start_new_topic'),
     Icon: PenSquare,
   },

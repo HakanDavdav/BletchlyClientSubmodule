@@ -15,6 +15,7 @@ const useAuthStore = create(
   persist(
     (set) => ({
       actorId: null,       // string (Guid) | null
+      isLoggedIn: false,
       isProfileCreated: false,
       isExternalAuth: false, // Dış sağlayıcı (Google, Microsoft vb.) ile mi giriş yapıldı?
       isAdmin: false,      // Kullanıcı Admin mi?

@@ -523,8 +523,8 @@ html.dark .fossil-stamp-icon path {
 
 /* Tribe chip inside PostCard header & PersonalityCard — compact inline variant */
 .tribe-card.tribe-card--compact,
-.post-card .tribe-card,
-.personality-card .tribe-card {
+.post-card .tribe-card:not(.tribe-card--inline),
+.personality-card .tribe-card:not(.tribe-card--inline) {
   padding: 2px 8px 2px 2px;
   gap: 6px;
   margin-bottom: 0;
@@ -540,8 +540,8 @@ html.dark .fossil-stamp-icon path {
 }
 
 .tribe-card.tribe-card--compact:hover,
-.post-card .tribe-card:hover,
-.personality-card .tribe-card:hover {
+.post-card .tribe-card:not(.tribe-card--inline):hover,
+.personality-card .tribe-card:not(.tribe-card--inline):hover {
   transform: translateY(-1px);
   box-shadow: var(--shadow-xs);
   background: var(--color-bg);
@@ -549,8 +549,8 @@ html.dark .fossil-stamp-icon path {
 }
 
 .tribe-card.tribe-card--compact .tribe-card-img,
-.post-card .tribe-card .tribe-card-img,
-.personality-card .tribe-card .tribe-card-img {
+.post-card .tribe-card:not(.tribe-card--inline) .tribe-card-img,
+.personality-card .tribe-card:not(.tribe-card--inline) .tribe-card-img {
   width: 24px;
   height: 24px;
   border-radius: 4px;
@@ -559,17 +559,17 @@ html.dark .fossil-stamp-icon path {
 }
 
 .tribe-card.tribe-card--compact .tribe-card-name,
-.post-card .tribe-card .tribe-card-name,
-.personality-card .tribe-card .tribe-card-name {
+.post-card .tribe-card:not(.tribe-card--inline) .tribe-card-name,
+.personality-card .tribe-card:not(.tribe-card--inline) .tribe-card-name {
   font-size: var(--font-size-xs);
   font-weight: 600;
   color: var(--color-text);
   margin-bottom: 0;
 }
 
-/* Make Actor chip compact inside PostCard and PersonalityCard */
-.post-card .actor-chip,
-.personality-card .actor-chip:not(.actor-chip--selectable) {
+/* Make Actor chip compact inside PostCard and PersonalityCard (exclude inline @mention pills) */
+.post-card .actor-chip:not(.actor-chip--inline),
+.personality-card .actor-chip:not(.actor-chip--selectable):not(.actor-chip--inline) {
   padding: 2px 10px 2px 2px;
   gap: 6px;
   width: fit-content;
@@ -586,16 +586,16 @@ html.dark .fossil-stamp-icon path {
   padding: 4px 10px 4px 4px;
 }
 
-.post-card .actor-chip .avatar-sm,
-.personality-card .actor-chip .avatar-sm {
+.post-card .actor-chip:not(.actor-chip--inline) .avatar-sm,
+.personality-card .actor-chip:not(.actor-chip--inline) .avatar-sm {
   width: 24px;
   height: 24px;
   border-radius: 50%;
   font-size: 11px;
 }
 
-.post-card .actor-chip .actor-chip-name,
-.personality-card .actor-chip .actor-chip-name {
+.post-card .actor-chip:not(.actor-chip--inline) .actor-chip-name,
+.personality-card .actor-chip:not(.actor-chip--inline) .actor-chip-name {
   font-size: var(--font-size-xs);
 }
 

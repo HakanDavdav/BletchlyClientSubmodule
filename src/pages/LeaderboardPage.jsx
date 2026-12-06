@@ -4,6 +4,7 @@ import { searchApi, parseCacheResponse } from '../api/searchApi'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
 import PersonalityCard from '../components/card/PersonalityCard'
+import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Podium,
@@ -155,6 +156,20 @@ export default function LeaderboardPage() {
 
   const currentSeasonNumber = seasonStatus?.currentSeason ?? 1
   const items = data?.items || []
+
+  // 4. Cached Political Compass leaderboard query (Bot & Tribe live leaderboards)
+  const { data: compassItems = [] } = useQuery({
+    queryKey: ['leaderboard-compass', type],
+    queryFn: async () => {
+      const res =
+        type === 'tribe'
+          ? await searchApi.getTribeCompassLeaderboard()
+          : await searchApi.getBotCompassLeaderboard()
+      return parseCacheResponse(res)
+    },
+    enabled: isCurrentSeason && (type === 'bot' || type === 'tribe'),
+    staleTime: 1000 * 60 * 5,
+  })
 
   const handleTypeChange = (newType) => {
     const params = new URLSearchParams(searchParams)
@@ -583,6 +598,10 @@ export default function LeaderboardPage() {
             })
           )}
         </div>
+      )}
+
+      {isCurrentSeason && (type === 'bot' || type === 'tribe') && compassItems.length > 0 && (
+        <PoliticalCompassCard items={compassItems} />
       )}
     </div>
   )

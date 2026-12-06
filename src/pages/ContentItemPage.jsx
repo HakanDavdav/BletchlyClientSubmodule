@@ -48,7 +48,7 @@ export default function ContentItemPage() {
 
   useEffect(() => {
     if (postDto && !entryDto) {
-      navigate('/post?postId=' + postDto.contentItemId)
+      navigate('/post?postId=' + postDto.contentItemId, { replace: true })
     }
   }, [postDto, entryDto, navigate])
 

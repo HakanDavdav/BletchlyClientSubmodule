@@ -72,7 +72,17 @@ export default function CreateEditPostPage() {
   })
 
   useEffect(() => {
-    if (isEditMode && existingPost) {
+    if (!isEditMode) {
+      setFormData({
+        title: '',
+        content: '',
+        mentions: [],
+        topicTypes: [],
+        tribeId: '',
+      })
+      return
+    }
+    if (existingPost) {
       setFormData({
         title: existingPost.title || '',
         content: existingPost.content || '',

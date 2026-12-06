@@ -52,6 +52,13 @@ function DetailRow({ icon: Icon, label, value, multiline = false, iconSize = 14 
 export default function CardDetailModal({ card, isOpen, onClose, onEditClick = null }) {
   const navigate = useNavigate()
   const { t } = useTranslation()
+  const myOwnedCards = useMyEntitiesStore((s) => s.myCards)
+  const cardData = card?.card || card?.originalCard || card
+  const targetId = card ? normalizeCardId(card) || normalizeCardId(cardData) : null
+  const ownedMatch = useMemo(() => {
+    if (!targetId || !Array.isArray(myOwnedCards)) return null
+    return myOwnedCards.find((mc) => normalizeCardId(mc) === targetId) || null
+  }, [targetId, myOwnedCards])
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -66,7 +73,6 @@ export default function CardDetailModal({ card, isOpen, onClose, onEditClick = n
 
   if (!isOpen || !card) return null
 
-  const cardData = card.card || card.originalCard || card
   const cardName = cardData.cardName || card.cardName || t('card.card')
   const personalityPrompt = cardData.personalityPrompt ?? card.personalityPrompt
   const cardHint = cardData.cardHint ?? card.cardHint
@@ -74,12 +80,6 @@ export default function CardDetailModal({ card, isOpen, onClose, onEditClick = n
   const cardId = cardData.personalityCardId ?? card.cardId
   const ownershipId = card.ownershipId
   const actorId = card.actorId
-  const myOwnedCards = useMyEntitiesStore((s) => s.myCards)
-  const targetId = normalizeCardId(card) || normalizeCardId(cardData)
-  const ownedMatch = useMemo(() => {
-    if (!targetId || !Array.isArray(myOwnedCards)) return null
-    return myOwnedCards.find((mc) => normalizeCardId(mc) === targetId) || null
-  }, [targetId, myOwnedCards])
 
   const isOwnerCard = Boolean(ownedMatch)
   const effectiveAcqType = ownedMatch?.acquisitionType ?? (isOwnerCard ? (card.acquisitionType ?? cardData.acquisitionType) : null)

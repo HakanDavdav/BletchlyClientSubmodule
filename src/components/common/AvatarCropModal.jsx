@@ -1,9 +1,49 @@
-import React, { useState, useCallback, useEffect } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import Cropper from 'react-easy-crop'
 import { ZoomIn, ZoomOut, Image as ImageIcon, ClipboardPaste, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import toast from 'react-hot-toast'
 import ModalHeader from './ModalHeader'
+
+const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif']
+
+function isImageFile(file) {
+  if (!file) return false
+  if (file.type?.startsWith('image/')) return true
+  const dot = file.name ? file.name.lastIndexOf('.') : -1
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : ''
+  return IMAGE_EXTENSIONS.includes(ext)
+}
+
+function extractClipboardImageFiles(clipboardData) {
+  if (!clipboardData) return []
+  const files = []
+  if (clipboardData.items) {
+    for (const item of Array.from(clipboardData.items)) {
+      if (item.kind !== 'file') continue
+      const file = item.getAsFile()
+      if (isImageFile(file)) files.push(file)
+    }
+  }
+  if (files.length === 0 && clipboardData.files) {
+    for (const file of Array.from(clipboardData.files)) {
+      if (isImageFile(file)) files.push(file)
+    }
+  }
+  return files
+}
+
+function isEditableTarget(target) {
+  if (!target) return false
+  if (target.isContentEditable) return true
+  const tag = target.tagName
+  if (tag === 'TEXTAREA') return true
+  if (tag === 'INPUT' && target.type !== 'range' && target.type !== 'button' && target.type !== 'checkbox' && target.type !== 'radio') {
+    return true
+  }
+  return false
+}
 
 /**
  * AvatarCropModal — Görsel kaynağı seçimi + kırpma modalı.
@@ -34,7 +74,9 @@ export default function AvatarCropModal({
   const [croppedAreaPercentages, setCroppedAreaPercentages] = useState(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isPasting, setIsPasting] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const [clipboardFiles, setClipboardFiles] = useState([])
+  const dragCounterRef = useRef(0)
 
   // Modal her açıldığında / yeni resim geldiğinde state'leri sıfırla
   useEffect(() => {
@@ -44,9 +86,48 @@ export default function AvatarCropModal({
       setCroppedAreaPercentages(null)
       setIsProcessing(false)
       setIsPasting(false)
+      setIsDragging(false)
+      dragCounterRef.current = 0
       setClipboardFiles([])
     }
   }, [open, imageSrc])
+
+  // Modal açıkken Ctrl+V / Cmd+V ile panodan doğrudan görsel yapıştırma + Esc ile kapatma
+  useEffect(() => {
+    if (!open) return undefined
+
+    const handleWindowPaste = (event) => {
+      if (isProcessing) return
+      if (isEditableTarget(event.target)) return
+      const files = extractClipboardImageFiles(event.clipboardData)
+      event.preventDefault()
+      if (files.length === 0) {
+        toast.error(t('upload.clipboard_empty'))
+        return
+      }
+      if (files.length === 1) {
+        setClipboardFiles([])
+        onSelectFile?.(files[0])
+        return
+      }
+      setClipboardFiles(
+        files.map((file) => ({ file, url: URL.createObjectURL(file) }))
+      )
+    }
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !isProcessing) {
+        onCancel?.()
+      }
+    }
+
+    window.addEventListener('paste', handleWindowPaste)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('paste', handleWindowPaste)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open, isProcessing, onSelectFile, onCancel, t])
 
   useEffect(() => {
     return () => {
@@ -94,6 +175,48 @@ export default function AvatarCropModal({
     }
   }
 
+  const hasDraggedFiles = (e) =>
+    Array.from(e.dataTransfer?.types || []).includes('Files')
+
+  const handleDragEnter = (e) => {
+    if (!hasDraggedFiles(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounterRef.current += 1
+    setIsDragging(true)
+  }
+
+  const handleDragOver = (e) => {
+    if (!hasDraggedFiles(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = 'copy'
+    if (!isDragging) setIsDragging(true)
+  }
+
+  const handleDragLeave = (e) => {
+    if (!hasDraggedFiles(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1)
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false)
+    }
+  }
+
+  const handleDrop = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounterRef.current = 0
+    setIsDragging(false)
+    if (isProcessing) return
+    const droppedFiles = Array.from(e.dataTransfer?.files || [])
+    if (droppedFiles.length === 0) return
+    const file = droppedFiles.find(isImageFile) || droppedFiles[0]
+    setClipboardFiles([])
+    onSelectFile?.(file)
+  }
+
   if (!open) return null
   if (typeof document === 'undefined') return null
 
@@ -101,13 +224,23 @@ export default function AvatarCropModal({
     <div
       className="modal-overlay avatar-crop-backdrop"
       onClick={handleBackdropClick}
+      onDragOver={(e) => {
+        if (hasDraggedFiles(e)) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        if (hasDraggedFiles(e)) e.preventDefault()
+      }}
       style={{
         zIndex: 10000,
         animation: 'avatarCropFadeIn 0.2s ease',
       }}
     >
       <div
-        className="avatar-crop-modal"
+        className={`avatar-crop-modal${isDragging ? ' is-dragging' : ''}`}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
         style={{
           background: 'var(--color-bg)',
           borderRadius: 20,
@@ -126,7 +259,7 @@ export default function AvatarCropModal({
         />
         <div className="avatar-crop-body">
           {/* Crop / Empty Stage */}
-          <div className="avatar-crop-stage">
+          <div className={`avatar-crop-stage${isDragging ? ' is-dragging' : ''}`}>
             {imageSrc ? (
               <Cropper
                 image={imageSrc}

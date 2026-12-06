@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
@@ -48,7 +48,16 @@ export default function PostDetailPage() {
 
   useDocumentTitle(postData?.title)
 
-  const [page, setPage] = useState(1)
+  const rawPageParam = searchParams.get('page')
+  const parsePageParam = (val) => {
+    const parsed = parseInt(val, 10)
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
+  }
+  const [page, setPage] = useState(() => parsePageParam(rawPageParam))
+
+  useEffect(() => {
+    setPage(parsePageParam(rawPageParam))
+  }, [postId, rawPageParam])
 
   // Backend'de LoadPostEntryModules sayfa başına sabit 16 ana entry getirir.
   const inferredPerPage = 16
@@ -66,8 +75,14 @@ export default function PostDetailPage() {
 
   const totalPages = Math.max(
     1,
-    Math.ceil((postData?.entryCount || 0) / inferredPerPage)
+    Math.ceil((postData?.rootEntryCount || 0) / inferredPerPage)
   )
+
+  useEffect(() => {
+    if (postData && page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [postData, page, totalPages])
 
   const defaultExpandedEntryIds = useMemo(() => {
     const withReplies = (Array.isArray(entriesData) ? entriesData : []).filter(
@@ -115,7 +130,7 @@ export default function PostDetailPage() {
     )
   }
 
-  const paginationControls = postData.entryCount > inferredPerPage ? (
+  const paginationControls = postData.rootEntryCount > inferredPerPage ? (
     <div className="pagination-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
       <button
         className="btn btn-outline btn-sm pagination-arrow"

@@ -19,6 +19,7 @@ export default function MemoryTuningSlider({
   min = 0,
   max = 1,
   step = 0.05,
+  centerValue,
   onChange,
   disabled = false,
   locked = false,
@@ -28,9 +29,27 @@ export default function MemoryTuningSlider({
 }) {
   const navigate = useNavigate()
   const safeValue = Math.min(max, Math.max(min, Number.isFinite(value) ? value : min))
-  const percent = max === min ? 0 : Math.round(((safeValue - min) / (max - min)) * 100)
+  // Simetrik olmayan aralıklarda (ör. 0.5–2) nötr değeri (ör. ×1) görsel olarak
+  // tam ortaya getirmek için isteğe bağlı iki parçalı (piecewise) ölçek.
+  const hasCenteredScale =
+    Number.isFinite(centerValue) && centerValue > min && centerValue < max
+  const valueToPercent = (v) => {
+    if (!hasCenteredScale) return max === min ? 0 : ((v - min) / (max - min)) * 100
+    if (v <= centerValue) return ((v - min) / (centerValue - min)) * 50
+    return 50 + ((v - centerValue) / (max - centerValue)) * 50
+  }
+  const percentToValue = (p) => {
+    if (!hasCenteredScale) return min + (p / 100) * (max - min)
+    const raw =
+      p <= 50
+        ? min + (p / 50) * (centerValue - min)
+        : centerValue + ((p - 50) / 50) * (max - centerValue)
+    const snapped = Math.round((raw - min) / step) * step + min
+    return Math.min(max, Math.max(min, Number(snapped.toFixed(4))))
+  }
+  const percent = valueToPercent(safeValue)
   const isDisabled = disabled || locked
-  const valueLabel = formatValue ? formatValue(safeValue) : `${percent}%`
+  const valueLabel = formatValue ? formatValue(safeValue) : `${Math.round(percent)}%`
   const emblem = emblemField ? getMemoryEmblemVisual(emblemField, safeValue) : null
   const EmblemIcon = emblem?.Icon
 
@@ -54,12 +73,16 @@ export default function MemoryTuningSlider({
       {description && <p className="memory-slider__desc">{description}</p>}
       <input
         type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={safeValue}
+        min={hasCenteredScale ? 0 : min}
+        max={hasCenteredScale ? 100 : max}
+        step={hasCenteredScale ? 0.1 : step}
+        value={hasCenteredScale ? percent : safeValue}
         disabled={isDisabled}
-        onChange={(e) => onChange?.(Number(e.target.value))}
+        onChange={(e) =>
+          onChange?.(
+            hasCenteredScale ? percentToValue(Number(e.target.value)) : Number(e.target.value)
+          )
+        }
         className="memory-slider__input"
         style={{ '--slider-fill': `${percent}%` }}
         aria-label={title}

@@ -71,6 +71,41 @@
   transform: none;
 }
 
+/* Compact inline mention pills inside 12.5px personality-card hint lines */
+.personality-card__hint .actor-chip.actor-chip--inline,
+.personality-card__hint .tribe-card.tribe-card--inline {
+  padding: 1px 7px 1px 1px;
+  gap: 4px;
+  line-height: 1.15;
+  box-shadow: none;
+}
+
+.personality-card__hint .actor-chip--inline .avatar-sm,
+.personality-card__hint .tribe-card.tribe-card--inline .tribe-card-img {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+}
+
+.personality-card__hint .actor-chip--inline .actor-chip-name,
+.personality-card__hint .tribe-card--inline .tribe-card-name {
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+.personality-card__hint .actor-chip--inline .actor-avatar-badge-group {
+  transform: scale(0.8);
+  transform-origin: bottom right;
+}
+
+.personality-card__hint .content-chip.content-chip--inline {
+  padding: 1px 7px;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+
 /* ─── Editor ──────────────────────────────────────────────────────────────── */
 
 .mention-editor {

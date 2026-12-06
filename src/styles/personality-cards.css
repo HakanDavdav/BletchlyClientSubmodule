@@ -568,7 +568,6 @@ body:has(.modal-overlay) .personality-card:hover {
   display: -webkit-box;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: calc(1.5em * 12);
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -576,6 +575,7 @@ body:has(.modal-overlay) .personality-card:hover {
   background: transparent;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 12;
+  line-clamp: 12;
 }
 
 .personality-card--editor-confirmed .personality-card-editor__footer {
@@ -876,7 +876,6 @@ body:has(.modal-overlay) .personality-card:hover {
   flex: 0 1 auto;
   min-width: 0;
   min-height: 0;
-  max-height: calc(1.5em * 4);
   margin: 0;
   overflow: hidden;
   color: var(--color-text-secondary);

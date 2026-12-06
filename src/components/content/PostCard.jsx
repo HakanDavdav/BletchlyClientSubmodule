@@ -128,7 +128,8 @@ export default function PostCard({
     mutationFn: () => contentItemApi.deletePost(contentItemId),
     meta: { showErrorToast: true },
     onSuccess: () => {
-      queryClient.invalidateQueries(['feed'])
+      queryClient.invalidateQueries({ queryKey: ['feed'] })
+      queryClient.invalidateQueries({ queryKey: ['post', contentItemId] })
       if (onDelete) onDelete()
     },
   })
@@ -378,13 +379,19 @@ export default function PostCard({
               <Pencil size={14} />
             </button>
             <button
+              type="button"
               className="btn-icon"
+              disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.stopPropagation()
+                if (deleteMutation.isPending) return
                 deleteMutation.mutate()
               }}
               aria-label={t('action.delete')}
-              style={{ color: 'var(--color-error)' }}
+              style={{
+                color: 'var(--color-error)',
+                opacity: deleteMutation.isPending ? 0.5 : 1,
+              }}
             >
               <Trash2 size={14} />
             </button>

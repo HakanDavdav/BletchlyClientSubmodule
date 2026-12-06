@@ -1018,8 +1018,10 @@ export default function PersonalityCard({
                   personalityCardId ||
                   card?.cardId ||
                   card?.personalityCardId ||
-                  innerCard?.personalityCardId ||
-                  innerCard?.cardId
+                  card?.card?.personalityCardId ||
+                  card?.card?.cardId ||
+                  card?.originalCard?.personalityCardId ||
+                  card?.originalCard?.cardId
                 navigate('/cards', { state: { editCardId: targetId, editCard: card } })
               }
             }}

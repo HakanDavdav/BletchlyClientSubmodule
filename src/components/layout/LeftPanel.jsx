@@ -17,7 +17,7 @@ import useAuthStore from '../../store/authStore'
 import useUIStore from '../../store/uiStore'
 import useDevLog from '../../utils/useDevLog'
 import { TopicTypes } from '../../constants/TopicTypes'
-import { TopicColors } from '../../constants/enums'
+import { TopicFilterDropdownContent } from '../topic/TopicTag'
 import { useTranslation } from 'react-i18next'
 import { useHorizontalScrollIndicator } from '../../hooks/useHorizontalScrollIndicator'
 
@@ -658,64 +658,27 @@ export default function LeftPanel() {
             top: mobileTopicPos?.top,
             left: mobileTopicPos?.left,
             width: mobileTopicPos?.width,
-            maxHeight: 'min(360px, 60vh)',
+            maxHeight: 'min(420px, 65vh)',
             overflowY: 'auto',
-            padding: 8,
+            padding: 10,
             zIndex: 500,
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: 6,
           }}
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
+          <TopicFilterDropdownContent
+            selectedValue={activeLeftTopicType}
+            roleItem="menuitem"
+            onSelect={(topic) => {
+              handleTopicChange(String(topic.value))
+              setIsMobileTopicOpen(false)
+              setMobileTopicPos(null)
+            }}
+            onClearAll={() => {
               handleTopicChange('')
               setIsMobileTopicOpen(false)
               setMobileTopicPos(null)
             }}
-            style={{
-              padding: '5px 14px',
-              borderRadius: 20,
-              fontSize: 13,
-              fontWeight: activeLeftTopicType == null ? 600 : 500,
-              cursor: 'pointer',
-              background: activeLeftTopicType == null ? 'var(--color-primary)' : 'transparent',
-              color: activeLeftTopicType == null ? '#fff' : 'var(--color-text-secondary)',
-              border: `1px solid ${activeLeftTopicType == null ? 'var(--color-primary)' : 'var(--color-border)'}`,
-            }}
-          >
-            {t('sort.all_topics')}
-          </button>
-          {TopicTypes.map((topic) => {
-            const color = TopicColors[topic.value] || 'var(--color-primary)'
-            const isSelected = activeLeftTopicType === topic.value
-            return (
-              <button
-                key={topic.value}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  handleTopicChange(String(topic.value))
-                  setIsMobileTopicOpen(false)
-                  setMobileTopicPos(null)
-                }}
-                style={{
-                  padding: '5px 14px',
-                  borderRadius: 20,
-                  fontSize: 13,
-                  fontWeight: isSelected ? 600 : 500,
-                  cursor: 'pointer',
-                  background: isSelected ? color : `${color}18`,
-                  color: isSelected ? '#fff' : color,
-                  border: `1px solid ${isSelected ? color : `${color}55`}`,
-                }}
-              >
-                {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-              </button>
-            )
-          })}
+            allLabel={t('sort.all_topics')}
+          />
         </DropdownPanel>,
         document.body
       )}
@@ -725,7 +688,7 @@ export default function LeftPanel() {
         <CacheWidget title={t('sort.new')} items={recentPosts} type="post" />
       )}
       {activeLeftCacheType === 'trending' && (
-        <CacheWidget title={t('sort.popular')} items={trendingPosts} type="post" />
+        <CacheWidget title={t('sort.popular')} items={trendingPosts} type="post" openPenultimatePage />
       )}
       {activeLeftCacheType === 'mostLiked' && (
         <CacheWidget title={t('sort.best')} items={mostLikedEntries} type="entry" />
@@ -743,6 +706,7 @@ export default function LeftPanel() {
           title={`${t('sort.popular')}${activeTopicLabel ? ` • ${activeTopicLabel}` : ''}`}
           items={topicPopularPosts}
           type="post"
+          openPenultimatePage
         />
       )}
 
@@ -791,7 +755,7 @@ export default function LeftPanel() {
 
 // ─── Cache Widget sub-component ───────────────────────────────────────────────
 
-function CacheWidget({ title, items, type }) {
+function CacheWidget({ title, items, type, openPenultimatePage = false }) {
   const [limit, setLimit] = useState(25)
   const { t } = useTranslation()
 
@@ -836,7 +800,7 @@ function CacheWidget({ title, items, type }) {
             .slice(0, limit)
             .map((item) =>
               type === 'post' ? (
-                <PostMinimalCard key={item.contentItemId} {...item} />
+                <PostMinimalCard key={item.contentItemId} {...item} openPenultimatePage={openPenultimatePage} />
               ) : (
                 <EntryMinimalCard key={item.contentItemId} {...item} />
               )

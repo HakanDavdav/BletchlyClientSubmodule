@@ -21,7 +21,10 @@ import ImageWithLoader from '../common/ImageWithLoader'
  * @param {'sm'|'md'|'lg'|'xl'|'xxl'|'xxxl'} [props.size='md']
  * @param {function} [props.onClick] - navigasyon yerine custom handler
  * @param {boolean} [props.hideBadge]
+ * @param {boolean} [props.hideCrown]
  * @param {number} [props.crownSize]
+ * @param {number} [props.pixelSize] - özel px boyut (sabit avatar-sm/md sınıfları yerine)
+ * @param {object} [props.frameStyle] - iç avatar halkasına eklenen stil (border, boxShadow vb.)
  */
 export default function ActorAvatar({
   profileName,
@@ -34,7 +37,10 @@ export default function ActorAvatar({
   size = 'md',
   onClick,
   hideBadge = false,
+  hideCrown = false,
   crownSize,
+  pixelSize = null,
+  frameStyle = null,
 }) {
   useDevLog('ActorAvatar', arguments[0] || {})
   const { t } = useTranslation()
@@ -44,7 +50,14 @@ export default function ActorAvatar({
   const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
 
   const myBots = useMyEntitiesStore((s) => s.myBots)
-  const isMyBot = isBot && myBots?.some((b) => b.actorId === actorId)
+  const isMyBot = !hideCrown && isBot && myBots?.some((b) => b.actorId === actorId)
+  const customDimStyle = pixelSize
+    ? {
+        width: pixelSize,
+        height: pixelSize,
+        fontSize: Math.max(11, Math.round(pixelSize * 0.34)),
+      }
+    : null
 
   const sizeMap = {
     sm: 'avatar-sm',
@@ -106,6 +119,7 @@ export default function ActorAvatar({
           src={imageUrl}
           alt={profileName || t('actor.avatar_alt')}
           className={`avatar ${sizeClass}`}
+          style={pixelSize ? { width: '100%', height: '100%', display: 'block' } : undefined}
           onError={() => setFailedUrl(imageUrl)}
           spinnerSize="sm"
           spinnerOpacity={0.35}
@@ -117,6 +131,9 @@ export default function ActorAvatar({
             alignItems: 'center',
             justifyContent: 'center',
             background: isBot ? 'var(--color-bot-light)' : 'var(--color-primary-light)',
+            boxSizing: 'border-box',
+            ...customDimStyle,
+            ...frameStyle,
           }}
         />
       ) : (
@@ -125,6 +142,9 @@ export default function ActorAvatar({
           style={{
             background: isBot ? 'var(--color-bot-light)' : 'var(--color-primary-light)',
             color: isBot ? 'var(--color-bot)' : 'var(--color-primary-dark)',
+            boxSizing: 'border-box',
+            ...customDimStyle,
+            ...frameStyle,
           }}
         >
           {initial}

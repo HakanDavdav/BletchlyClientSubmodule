@@ -26,6 +26,7 @@ export default function BackButton({ onClick, style = { marginBottom: 16 }, plai
 
   const button = (
     <button
+      type="button"
       className={`page-back-button${plain ? '' : ' btn-icon'}`}
       onClick={handleGoBack}
       style={{

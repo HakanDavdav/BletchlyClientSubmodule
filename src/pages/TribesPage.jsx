@@ -5,7 +5,7 @@ import { X, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import BackButton from '../components/common/BackButton'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
-import { TopicTag } from '../components/topic/TopicTag'
+import { TopicTag, TopicAreasStrip } from '../components/topic/TopicTag'
 import InfiniteScrollStatus from '../components/common/InfiniteScrollStatus'
 import useInfiniteScroll from '../hooks/useInfiniteScroll'
 import { tribeApi } from '../api/tribeApi'
@@ -331,105 +331,16 @@ export default function TribesPage() {
           borderBottom: '1px solid var(--color-border)',
         }}
       >
-        <div style={{ position: 'relative' }}>
-          <div
-            ref={areasStripRef}
-            className="hscroll-strip tribes-areas-strip"
-            onScroll={updateAreasArrows}
-            style={{
-              display: 'flex',
-              flexWrap: 'nowrap',
-              gap: 8,
-              overflowX: 'auto',
-            }}
-          >
-        <button
-          type="button"
-          onClick={clearAreas}
-          style={{
-            padding: '5px 14px',
-            borderRadius: 20,
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: activeAreas.length === 0 ? 'var(--color-primary)' : 'transparent',
-            color: activeAreas.length === 0 ? '#fff' : 'var(--color-text-secondary)',
-            border: `1px solid ${activeAreas.length === 0 ? 'var(--color-primary)' : 'var(--color-border)'}`,
-            transition: 'all 0.2s',
-          }}
-        >
-          {t('tribes_page.all_areas')}
-        </button>
-        {TopicTypes.map((topic) => {
-          const color = TopicColors[topic.value] || 'var(--color-primary)'
-          const isSelected = activeAreas.includes(topic.value)
-          return (
-            <button
-              key={topic.value}
-              data-topic-value={topic.value}
-              type="button"
-              onClick={() => handleAreaToggle(topic)}
-              style={{
-                padding: '5px 14px',
-                borderRadius: 20,
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: 'pointer',
-                background: isSelected ? color : `${color}18`,
-                color: isSelected ? '#fff' : color,
-                border: `1px solid ${isSelected ? color : `${color}55`}`,
-                transition: 'all 0.2s',
-              }}
-            >
-              {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-            </button>
-          )
-        })}
-          </div>
-
-          {areasArrows.canLeft && (
-            <>
-              <span className="tribes-areas-fade tribes-areas-fade--left" aria-hidden="true" />
-              <button
-                type="button"
-                className="tribes-areas-nav tribes-areas-nav--left"
-                onClick={() => scrollAreas(-1)}
-                aria-label={t('common.previous')}
-              >
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 10 10"
-                  aria-hidden="true"
-                  style={{ display: 'block', transform: 'rotate(90deg)' }}
-                >
-                  <path d="M1 2.2 L9 2.2 L5 8 Z" fill="currentColor" />
-                </svg>
-              </button>
-            </>
-          )}
-          {areasArrows.canRight && (
-            <>
-              <span className="tribes-areas-fade tribes-areas-fade--right" aria-hidden="true" />
-              <button
-                type="button"
-                className="tribes-areas-nav tribes-areas-nav--right"
-                onClick={() => scrollAreas(1)}
-                aria-label={t('common.next')}
-              >
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 10 10"
-                  aria-hidden="true"
-                  style={{ display: 'block', transform: 'rotate(-90deg)' }}
-                >
-                  <path d="M1 2.2 L9 2.2 L5 8 Z" fill="currentColor" />
-                </svg>
-              </button>
-            </>
-          )}
-        </div>
+        <TopicAreasStrip
+          activeAreas={activeAreas}
+          onToggle={handleAreaToggle}
+          onClear={clearAreas}
+          allLabel={t('tribes_page.all_areas')}
+          areasStripRef={areasStripRef}
+          areasArrows={areasArrows}
+          updateAreasArrows={updateAreasArrows}
+          scrollAreas={scrollAreas}
+        />
       </div>
 
       {hasActiveFilter ? (

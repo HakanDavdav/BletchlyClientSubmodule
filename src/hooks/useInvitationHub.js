@@ -10,6 +10,8 @@ import { resolveBackendUrl } from '../utils/apiUrl'
 
 export function useInvitationHub() {
   const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const tRef = useRef(t)
@@ -80,7 +82,7 @@ export function useInvitationHub() {
             { duration: 5000 }
           )
           if (data.debateId) {
-            navigate(`/debate?id=${data.debateId}`)
+            navigateRef.current(`/debate?id=${data.debateId}`)
           }
         } else if (data.type === 'debate_declined') {
           toast.error(
@@ -112,9 +114,18 @@ export function useInvitationHub() {
       }
     })
 
+    let isCancelled = false
+
+    connection.onreconnected(() => {
+      if (isCancelled) return
+      connection.invoke('JoinUserRoom', actorId.toString()).catch(() => {})
+      useChatDeckStore.getState().fetchInitialUnreadCount()
+    })
+
     connection
       .start()
       .then(() => {
+        if (isCancelled) return
         connection.invoke('JoinUserRoom', actorId.toString()).catch(() => {})
         useChatDeckStore.getState().fetchInitialUnreadCount()
       })
@@ -123,13 +134,14 @@ export function useInvitationHub() {
       })
 
     return () => {
+      isCancelled = true
       clearInvitationTimer()
-      if (connectionRef.current) {
-        connectionRef.current.stop().catch(() => {})
+      if (connectionRef.current === connection) {
         connectionRef.current = null
       }
+      connection.stop().catch(() => {})
     }
-  }, [isLoggedIn, actorId, navigate])
+  }, [isLoggedIn, actorId, queryClient])
 
   return {
     incomingInvitation,

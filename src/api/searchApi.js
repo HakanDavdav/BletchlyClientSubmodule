@@ -48,6 +48,12 @@ export const searchApi = {
   getCardLeaderboard: () =>
     api.get('/search/cache/card-leaderboard'),
 
+  getBotCompassLeaderboard: () =>
+    api.get('/search/cache/bot-compass-leaderboard'),
+
+  getTribeCompassLeaderboard: () =>
+    api.get('/search/cache/tribe-compass-leaderboard'),
+
   // ─── Season & Archive Endpoints ──────────────────────────────────────────
   getSeasonStatus: () =>
     api.get('/search/season-status'),

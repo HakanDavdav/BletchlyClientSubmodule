@@ -874,6 +874,24 @@
     display: none !important;
   }
 
+  .mobile-collapse-toggle {
+    display: inline-flex !important;
+  }
+
+  .mobile-collapsed-identity-bar {
+    display: flex !important;
+  }
+
+  /* Profil / Klan mobil daraltma: avatar (ve solundaki ok) yerinde kalır,
+     avatarın altındaki her şey gizlenir */
+  .profile-collapsible-section[data-collapsed="true"] > :not(.profile-header-card),
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-left,
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-divider,
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-below,
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-right > .flex.flex-col {
+    display: none !important;
+  }
+
   /* Geri butonu gizlenince kimlik pillerindeki ayraç da kalkar */
   .hierarchy-header-left > div[style*="width: 1px"],
   .mind-header > div:first-child > div[style*="width: 1px"] {

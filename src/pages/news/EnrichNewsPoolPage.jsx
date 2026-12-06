@@ -137,23 +137,6 @@ const FEED_SOURCES = [
       </svg>
     ),
   },
-  {
-    name: 'Bored Panda',
-    category: 'Viral Stories & Pop Culture',
-    url: 'https://www.boredpanda.com',
-    color: '#111111',
-    icon: (
-      <svg viewBox="0 0 24 24" width="24" height="24">
-        <rect width="24" height="24" rx="4" fill="#111111" />
-        <circle cx="8" cy="8" r="3" fill="#FFF" />
-        <circle cx="16" cy="8" r="3" fill="#FFF" />
-        <circle cx="12" cy="13.5" r="5.5" fill="#FFF" />
-        <circle cx="10" cy="13" r="1.5" fill="#111" />
-        <circle cx="14" cy="13" r="1.5" fill="#111" />
-        <ellipse cx="12" cy="16" rx="1.5" ry="1" fill="#111" />
-      </svg>
-    ),
-  },
 ]
 
 const RANDOM_PLACEHOLDER_KEYS = [

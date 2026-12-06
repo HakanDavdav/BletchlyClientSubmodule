@@ -135,7 +135,7 @@ export default function MentionEditor({
   })
 
   useEffect(() => {
-    if (editor && editor.isEditable === disabled) editor.setEditable(!disabled)
+    if (editor && editor.isEditable === disabled) editor.setEditable(!disabled, false)
   }, [editor, disabled])
 
   useImperativeHandle(
@@ -153,7 +153,7 @@ export default function MentionEditor({
       style={style}
       onMouseDown={(e) => {
         // clicks on the padding area should still place the caret (preserve native bottom-right resize handle)
-        if (e.target === e.currentTarget && editor) {
+        if (e.target === e.currentTarget && editor && !disabled) {
           const rect = e.currentTarget.getBoundingClientRect()
           if (rect.right - e.clientX <= 18 && rect.bottom - e.clientY <= 18) return
           e.preventDefault()

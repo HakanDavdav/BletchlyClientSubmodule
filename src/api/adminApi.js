@@ -24,7 +24,7 @@ export const adminApi = {
 
   resetBotStatus: (actorId) => botApi.post(`/admin/bot/${actorId}/reset-status`),
 
-  triggerSystemCustomEvent: (data) => botApi.post(`/admin/system/trigger-custom-event`, data),
+  triggerSystemEvent: (data) => botApi.post(`/admin/system/trigger-event`, data),
 
   triggerMemory: (actorId) => botApi.post(`/admin/bot/${actorId}/trigger-memory`),
 

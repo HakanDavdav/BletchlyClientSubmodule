@@ -9,8 +9,8 @@ import { Check } from 'lucide-react'
 
 export const EVENT_CATEGORIES = [
   {
-    category: 'Custom & System Events',
-    categoryKey: 'custom_system_events',
+    category: 'System Events',
+    categoryKey: 'system_events',
     events: [
       {
         name: 'GenerateCardHintAndTagsEvent',
@@ -158,7 +158,7 @@ export default function SystemEventsPanel() {
   )
 
   const triggerSystemEventMutation = useMutation({
-    mutationFn: (data) => adminApi.triggerSystemCustomEvent(data),
+    mutationFn: (data) => adminApi.triggerSystemEvent(data),
     meta: { showErrorToast: true },
     onSuccess: (res) => {
       const traceId = res?.headers?.['x-trace-id'] || window.__lastApiSuccessTraceId || null
@@ -252,7 +252,7 @@ export default function SystemEventsPanel() {
       </div>
 
       <div className="flex flex-col gap-6 w-full">
-        {/* Custom Event Section */}
+        {/* System Event Section */}
         <div className="admin-filter-card">
           <div className="admin-section-title">
             {t('admin.system_events_title')}

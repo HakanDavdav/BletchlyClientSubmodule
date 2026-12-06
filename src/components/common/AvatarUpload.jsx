@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback } from 'react'
+import React, { useRef, useState, useCallback, useEffect } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { mediaApi } from '../../api/mediaApi'
 import { Loader2, Camera, Trash2, Image as ImageIcon } from 'lucide-react'
@@ -93,6 +93,54 @@ export default function AvatarUpload({
     setPendingFile(null)
     setShowCrop(true)
   }, [])
+
+  // Önizleme kutusunun üzerindeyken (ve yazı alanı odakta değilken) Ctrl+V ile doğrudan görsel yapıştırma
+  useEffect(() => {
+    if (!isHovered || disabled || isUploading || showCrop) return undefined
+
+    const handleHoverPaste = (event) => {
+      const active = document.activeElement
+      if (
+        active &&
+        (active.isContentEditable ||
+          active.tagName === 'TEXTAREA' ||
+          (active.tagName === 'INPUT' &&
+            active.type !== 'range' &&
+            active.type !== 'button' &&
+            active.type !== 'checkbox' &&
+            active.type !== 'radio'))
+      ) {
+        return
+      }
+      const isImg = (f) =>
+        Boolean(f && (f.type?.startsWith('image/') || /\.(jpe?g|png|gif|webp|jfif)$/i.test(f.name || '')))
+      const items = Array.from(event.clipboardData?.items || [])
+      let imageFile = null
+      for (const item of items) {
+        if (item.kind !== 'file') continue
+        const file = item.getAsFile()
+        if (isImg(file)) {
+          imageFile = file
+          break
+        }
+      }
+      if (!imageFile) {
+        const files = Array.from(event.clipboardData?.files || [])
+        imageFile = files.find(isImg) || null
+      }
+      if (!imageFile) return
+
+      event.preventDefault()
+      if (isLocked) {
+        onLockedClick?.()
+        return
+      }
+      processFile(imageFile)
+    }
+
+    window.addEventListener('paste', handleHoverPaste)
+    return () => window.removeEventListener('paste', handleHoverPaste)
+  }, [isHovered, disabled, isUploading, showCrop, isLocked, onLockedClick, processFile])
 
   const readClipboardImages = useCallback(async () => {
     if (!navigator.clipboard?.read) {

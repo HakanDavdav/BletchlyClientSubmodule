@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query'
 import { tribeApi } from '../../api/tribeApi'
 import useAuthStore from '../../store/authStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
-import { Edit2, Brain, Crown } from 'lucide-react'
+import { Edit2, Brain } from 'lucide-react'
 import useDevLog from '../../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import TRexSkullIcon from '../../assets/t-rex-skull-svgrepo-com.svg?react'
 import CardIcon from '../common/icons/CardIcon'
-import ImageWithLoader from '../common/ImageWithLoader'
+import TribeAvatar from './TribeAvatar'
 import InlineCardShell from '../common/InlineCardShell'
 import { mentionsToPlainText } from '../content/mention/mentionUtils'
 import { resolveBackendUrl } from '../../utils/apiUrl'
@@ -196,59 +196,13 @@ export default function TribeMinimalCard({
         ...style,
       }}
     >
-      <div style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
-        {showImage ? (
-          <ImageWithLoader
-            src={imageUrl}
-            alt={tribeName}
-            className="tribe-card-img"
-            onError={() => setFailedUrl(imageUrl)}
-            spinnerSize="sm"
-            spinnerOpacity={0.4}
-            wrapperClassName="tribe-card-img"
-            wrapperStyle={{
-              padding: 0,
-              overflow: 'hidden',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--color-surface-2)',
-            }}
-          />
-        ) : (
-          <div
-            className="tribe-card-img"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--color-primary-light)',
-              color: 'var(--color-primary)',
-              fontWeight: 700,
-              fontSize: isCompact ? 11 : 16,
-            }}
-          >
-            {tribeName?.[0] || 'T'}
-          </div>
-        )}
-        {isMyTribe && !isDeleted && (
-          <span
-            style={{
-              position: 'absolute',
-              top: isCompact ? -3 : -4,
-              left: isCompact ? -3 : -4,
-              color: 'var(--color-warning)',
-              zIndex: 2,
-              filter: 'drop-shadow(0px 2px 2px rgba(0,0,0,0.5))',
-              transform: 'rotate(-15deg)',
-              display: 'flex',
-              pointerEvents: 'auto',
-            }}
-          >
-            <Crown size={isCompact ? 12 : 16} strokeWidth={2.5} />
-          </span>
-        )}
-      </div>
+      <TribeAvatar
+        tribeName={tribeName}
+        imageUrl={imageUrl}
+        tribeId={tribeId}
+        isCompact={isCompact}
+        isDeleted={isDeleted}
+      />
       <div style={{ flex: isCompact ? '0 1 auto' : 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
         <div className="tribe-card-name truncate">
           {clickable ? (

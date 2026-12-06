@@ -61,6 +61,9 @@ export const identityApi = {
     api.put('/identity/password', dto),
 
   // ─── 2FA ─────────────────────────────────────────────────────────────────
+  getTwoFactorStatus: () =>
+    api.get('/identity/two-factor/status'),
+
   enableTwoFactor: () =>
     api.post('/identity/two-factor/enable'),
 

@@ -39,6 +39,7 @@ import TribeMinimalCard from '../tribe/TribeMinimalCard'
 import ActorMinimalCard from '../actor/ActorMinimalCard'
 import PostMinimalCard from '../content/PostMinimalCard'
 import ActorAvatar from '../actor/ActorAvatar'
+import { TopicFilterDropdownContent } from '../topic/TopicTag'
 import useAuthStore from '../../store/authStore'
 import useUIStore from '../../store/uiStore'
 import useThemeStore from '../../store/themeStore'
@@ -1441,63 +1442,26 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
               top: topicDropdownPos?.top,
               left: topicDropdownPos?.left,
               zIndex: 200,
-              width: 320,
-              maxHeight: 360,
+              width: 340,
+              maxHeight: 420,
               overflowY: 'auto',
-              padding: 10,
+              padding: 12,
             }}
           >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveLeftTopicType(null)
-                  setActiveLeftCacheType('trending')
-                  setIsTopicOpen(false)
-                }}
-                style={{
-                  padding: '5px 14px',
-                  borderRadius: 20,
-                  fontSize: 13,
-                  fontWeight: activeLeftTopicType == null ? 600 : 500,
-                  cursor: 'pointer',
-                  background: activeLeftTopicType == null ? 'var(--color-primary)' : 'transparent',
-                  color: activeLeftTopicType == null ? '#fff' : 'var(--color-text-secondary)',
-                  border: `1px solid ${activeLeftTopicType == null ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                  transition: 'all 0.2s',
-                }}
-              >
-                {t('sort.all_topics')}
-              </button>
-              {TopicTypes.map((topic) => {
-                const color = TopicColors[topic.value] || 'var(--color-primary)'
-                const isSelected = activeLeftTopicType === topic.value
-                return (
-                  <button
-                    key={topic.value}
-                    type="button"
-                    onClick={() => {
-                      setActiveLeftTopicType(topic.value)
-                      setActiveLeftCacheType('topicPopular')
-                      setIsTopicOpen(false)
-                    }}
-                    style={{
-                      padding: '5px 14px',
-                      borderRadius: 20,
-                      fontSize: 13,
-                      fontWeight: isSelected ? 600 : 500,
-                      cursor: 'pointer',
-                      background: isSelected ? color : `${color}18`,
-                      color: isSelected ? '#fff' : color,
-                      border: `1px solid ${isSelected ? color : `${color}55`}`,
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-                  </button>
-                )
-              })}
-            </div>
+            <TopicFilterDropdownContent
+              selectedValue={activeLeftTopicType}
+              onSelect={(topic) => {
+                setActiveLeftTopicType(topic.value)
+                setActiveLeftCacheType('topicPopular')
+                setIsTopicOpen(false)
+              }}
+              onClearAll={() => {
+                setActiveLeftTopicType(null)
+                setActiveLeftCacheType('trending')
+                setIsTopicOpen(false)
+              }}
+              allLabel={t('sort.all_topics')}
+            />
           </DropdownPanel>
         </div>
 
