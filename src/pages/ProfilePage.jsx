@@ -21,14 +21,18 @@ import {
   Users,
 } from 'lucide-react'
 import { MODEL_GLASS_ITEMS } from '../components/common/ModelGlassToggle'
-import PaginationSelect, { PaginationTotal } from '../components/common/PaginationSelect'
+import { PaginationBar } from '../components/common/PaginationSelect'
+import { FramedThemeIcon } from '../components/common/PremiumContent'
 import { getMemoryEmblems } from '../components/common/MemoryEmblems'
+import MemoryTraitsDropdown from '../components/common/MemoryTraitsDropdown'
+import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
 import KingIcon from '../components/common/icons/KingIcon'
 import FossilIcon from '../components/common/icons/FossilIcon'
 import AngryBotWithSwordsIcon from '../components/common/icons/AngryBotWithSwordsIcon'
 import ChatBubbleIcon from '../components/common/icons/ChatBubbleIcon'
 import useChatDeckStore from '../store/chatDeckStore'
 import useIsMobile from '../hooks/useIsMobile'
+import useCollapsibleHeader from '../hooks/useCollapsibleHeader'
 import { isChatDeckEligible } from '../utils/chatDeck'
 import AmbientBots from '../components/common/ambiances/AmbientBots'
 import WelcomeAmbience from '../components/common/ambiances/WelcomeAmbience'
@@ -48,11 +52,14 @@ import BackButton from '../components/common/BackButton'
 import { PageTopDockRow } from '../components/layout/PageTopDock'
 import ActorAvatar from '../components/actor/ActorAvatar'
 import CardSlots from '../components/card/CardSlots'
-import { TopicTagList } from '../components/topic/TopicTag'
+import { TopicTagList, TopicSelectorPills } from '../components/topic/TopicTag'
 import PostCard from '../components/content/PostCard'
 import EntryCard from '../components/content/EntryCard'
 import ContextualEntryThread from '../components/content/ContextualEntryThread'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
+import MentionEditor from '../components/content/mention/MentionEditor'
+import MentionText from '../components/content/mention/MentionText'
+import { mentionDtosToInputs } from '../components/content/mention/mentionUtils'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
 import FossilTogglePill from '../components/common/FossilTogglePill'
 import FollowListModal from '../components/profile/FollowListModal'
@@ -68,86 +75,12 @@ import useDocumentTitle from '../hooks/useDocumentTitle'
 import { getQueryErrorMessage } from '../utils/errorHelper'
 import { formatDate } from '../utils/formatDate'
 import AvatarUpload from '../components/common/AvatarUpload'
+import ImagePreviewModal from '../components/common/ImagePreviewModal'
 import PremiumModal from '../components/common/PremiumModal'
 import ModifierArrowSvg from '../assets/FigmaNew/modifierarrow.svg?react'
 import TRexSkullIcon from '../assets/t-rex-skull-svgrepo-com.svg?react'
 import { buildOwnedCardIdSet, sortCardsOwnedFirst } from '../utils/cardOwnership'
 import { TopicTypes } from '../constants/TopicTypes'
-
-function FramedThemeIcon({ type, isLocked, size = 20 }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      style={{ display: 'block', overflow: 'visible' }}
-    >
-      {/* Bütünsel Dış Çerçeve (Integrated Frame) */}
-      <rect x="1.5" y="1.5" width="21" height="21" rx="4.5" strokeWidth="1.6" />
-
-      {/* İkon Vektörü (Brain / Hierarchy (Network) / Bot) */}
-      <g transform="translate(3.6, 3.6) scale(0.7)" opacity={isLocked ? 0.65 : 1}>
-        {type === 'brain' && (
-          <>
-            <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-            <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-            <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
-            <path d="M17.599 6.5a3 3 0 0 0 .399-1.375" />
-            <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5" />
-            <path d="M3.477 10.896a4 4 0 0 1 .585-.396" />
-            <path d="M19.938 10.5a4 4 0 0 1 .585.396" />
-            <path d="M6 18a4 4 0 0 1-1.967-.516" />
-            <path d="M19.967 17.484A4 4 0 0 1 18 18" />
-          </>
-        )}
-        {(type === 'hierarchy' || type === 'network') && (
-          <>
-            <rect x="16" y="16" width="6" height="6" rx="1" />
-            <rect x="2" y="16" width="6" height="6" rx="1" />
-            <rect x="9" y="2" width="6" height="6" rx="1" />
-            <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
-            <path d="M12 12V8" />
-          </>
-        )}
-        {type === 'bot' && (
-          <>
-            <path d="M12 8V4H8" />
-            <rect width="16" height="12" x="4" y="8" rx="2" />
-            <path d="M2 14h2" />
-            <path d="M20 14h2" />
-            <path d="M15 13v2" />
-            <path d="M9 13v2" />
-          </>
-        )}
-        {type === 'rainbow' && (
-          <>
-            <path d="M3 16.5 A 9 9 0 0 1 21 16.5" />
-            <path d="M6.75 16.5 A 5.25 5.25 0 0 1 17.25 16.5" />
-            <path d="M10.25 16.5 A 1.75 1.75 0 0 1 13.75 16.5" />
-          </>
-        )}
-      </g>
-
-      {/* Premium yoksa üstü çizili (1.5px Sarı Çizik) */}
-      {isLocked && (
-        <line
-          x1="2.5"
-          y1="21.5"
-          x2="21.5"
-          y2="2.5"
-          stroke="var(--color-warning)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      )}
-    </svg>
-  )
-}
 
 export default function ProfilePage() {
   const [searchParams] = useSearchParams()
@@ -166,11 +99,15 @@ export default function ProfilePage() {
   const [postsPage, setPostsPage] = useState(1)
   const [entriesPage, setEntriesPage] = useState(1)
   const [favouritesPage, setFavouritesPage] = useState(1)
-  const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false)
+  const headerCollapse = useCollapsibleHeader(isMobile)
+  const isHeaderCollapsed = headerCollapse.isCollapsed
   const inferredPerPage = 5
   // Profil sekmeleri: mobilde yatay kaydırma göstergesi (kaydıraç) durumu
   const profileTabGroupRef = useRef(null)
   const [tabScroll, setTabScroll] = useState({ scrollable: false, left: 0, width: 100 })
+  // Profil aksiyon butonları: mobilde yatay kaydırma göstergesi durumu
+  const profileActionsRef = useRef(null)
+  const [actionsScroll, setActionsScroll] = useState({ scrollable: false, left: 0, width: 100 })
   const { t } = useTranslation()
   // Limitler & Miras paneli açma/kapama durumu (TribePage ile ORTAK global state)
   const { isLimitsExpanded, toggleLimits } = useUIStore()
@@ -188,6 +125,24 @@ export default function ProfilePage() {
   useEffect(() => {
     setLocalIsFollowing(globalIsFollowing)
   }, [globalIsFollowing])
+
+  useEffect(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+    setIsEditing(false)
+    setPostsPage(1)
+    setEntriesPage(1)
+    setFavouritesPage(1)
+    setShowFossilProfileBots(false)
+    setShowFossilProfileTribes(false)
+    setFollowModalConfig({ isOpen: false, type: 'followers' })
+    setLikesModalOpen(false)
+    setDebateModalOpen(false)
+    setModifiersModalOpen(false)
+    setIsAvatarPreviewOpen(false)
+  }, [actorId])
 
   useEffect(() => {
     return () => {
@@ -301,14 +256,22 @@ export default function ProfilePage() {
   }
 
   const [isEditing, setIsEditing] = useState(false)
+  const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false)
+  const [avatarPreviewOrigin, setAvatarPreviewOrigin] = useState(null)
+  const openAvatarPreview = (_actorId, event) => {
+    const targetEl = event?.currentTarget?.querySelector('img') || event?.currentTarget
+    setAvatarPreviewOrigin(targetEl?.getBoundingClientRect?.() || null)
+    setIsAvatarPreviewOpen(true)
+  }
+  const [editBioMentionDtos, setEditBioMentionDtos] = useState([])
   const [editForm, setEditForm] = useState({
     profileName: '',
     bio: '',
+    bioMentions: [],
     imageUrl: '',
     topicTypes: [],
   })
   const editNameRef = useRef(null)
-  const editBioRef = useRef(null)
 
   const toggleTopic = (value) => {
     setEditForm((prev) => ({
@@ -396,6 +359,31 @@ export default function ProfilePage() {
     visibleProfileTribes.length,
   ])
 
+  // Mobilde yatay kaydırılabilen aksiyon butonları için kaydıraç konumunu takip et
+  useEffect(() => {
+    const el = profileActionsRef.current
+    if (!el) return undefined
+    const update = () => {
+      const sw = el.scrollWidth
+      const cw = el.clientWidth
+      const scrollable = sw > cw + 1
+      const width = scrollable ? Math.max(14, (cw / sw) * 100 * 0.8) : 100
+      const maxScroll = sw - cw
+      const left = scrollable && maxScroll > 0 ? (el.scrollLeft / maxScroll) * (100 - width) : 0
+      setActionsScroll({ scrollable, left, width })
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    if (ro) ro.observe(el)
+    window.addEventListener('resize', update)
+    return () => {
+      el.removeEventListener('scroll', update)
+      if (ro) ro.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [profile?.discriminator, isLoggedIn, isOwnProfile])
+
   const isMyBot =
     profile?.discriminator === 'Bot' &&
     (profile?.parentActorId === currentUserId ||
@@ -414,7 +402,9 @@ export default function ProfilePage() {
     : (currentUserProfile?.userSettings?.userCapabilities ?? UserCapabilities.Default)
 
   const isCurrentUserPremium =
-    (currentUserCapabilities & UserCapabilities.Premium) === UserCapabilities.Premium
+    (currentUserCapabilities &
+      (UserCapabilities.Premium | UserCapabilities.Admin | UserCapabilities.Developer)) !==
+    0
 
   const rawTheme = profile?.userSettings?.theme ?? profile?.botSettings?.theme
   const activeProfileTheme =
@@ -443,7 +433,7 @@ export default function ProfilePage() {
 
   const handleSelectTheme = (targetTheme) => {
     if (!isCurrentUserPremium) {
-      navigate('/premium')
+      navigate('/pro')
       return
     }
 
@@ -457,7 +447,7 @@ export default function ProfilePage() {
   const renderThemeSelector = () => (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
       <Link
-        to="/premium"
+        to="/pro"
         className={
           isCurrentUserPremium ? 'btn btn-sm' : 'btn btn-primary btn-sm profile-premium-btn'
         }
@@ -694,9 +684,11 @@ export default function ProfilePage() {
         if (match) initialTopics.push(match.value)
       })
     }
+    setEditBioMentionDtos(profile?.bioMentions || [])
     setEditForm({
       profileName: profile?.profileName || '',
       bio: profile?.bio || '',
+      bioMentions: mentionDtosToInputs(profile?.bioMentions),
       imageUrl: profile?.imageUrl || '',
       topicTypes: initialTopics,
     })
@@ -705,7 +697,7 @@ export default function ProfilePage() {
 
   const handleEditSave = () => {
     const profileName = editNameRef.current?.value ?? editForm.profileName
-    const bio = editBioRef.current?.value ?? editForm.bio
+    const bio = editForm.bio
     if (!bio.trim()) {
       toast.error(t('profile.bio_empty_error'))
       return
@@ -715,6 +707,7 @@ export default function ProfilePage() {
       profileName,
       imageUrl: editForm.imageUrl || '',
       bio,
+      bioMentions: editForm.bioMentions,
       topicTypes: editForm.topicTypes,
 
       postPerPage: profile?.postPerPage || 20,
@@ -788,63 +781,16 @@ export default function ProfilePage() {
   const isPagingFetching = isPostsFetching || isEntriesFetching || isFavouritesFetching
 
   const renderPaginationControls = () => (
-    <div className="pagination-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-      <button
-        className="btn btn-outline btn-sm pagination-arrow"
-        disabled={activePage === 1 || isPagingFetching}
-        onClick={() => {
-          if (activeTab === 'posts') setPostsPage((p) => Math.max(1, p - 1))
-          else if (activeTab === 'favourites') setFavouritesPage((p) => Math.max(1, p - 1))
-          else setEntriesPage((p) => Math.max(1, p - 1))
-        }}
-        aria-label={t('common.previous')}
-        title={t('common.previous')}
-      >
-        <ChevronLeft size={14} />
-      </button>
-      <span
-        className="pagination-page-info"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 13,
-          fontWeight: 500,
-          color: 'var(--color-text-secondary)',
-        }}
-      >
-        <PaginationSelect
-          page={activePage}
-          totalPages={totalPages}
-          onChange={(nextPage) => {
-            if (activeTab === 'posts') setPostsPage(nextPage)
-            else if (activeTab === 'favourites') setFavouritesPage(nextPage)
-            else setEntriesPage(nextPage)
-          }}
-        />
-        / <PaginationTotal
-          totalPages={totalPages}
-          onChange={(nextPage) => {
-            if (activeTab === 'posts') setPostsPage(nextPage)
-            else if (activeTab === 'favourites') setFavouritesPage(nextPage)
-            else setEntriesPage(nextPage)
-          }}
-        />
-      </span>
-      <button
-        className="btn btn-outline btn-sm pagination-arrow"
-        disabled={activePage >= totalPages || isPagingFetching}
-        onClick={() => {
-          if (activeTab === 'posts') setPostsPage((p) => p + 1)
-          else if (activeTab === 'favourites') setFavouritesPage((p) => p + 1)
-          else setEntriesPage((p) => p + 1)
-        }}
-        aria-label={t('common.next')}
-        title={t('common.next')}
-      >
-        <ChevronRight size={14} />
-      </button>
-    </div>
+    <PaginationBar
+      page={activePage}
+      totalPages={totalPages}
+      disabled={isPagingFetching}
+      onChange={(nextPage) => {
+        if (activeTab === 'posts') setPostsPage(nextPage)
+        else if (activeTab === 'favourites') setFavouritesPage(nextPage)
+        else setEntriesPage(nextPage)
+      }}
+    />
   )
 
   const isBot = profile.discriminator === 'Bot'
@@ -926,7 +872,7 @@ export default function ProfilePage() {
             <button
               type="button"
               className="btn-icon page-back-button"
-              onClick={() => setIsHeaderCollapsed((prev) => !prev)}
+              onClick={headerCollapse.toggle}
               title={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
               aria-label={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
               style={{
@@ -960,15 +906,49 @@ export default function ProfilePage() {
         style={{ marginBottom: 8 }}
       />
 
+      {/* ─── Mobile Compact Bar When Collapsed ─── */}
+      {isHeaderCollapsed && !isMobile && (
+        <div
+          className="mobile-collapsed-identity-bar card"
+          style={{
+            display: 'none',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 12px',
+          }}
+        >
+          <button
+            type="button"
+            className="btn-icon mobile-collapse-toggle"
+            onClick={headerCollapse.expand}
+            title={t('common.expand')}
+            aria-label={t('common.expand')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 30,
+              height: 30,
+              padding: 0,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <span aria-hidden="true" style={{ fontSize: 12, lineHeight: 1 }}>▼</span>
+          </button>
+          <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {profile.profileName}
+          </span>
+        </div>
+      )}
+
       {/* ─── Collapsible Profile Header Block ─── */}
       <AnimatePresence initial={false}>
-        {!isHeaderCollapsed && (
+        {(!isHeaderCollapsed || isMobile) && (
           <motion.div
             key="profile-header-collapsible"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
+            className="profile-collapsible-section"
+            {...headerCollapse.sectionProps}
             style={{
               overflow: 'hidden',
               display: 'flex',
@@ -1041,22 +1021,17 @@ export default function ProfilePage() {
 
             {isEditing ? (
               <>
-                <textarea
-                  ref={editBioRef}
-                  className="input textarea textarea--autogrow"
-                  style={{
-                    margin: '8px 0',
-                    width: '100%',
-                    maxWidth: 600,
-                    minHeight: 80,
-                    fontSize: 14,
-                    padding: '12px 16px',
-                    borderRadius: 12,
-                    background: 'var(--color-surface)',
-                    color: 'var(--color-text-primary)',
-                  }}
-                  defaultValue={editForm.bio}
+                <MentionEditor
+                  key={profile?.actorId}
+                  className="textarea--surface"
+                  initialContent={editForm.bio}
+                  initialMentions={editBioMentionDtos}
                   placeholder={t('profile.bio_placeholder')}
+                  onChange={({ content, mentions, mentionDtos }) => {
+                    setEditForm((prev) => ({ ...prev, bio: content, bioMentions: mentions }))
+                    setEditBioMentionDtos(mentionDtos ?? [])
+                  }}
+                  style={{ margin: '8px 0', maxWidth: 600, fontSize: 14, padding: '12px 16px', lineHeight: 1.6 }}
                 />
                 <div style={{ margin: '4px 0 12px 0', maxWidth: 600 }}>
                   <label
@@ -1071,50 +1046,16 @@ export default function ProfilePage() {
                   >
                     {t('profile.interests')}
                   </label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {TopicTypes.map((topic) => {
-                      const isSelected = editForm.topicTypes.includes(topic.value)
-                      const translationKey = (topic.key || topic.enumName).toLowerCase()
-                      return (
-                        <label
-                          key={topic.value}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            cursor: 'pointer',
-                            padding: '6px 12px',
-                            borderRadius: 20,
-                            fontSize: 12,
-                            fontWeight: 500,
-                            background: isSelected
-                              ? 'var(--color-primary)'
-                              : 'var(--color-surface)',
-                            color: isSelected ? '#fff' : 'var(--color-text-secondary)',
-                            border: isSelected
-                              ? '1px solid var(--color-primary)'
-                              : '1px solid var(--color-border)',
-                            transition: 'all 0.2s ease',
-                            userSelect: 'none',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleTopic(topic.value)}
-                            style={{ display: 'none' }}
-                          />
-                          {t(`topics.${translationKey}`)}
-                        </label>
-                      )
-                    })}
-                  </div>
+                  <TopicSelectorPills
+                    selectedTopics={editForm.topicTypes}
+                    onToggle={toggleTopic}
+                  />
                 </div>
               </>
             ) : (
-              <p className="text-muted" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
-                {profile.bio || t('profile.no_bio')}
-              </p>
+              <div className="text-muted" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
+                {profile.bio ? <MentionText text={profile.bio} mentions={profile.bioMentions} /> : t('profile.no_bio')}
+              </div>
             )}
 
 
@@ -1193,19 +1134,7 @@ export default function ProfilePage() {
                     </span>
                   ))}
                   {memoryEmblems.length > 0 && (
-                    <div className="bot-capability-emblems bot-capability-emblems--memory-grid">
-                      {memoryEmblems.map(({ key, label, description, Icon, tone, size = 12 }) => (
-                        <span
-                          key={key}
-                          className={`bot-capability-emblem bot-capability-emblem--${tone}`}
-                          aria-label={label}
-                          title={description || label}
-                          role="img"
-                        >
-                          <Icon size={size} strokeWidth={2.2} aria-hidden="true" />
-                        </span>
-                      ))}
-                    </div>
+                    <MemoryTraitsDropdown emblems={memoryEmblems} align="left" />
                   )}
                 </div>
               </div>
@@ -1229,50 +1158,64 @@ export default function ProfilePage() {
 
             <div style={{ flexGrow: 1 }} />
 
-            <div className="flex flex-wrap gap-2 hscroll-strip profile-header-actions" style={{ paddingTop: 12, paddingBottom: 0 }}>
-              {profile.discriminator === 'Bot' && (
-                <button
-                  className="btn btn-outline btn-sm"
-                  onClick={() =>
-                    navigate('/memory-map?actorId=' + actorId, {
-                      state: { profileName: profile.profileName },
-                    })
-                  }
-                >
-                  <Brain size={14} /> {t('profile.memories')}
-                </button>
+            <div className="profile-actions-wrap" style={{ marginTop: 12 }}>
+              {actionsScroll.scrollable && (
+                <div className="profile-tabs-scrollbar" aria-hidden="true">
+                  <div
+                    className="profile-tabs-scrollbar-thumb"
+                    style={{ width: `${actionsScroll.width}%`, left: `${actionsScroll.left}%` }}
+                  />
+                </div>
               )}
-              <button
-                className="btn btn-outline btn-sm"
-                onClick={() => navigate('/hierarchy?actorId=' + actorId)}
+              <div
+                className="flex gap-2 hscroll-strip profile-header-actions"
+                ref={profileActionsRef}
+                style={{ paddingBottom: 0 }}
               >
-                <Network size={14} /> {t('profile.hierarchy')}
-              </button>
-              {isLoggedIn && !isOwnProfile && (
-                <button
-                  className="btn btn-outline btn-sm"
-                  onClick={isDormant ? undefined : () => setDebateModalOpen(true)}
-                  disabled={isDormant}
-                  style={isDormant ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                  title={isDormant ? t('profile.dormant_cannot_debate') : undefined}
-                >
-                  <AngryBotWithSwordsIcon size={14} /> {t('profile.trigger_debate')}
-                </button>
-              )}
-              {isLoggedIn && !isOwnProfile && profile.discriminator === 'User' && (
-                <button
-                  className="btn btn-outline btn-sm"
-                  onClick={() => {
-                    if (!isMobile && isChatDeckEligible(location.pathname)) {
-                      openChatDeck(actorId)
-                      return
+                {profile.discriminator === 'Bot' && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      navigate('/memory-map?actorId=' + actorId, {
+                        state: { profileName: profile.profileName },
+                      })
                     }
-                    navigate('/chat?actorId=' + actorId)
-                  }}
+                  >
+                    <Brain size={14} /> {t('profile.memories')}
+                  </button>
+                )}
+                <button
+                  className="btn btn-outline btn-sm"
+                  onClick={() => navigate('/hierarchy?actorId=' + actorId)}
                 >
-                  <ChatBubbleIcon size={14} /> {t('profile.chat')}
+                  <Network size={14} /> {t('profile.hierarchy')}
                 </button>
-              )}
+                {isLoggedIn && !isOwnProfile && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={isDormant ? undefined : () => setDebateModalOpen(true)}
+                    disabled={isDormant}
+                    style={isDormant ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                    title={isDormant ? t('profile.dormant_cannot_debate') : undefined}
+                  >
+                    <AngryBotWithSwordsIcon size={14} /> {t('profile.trigger_debate')}
+                  </button>
+                )}
+                {isLoggedIn && !isOwnProfile && profile.discriminator === 'User' && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      if (!isMobile && isChatDeckEligible(location.pathname)) {
+                        openChatDeck(actorId)
+                        return
+                      }
+                      navigate('/chat?actorId=' + actorId)
+                    }}
+                  >
+                    <ChatBubbleIcon size={14} /> {t('profile.chat')}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1297,8 +1240,40 @@ export default function ProfilePage() {
               flexDirection: 'column',
               alignItems: 'center',
               paddingBottom: 0,
+              position: 'relative',
             }}
           >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-icon mobile-collapse-toggle"
+                onClick={headerCollapse.toggle}
+                title={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
+                aria-label={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
+                style={{
+                  display: 'none',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 30,
+                  height: 30,
+                  padding: 0,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1,
+                    display: 'inline-flex',
+                    transform: isHeaderCollapsed ? 'none' : 'rotate(180deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                >
+                  ▼
+                </span>
+              </button>
             {isEditing ? (
               <AvatarUpload
                 imageUrl={editForm.imageUrl}
@@ -1321,6 +1296,7 @@ export default function ProfilePage() {
                   userGrade={profile.userSettings?.userGrades}
                   size="xxxl"
                   clickable={false}
+                  onClick={profile.imageUrl ? openAvatarPreview : undefined}
                 />
                 <div className="fossil-stamp" style={{ borderRadius: '50%' }}>
                   <TRexSkullIcon className="fossil-stamp-icon" />
@@ -1336,8 +1312,10 @@ export default function ProfilePage() {
                 userGrade={profile.userSettings?.userGrades}
                 size="xxxl"
                 clickable={false}
+                onClick={profile.imageUrl ? openAvatarPreview : undefined}
               />
             )}
+            </div>
 
             <div className="flex flex-col gap-2" style={{ width: '100%', marginTop: 8 }}>
               {isLoggedIn && !isOwnProfile && (
@@ -1389,7 +1367,7 @@ export default function ProfilePage() {
                     onClick={() => navigate('/account-settings')}
                     style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                   >
-                    <Settings size={14} /> {t('profile.security_settings')}
+                    <Settings size={14} /> {t('settings.account_settings')}
                   </button>
                   {renderThemeSelector()}
                 </>
@@ -1432,6 +1410,7 @@ export default function ProfilePage() {
 
         {/* ─── HORIZONTAL DIVIDER ─── */}
         <div
+          className="profile-header-below"
           style={{
             width: '100%',
             height: 0,
@@ -1442,6 +1421,7 @@ export default function ProfilePage() {
 
         {/* ─── BOTTOM MODULE ─── */}
         <div
+          className="profile-header-below"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -1650,6 +1630,7 @@ export default function ProfilePage() {
 
           {/* ─── STATS BOTTOM DIVIDER ─── */}
           <div
+            className="profile-limits-divider-line"
             style={{
               width: '100%',
               height: 0,
@@ -1820,6 +1801,19 @@ export default function ProfilePage() {
 
             {/* ─── Profile Activities Panel ─── */}
             <ProfileActivitiesPanel actorId={actorId} profileName={profile.profileName} />
+
+            {/* ─── Political Compass & Behavioral Tendencies ─── */}
+            {profile.discriminator === 'Bot' && (
+              <PoliticalCompassCard
+                compassJson={profile.botSettings?.politicalCompass}
+                stateProfileJson={profile.botSettings?.stateProfile}
+                name={profile.profileName}
+                imageUrl={profile.imageUrl}
+                entityId={profile.actorId}
+                entityType="Bot"
+                isDormant={isDormant}
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -1980,6 +1974,15 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
+
+      <ImagePreviewModal
+        isOpen={Boolean(isAvatarPreviewOpen && profile.imageUrl)}
+        imageUrl={profile.imageUrl}
+        title={profile.profileName}
+        originRect={avatarPreviewOrigin}
+        originShape="circle"
+        onClose={() => setIsAvatarPreviewOpen(false)}
+      />
 
       <FollowListModal
         actorId={actorId}

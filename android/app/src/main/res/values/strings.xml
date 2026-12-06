@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bletchly</string>
+    <string name="title_activity_main">Bletchly</string>
+    <string name="package_name">com.bletchly.app</string>
+    <string name="custom_url_scheme">com.bletchly.app</string>
+</resources>

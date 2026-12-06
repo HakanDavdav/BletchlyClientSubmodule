@@ -169,6 +169,21 @@
   transition: stroke 0.3s ease;
 }
 
+/* Debate kartlarındaki (minimal & büyük) avatarlar compass pinleriyle aynı
+   tema rengi çerçeve standardını paylaşır */
+.debate-card--with-bg .actor-chip--ultra-compact {
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+.debate-card--with-bg .actor-avatar-wrap > .image-with-loader-wrap,
+.debate-card--with-bg .actor-avatar-wrap > .avatar-fallback {
+  border: 2px solid var(--color-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  box-sizing: content-box;
+}
+
 /* Kazananın avatarı tema renginde hafif kalın bir ring ile vurgulanır */
 .debate-winner .actor-avatar-wrap {
   border-radius: 9999px;

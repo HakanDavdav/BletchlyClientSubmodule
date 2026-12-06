@@ -131,27 +131,15 @@ export default function MarketplacePage() {
       </div>
 
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 24,
-        }}
+        className="page-header-row page-header-row--md"
+        style={{ paddingBottom: 0, borderBottom: 'none' }}
       >
         <div className="page-header-icon">
           <BotFlashCardsIcon size={30} color="#fff" />
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('card.marketplace')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t(
-              'card.marketplace_desc'
-            )}
-          </p>
+          <h1 className="page-header-title">{t('card.marketplace')}</h1>
+          <p className="page-header-subtitle">{t('card.marketplace_desc')}</p>
         </div>
         <HowItWorksHelp
           title={t('card.marketplace_how_it_works_title')}
@@ -189,6 +177,7 @@ export default function MarketplacePage() {
           visibleCards.map((card, index) => (
             <div
               key={`${card.personalityCardId || card.card?.personalityCardId || card.cardId || 'mc'}-${index}`}
+              className="mobile-band-640"
               style={{
                 background: 'var(--color-surface-1)',
                 border: '1px solid var(--color-border)',
@@ -209,17 +198,7 @@ export default function MarketplacePage() {
                     borderTop: '1px solid var(--color-border)',
                   }}
                 >
-                  <span
-                    style={{
-                      display: 'block',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: 'var(--color-text-secondary)',
-                      textTransform: 'uppercase',
-                      letterSpacing: 0.5,
-                      marginBottom: 8,
-                    }}
-                  >
+                  <span className="section-divider-title">
                     {t('card.seller')}
                   </span>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, zoom: 0.75 }}>
@@ -302,12 +281,17 @@ export default function MarketplacePage() {
           price: buyModal.price,
         })}
         warning={
-          isLimitReached
-            ? t('card.buy_limit_reached_warning', {
-                limit: cardOwnershipLimit,
-                oldestCard: t('card.oldest_card'),
-              })
-            : null
+          isLimitReached ? (
+            <>
+              <div>
+                {t('card.buy_limit_reached_warning', {
+                  limit: cardOwnershipLimit,
+                  oldestCard: t('card.oldest_card'),
+                })}
+              </div>
+              <div style={{ marginTop: 8 }}>{t('card.limit_eviction_assignments_note')}</div>
+            </>
+          ) : null
         }
         confirmText={t('card.confirm_buy_btn')}
         cancelText={t('common.cancel')}

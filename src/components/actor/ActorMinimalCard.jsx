@@ -15,6 +15,8 @@ import CardIcon from '../common/icons/CardIcon'
 import KingIcon from '../common/icons/KingIcon'
 import TRexSkullIcon from '../../assets/t-rex-skull-svgrepo-com.svg?react'
 import { UserCapabilities } from '../../constants/enums'
+import InlineCardShell from '../common/InlineCardShell'
+import { mentionsToPlainText } from '../content/mention/mentionUtils'
 
 /**
  * ActorMinimalCard — avatar + isim, hierarchy button, selection support.
@@ -44,6 +46,7 @@ export default function ActorMinimalCard({
   disabled = false,
   triggeredNodeIds = null,
   contextTitle = null,
+  linkTarget,
   children,
 }) {
   useDevLog('ActorMinimalCard', arguments[0] || {})
@@ -57,13 +60,15 @@ export default function ActorMinimalCard({
     variant === 'ultra-compact' ||
     variant === 'ultra_compact' ||
     variant === 'ultracompact'
+  // 'inline': buttonless text-flow pill used for @mentions (editor chips and rendered content)
+  const isInline = variant === 'inline'
 
   const myBots = useMyEntitiesStore((s) => s.myBots)
   const myCards = useMyEntitiesStore((s) => s.myCards)
 
   // Matching personality cards between current actor and logged-in user
   const matchingCards = useMemo(() => {
-    if (isUltraCompact || !isLoggedIn || !myCards?.length || !actor) return []
+    if (isUltraCompact || isInline || !isLoggedIn || !myCards?.length || !actor) return []
 
     const rawAssigned = [
       ...(actor.assignedCardIds || actor.AssignedCardIds || []),
@@ -90,7 +95,7 @@ export default function ActorMinimalCard({
       .filter(Boolean)
 
     return matches
-  }, [isUltraCompact, isLoggedIn, myCards, actor])
+  }, [isUltraCompact, isInline, isLoggedIn, myCards, actor])
 
   const matchingCardsCount = matchingCards.length
   const visibleCards = matchingCards.slice(0, 5)
@@ -111,7 +116,8 @@ export default function ActorMinimalCard({
   const actorId = actor.actorId || actor.ActorId || actor.id || actor.Id
   const profileName = actor.profileName || actor.ProfileName || actor.name || actor.Name
   const imageUrl = actor.imageUrl !== undefined ? actor.imageUrl : (actor.ImageUrl !== undefined ? actor.ImageUrl : null)
-  const bio = actor.bio ?? actor.Bio ?? null
+  const rawBio = actor.bio ?? actor.Bio ?? null
+  const bio = rawBio ? mentionsToPlainText(rawBio, actor.bioMentions ?? actor.BioMentions, t('mention.deleted')) : null
   const actorPoint = actor.actorPoint ?? actor.ActorPoint ?? null
   const discriminator = actor.discriminator || actor.Discriminator || 'Bot'
   const isBot = (discriminator || '').toLowerCase() === 'bot'
@@ -297,7 +303,7 @@ export default function ActorMinimalCard({
         )}
         {showEditBtn && showPremiumBtn && isOwner && !isDormant && (
           <Link
-            to="/premium"
+            to="/pro"
             className="actor-chip-premium-btn"
             onClick={(e) => e.stopPropagation()}
             aria-label={isPremiumOwner ? t('premium.active') : t('premium.title')}
@@ -336,6 +342,32 @@ export default function ActorMinimalCard({
           </div>
         )}
       </div>
+    )
+  }
+
+  if (isInline) {
+    return (
+      <InlineCardShell
+        to={clickable ? '/profile?actorId=' + actorId : null}
+        target={linkTarget}
+        className={`actor-chip actor-chip--inline${isDormant ? ' actor-chip--dormant' : ''}`}
+        title={profileName || undefined}
+        style={chipStyle}
+      >
+        <ActorAvatar
+          profileName={profileName}
+          imageUrl={imageUrl}
+          discriminator={discriminator}
+          actorId={actorId}
+          size="sm"
+        />
+        <span className="actor-chip-name">{profileName || t('actor.unnamed')}</span>
+        {isDormant && (
+          <span className="badge-fossil badge-fossil--plain">
+            <TRexSkullIcon className="badge-fossil-icon" />
+          </span>
+        )}
+      </InlineCardShell>
     )
   }
 
@@ -403,7 +435,8 @@ export default function ActorMinimalCard({
   const chipContent = (
     <div
       className={`actor-chip flex items-center gap-1${selectable ? ' actor-chip--selectable' : ''}${selected ? ' actor-chip--selected' : ''}${isDormant ? ' actor-chip--dormant' : ''}`}
-      onClick={selectable ? handleActorClick : undefined}
+      // Tıklama kartın tamamında yakalanır: mobilde ikinci satırdaki boşluklar da profile götürür
+      onClick={selectable || clickable ? handleActorClick : undefined}
       style={{
         position: 'relative',
         zIndex: 2,
@@ -412,7 +445,7 @@ export default function ActorMinimalCard({
         justifyContent: selectable ? 'space-between' : undefined,
         paddingRight: selectable ? 12 : 10,
         paddingLeft: selectable ? 6 : undefined,
-        cursor: selectable ? (disabled ? 'not-allowed' : 'pointer') : undefined,
+        cursor: selectable ? (disabled ? 'not-allowed' : 'pointer') : clickable ? 'pointer' : undefined,
         border: selectable && selected ? '1.5px solid var(--color-primary)' : undefined,
         background:
           selectable && selected
@@ -424,7 +457,6 @@ export default function ActorMinimalCard({
       }}
     >
       <div
-        onClick={selectable ? undefined : handleActorClick}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -552,7 +584,7 @@ export default function ActorMinimalCard({
       )}
       {showEditBtn && showPremiumBtn && !selectable && isOwner && !isDormant && (
         <Link
-          to="/premium"
+          to="/pro"
           className="actor-chip-premium-btn"
           onClick={(e) => {
             e.stopPropagation()

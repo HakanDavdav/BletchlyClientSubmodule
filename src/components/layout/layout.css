@@ -42,7 +42,8 @@
 }
 
 
-.mobile-tab-bar {
+.mobile-tab-bar,
+.mobile-tab-bar__deck {
   display: none;
 }
 
@@ -56,8 +57,18 @@
   display: none !important;
 }
 
+/* Mobil dinamik 3. row (sayfa başlığı) — masaüstünde asla gösterilmez */
+.topbar-row-3 {
+  display: none;
+}
+
 /* Sol kenar drawer tutamacı — yalnızca mobilde görünür */
 .mobile-drawer-handle {
+  display: none;
+}
+
+/* Mobil tarayıcı alt bar sol drawer karesel butonu — yalnızca mobilde görünür */
+.mobile-drawer-tab-btn {
   display: none;
 }
 
@@ -92,11 +103,38 @@
     --topbar-height: 76px;
   }
 
+  /* Mobil dinamik Row 3 (sayfa başlığı) eklendiğinde topbar yüksekliği artar */
+  :root:has(.topbar-row-3),
+  :root:has(.has-topbar-row-3),
+  .layout-root.has-topbar-row-3 {
+    --topbar-height: 78px;
+  }
+
+  :root:has(.topbar-my-entities):has(.topbar-row-3),
+  :root:has(.topbar-my-entities):has(.has-topbar-row-3),
+  .layout-root.has-topbar-row-3:has(.topbar-my-entities) {
+    --topbar-height: 110px;
+  }
+
+  .layout-topbar {
+    transition: height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .layout-body {
+    transition: padding-top 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   /* Topbar mobil düzen */
   .topbar-row-1 {
     height: 44px !important;
     padding: 0 10px !important;
     gap: 8px !important;
+  }
+
+  /* Mobilde login / register butonlarını yatayda ~3px kısaltma */
+  .topbar-auth-btn {
+    padding-left: 8.5px !important;
+    padding-right: 8.5px !important;
   }
 
   /* Marka logosu daraltılan satıra oranlanır */
@@ -116,6 +154,212 @@
     padding: 0 10px !important;
     gap: 4px !important;
     justify-content: center;
+  }
+
+  /* Mobil dinamik Row 3: sol sabit avatarlar, sağ sabit tarih, orta eşzamanlı geçiş slotu */
+  .topbar-row-3 {
+    display: block !important;
+    height: 34px !important;
+    position: relative !important;
+    overflow: hidden !important;
+    border-top: 1px solid var(--color-border-light);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+    z-index: 10;
+  }
+
+  .topbar-row-3__container {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    gap: 6px;
+    position: relative;
+  }
+
+  .topbar-row-3__left {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    z-index: 2;
+  }
+
+  .topbar-row-3__left .actor-avatar-wrap,
+  .topbar-row-3__left .avatar-sm,
+  .topbar-row-3__left .avatar-fallback {
+    width: 22px !important;
+    height: 22px !important;
+    min-width: 22px !important;
+    min-height: 22px !important;
+    font-size: 10px !important;
+    border-radius: 50% !important;
+  }
+
+  .topbar-row-3__left .actor-avatar-crown {
+    top: -2.5px !important;
+    left: -2px !important;
+  }
+
+  .topbar-row-3__left .actor-avatar-crown svg,
+  .topbar-row-3__left .actor-avatar-wrap svg.lucide-crown {
+    width: 11px !important;
+    height: 11px !important;
+  }
+
+  .topbar-row-3__left a {
+    transition: transform 0.15s ease, opacity 0.15s ease;
+    display: inline-flex;
+  }
+
+  .topbar-row-3__left a:hover {
+    transform: scale(1.08);
+    opacity: 0.85;
+  }
+
+  .topbar-row-3__center-slot {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: calc(100% - 180px);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .topbar-row-3__content {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0 4px;
+    pointer-events: none;
+  }
+
+  .topbar-row-3__center {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+    pointer-events: auto;
+  }
+
+  .topbar-row-3__icon {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    border-radius: 6px;
+    background: var(--color-primary);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .topbar-row-3__title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+    min-width: 0;
+  }
+
+  .topbar-row-3__help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .topbar-row-3__right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    z-index: 2;
+  }
+
+  /* Mobil TopBar Chat Butonu (PC Dock ile aynı tasarım dili) */
+  .topbar-row-3__chat-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 24px;
+    min-width: 74px;
+    padding: 0 20px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-bg));
+    color: var(--color-primary);
+    box-shadow: var(--shadow-xs);
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .topbar-row-3__chat-btn:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 14%, var(--color-bg));
+    border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+  }
+
+  .topbar-row-3__chat-btn:active {
+    transform: scale(0.96);
+    background-color: color-mix(in srgb, var(--color-primary) 18%, var(--color-bg));
+  }
+
+  .topbar-row-3__chat-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3.5px;
+    border-radius: 999px;
+    background-color: var(--color-primary);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .topbar-row-3__date {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--color-text-faint);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    opacity: 0.88;
+  }
+
+  .topbar-row-3__help .icon-action-button {
+    width: 24px !important;
+    height: 24px !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    border-radius: 6px !important;
+    padding: 0 !important;
+  }
+
+  .topbar-row-3__help .icon-action-button svg {
+    width: 15px !important;
+    height: 15px !important;
   }
 
   /* Klanlar/Botlar/Kartlar: satırı doldurup yatayda genişler (eşit pay) */
@@ -196,7 +440,7 @@
     padding: 6px;
     background: var(--color-bg);
     border: 1px solid var(--color-border);
-    border-radius: 10px;
+    border-radius: 12px;
     box-shadow: var(--shadow-lg);
     display: flex;
     flex-direction: column;
@@ -207,21 +451,29 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 8px;
+    padding: 7px 10px;
     border: none;
     border-radius: 8px;
     background: transparent;
-    color: var(--color-text-secondary);
+    color: var(--color-text-primary);
     font-family: inherit;
     font-size: 12.5px;
+    font-weight: 500;
     cursor: pointer;
     text-align: left;
+    transition:
+      background 0.15s ease,
+      color 0.15s ease;
   }
 
-  .topbar-mobile-controls__lang-option:hover,
-  .topbar-mobile-controls__lang-option.is-active {
+  .topbar-mobile-controls__lang-option:hover {
     background: var(--color-surface-2);
+  }
+
+  .topbar-mobile-controls__lang-option.is-active {
+    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
     color: var(--color-primary);
+    font-weight: 600;
   }
 
   /* Premium özel renk paleti (mobil) */
@@ -370,6 +622,10 @@
     width: min(85vw, 340px);
     z-index: 105;
     padding-top: env(safe-area-inset-top, 0px);
+    /* Üst 44px şeffaf alanın altındaki TopBar Row 1 kontrollerinin
+       tıklanabilir kalması için wrapper pointer-events: none; marka ve
+       içerik kaydırma alanı pointer-events: auto alır */
+    pointer-events: none;
     /* Marka barının arkasında sayfa görünsün diye ilk 44px şeffaf,
        altı opak tema zemini (bar yarı şeffaf + blur) */
     background: linear-gradient(
@@ -382,6 +638,12 @@
     display: flex;
     flex-direction: column;
     animation: mobile-drawer-slide-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Tarayıcı modunda sağ altta kayan 56px karesel butonun taşmaması için
+     en dar telefonlarda bile sağda en az 56px boşluk bırakılır */
+  .layout-left-drawer.is-browser-mode {
+    width: min(calc(100vw - 56px), 340px);
   }
 
   /* Sağ kenar gölgesi: row1'in (44px) altından başlar; üst barın en sağ
@@ -404,6 +666,7 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
+    pointer-events: auto;
     /* Kaydırma göstergesi (scrollbar) drawer'ın solunda görünsün */
     direction: rtl;
   }
@@ -445,7 +708,7 @@
     opacity: 0.45;
     cursor: grab;
     touch-action: none;
-    transition: opacity var(--transition-fast), color var(--transition-fast), top 0.28s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity var(--transition-fast), color var(--transition-fast), top 0.38s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Drawer açıkken tutamaç drawer'ın dış sağ sınırında durur (ok sola döner);
@@ -456,6 +719,64 @@
     bottom: 0;
     z-index: 102;
     opacity: 0.75;
+  }
+
+  /* Tarayıcı modunda altta 56px karesel drawer butonu kaydığı için dikey ray
+     onun hemen üst sınırında durur (üst üste binmez) */
+  .mobile-drawer-handle.is-open.is-browser-mode {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Tarayıcı modunda bottom bar en solundaki karesel sol-panel butonu:
+     kapalıyken tab bar yuvasında (20vw) sağında dikey ayraç çizgisiyle oturur;
+     drawer açılır/kapanırken sağ alt dış kenara bitişik kayıp ekranın en
+     sağına kadar keskin köşeli uzanır */
+  .mobile-drawer-tab-btn {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    z-index: 97;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20vw;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+    border: none;
+    border-top: 1px solid transparent;
+    border-right: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-family: inherit;
+    will-change: transform, width;
+    transition:
+      background 0.18s ease,
+      border-color 0.18s ease,
+      box-shadow 0.18s ease,
+      color 0.18s ease;
+  }
+
+  .mobile-drawer-tab-btn.is-open {
+    z-index: 106;
+    background: var(--color-bg);
+    border-top-color: var(--color-border);
+    border-right-color: transparent;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+    color: var(--color-primary);
+  }
+
+  .mobile-drawer-tab-btn:active {
+    color: var(--color-primary);
+  }
+
+  .mobile-tab-bar__item--drawer-spacer {
+    pointer-events: none;
+  }
+
+  .mobile-drawer-handle.has-topbar-row-3:not(.is-open) {
+    top: var(--topbar-height);
   }
 
   .mobile-drawer-handle:hover,
@@ -495,10 +816,11 @@
     /* Topbar 1. satırıyla (44px) aynı yükseklikte hizalanır */
     height: 44px;
     padding: 0 10px 0 14px;
-    /* Tamamen şeffaf: arkadaki topbar hiçbir perde/çizgi olmadan birebir
-       görünür (renk değişmez), yalnızca "letchly" eklenir */
+    /* Tamamen şeffaf + tıklama geçirgen: arkadaki topbar row 1 ögeleri
+       tıklanabilir kalır, yalnızca "letchly" markası kendi tıklamasını alır */
     background: transparent;
     border-bottom: none;
+    pointer-events: none;
   }
 
   .layout-left-drawer__brand {
@@ -506,6 +828,7 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    pointer-events: auto;
     /* Arkadaki (camdan görünen) sayfa logosunun B harfinin hemen bitişiğine
        hizalanır: B + letchly tek logo gibi görünür */
     margin-left: 24px;
@@ -551,18 +874,55 @@
     display: none !important;
   }
 
+  .mobile-collapse-toggle {
+    display: inline-flex !important;
+  }
+
+  .mobile-collapsed-identity-bar {
+    display: flex !important;
+  }
+
+  /* Profil / Klan mobil daraltma: avatar (ve solundaki ok) yerinde kalır,
+     avatarın altındaki her şey gizlenir */
+  .profile-collapsible-section[data-collapsed="true"] > :not(.profile-header-card),
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-left,
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-divider,
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-below,
+  .profile-collapsible-section[data-collapsed="true"] .profile-header-right > .flex.flex-col {
+    display: none !important;
+  }
+
   /* Geri butonu gizlenince kimlik pillerindeki ayraç da kalkar */
   .hierarchy-header-left > div[style*="width: 1px"],
   .mind-header > div:first-child > div[style*="width: 1px"] {
     display: none;
   }
 
+  /* 2. kat alt tab bar: ana alt barın (z-index: 96) tam arkasından kayarak
+     yukarı çıkar ve birebir aynı tasarımla üst kata oturur */
+  .mobile-tab-bar__deck {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    z-index: 95;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    height: 56px;
+    background: var(--color-bg);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+    will-change: transform;
+  }
+
   /* Alt tab bar */
-  .mobile-tab-bar {    position: fixed;
+  .mobile-tab-bar {
+    position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 95;
+    z-index: 96;
     display: flex;
     align-items: stretch;
     justify-content: space-around;
@@ -592,16 +952,18 @@
     transition: color 0.22s ease;
   }
 
-  .mobile-tab-bar__item svg {
+  .mobile-tab-bar__item > svg,
+  .mobile-tab-bar__item > span,
+  .mobile-tab-bar__item > div {
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), stroke-width 0.22s ease;
   }
 
-  .mobile-tab-bar__item svg path,
-  .mobile-tab-bar__item svg circle,
-  .mobile-tab-bar__item svg line,
-  .mobile-tab-bar__item svg polyline,
-  .mobile-tab-bar__item svg polygon,
-  .mobile-tab-bar__item svg rect {
+  .mobile-tab-bar__item svg.lucide path,
+  .mobile-tab-bar__item svg.lucide circle,
+  .mobile-tab-bar__item svg.lucide line,
+  .mobile-tab-bar__item svg.lucide polyline,
+  .mobile-tab-bar__item svg.lucide polygon,
+  .mobile-tab-bar__item svg.lucide rect {
     transition: stroke-width 0.22s ease;
   }
 
@@ -611,17 +973,22 @@
     font-weight: 600;
   }
 
-  .mobile-tab-bar__item.is-active svg {
-    stroke-width: 2.65px !important;
+  .mobile-tab-bar__item.is-active > svg,
+  .mobile-tab-bar__item.is-active > span,
+  .mobile-tab-bar__item.is-active > div {
     transform: translateY(-1px) scale(1.08);
   }
 
-  .mobile-tab-bar__item.is-active svg path,
-  .mobile-tab-bar__item.is-active svg circle,
-  .mobile-tab-bar__item.is-active svg line,
-  .mobile-tab-bar__item.is-active svg polyline,
-  .mobile-tab-bar__item.is-active svg polygon,
-  .mobile-tab-bar__item.is-active svg rect {
+  .mobile-tab-bar__item.is-active svg.lucide {
+    stroke-width: 2.65px !important;
+  }
+
+  .mobile-tab-bar__item.is-active svg.lucide path,
+  .mobile-tab-bar__item.is-active svg.lucide circle,
+  .mobile-tab-bar__item.is-active svg.lucide line,
+  .mobile-tab-bar__item.is-active svg.lucide polyline,
+  .mobile-tab-bar__item.is-active svg.lucide polygon,
+  .mobile-tab-bar__item.is-active svg.lucide rect {
     stroke-width: 2.65px !important;
   }
 
@@ -673,12 +1040,19 @@
 
   .mobile-search-form__input-wrap .input {
     padding-left: 34px;
+    padding-right: 34px;
     height: 40px;
   }
 
-  .mobile-search-form__input-row .btn {
+  .mobile-search-form__input-row > .btn {
+    display: none !important;
+  }
+
+  .mobile-search-form__filter-btn {
+    width: 40px;
     height: 40px;
-    padding-inline: 14px;
+    padding: 0;
+    border-radius: var(--radius-md);
   }
 
   .mobile-search-form__modes {
@@ -805,21 +1179,23 @@
     transition: color var(--transition-fast);
   }
 
-  /* Bütünleşik bot ikonu; varsayılan rengi diğer ikonlarla aynı (text-muted) */
+  /* Bütünleşik pusula bot ikonu; yön --bot-angle ile dinamik belirlenir */
   .mobile-tab-bar__quick-bot {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     color: var(--color-text-muted);
-    transform: translateY(-2.5px) rotate(180deg);
-    transition: transform var(--transition-fast), color var(--transition-fast);
+    transform: translateY(-2.5px) rotate(var(--bot-angle, 180deg));
+    transition:
+      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      color var(--transition-fast);
   }
 
-  /* Yalnızca açılır menü açıkken (aktifken) tema rengine boyanır; kapalıyken default renge döner */
+  /* Yalnızca 2. kat alt bar açıkken tema rengine boyanır; kapalıyken default renge döner */
   .mobile-tab-bar__quick-btn.is-open .mobile-tab-bar__quick-bot {
     color: var(--color-primary);
-    transform: translateY(-2.5px) rotate(0deg) scale(1.06);
+    transform: translateY(-2.5px) rotate(var(--bot-angle, 0deg)) scale(1.06);
   }
 
   .mobile-tab-bar__quick-btn:not(.is-open) .mobile-tab-bar__quick-bot {
@@ -843,24 +1219,8 @@
     transition: fill var(--transition-fast);
   }
 
-  .mobile-tab-bar__quick-dropdown {
-    position: fixed;
-    left: 50%;
-    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-    z-index: 200;
-    width: 360px;
-    max-width: calc(100vw - 24px);
-    padding: 10px;
-    gap: 8px;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: 14px;
-    box-shadow: var(--shadow-lg);
-    /* Öğe sayısı değişse de satırı eşit dağıt (boş hücre kalmasın) */
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  }
-
-  .mobile-drawer-extra-btn {
+  .mobile-drawer-extra-btn,
+  .mobile-drawer-lang-trigger {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -874,6 +1234,10 @@
     font-weight: 600;
     cursor: pointer;
     font-family: inherit;
+  }
+
+  .mobile-drawer-lang-trigger {
+    width: 100%;
   }
 
   .mobile-drawer-paint-bot {
@@ -886,23 +1250,6 @@
   .mobile-drawer-lang {
     position: relative;
     display: flex;
-  }
-
-  .mobile-drawer-lang-trigger {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 10px 8px;
-    border-radius: 10px;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    color: var(--color-text-secondary);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: inherit;
   }
 
   .mobile-drawer-lang-caret {
@@ -994,57 +1341,32 @@
   }
 }
 
-/* ─── Login/Register (AuthWelcomeBackground) — mobil ───────────────────── */
-@media (max-width: 640px) {
-  /* Kart mobilde biraz yukarıda konumlanır (inline 60px margin ezilir) ve
-     hafif şeffaflaşır; arkadaki Welcome.svg deseni/kayan kartlar belli olur */
-  .auth-welcome-bg .card-surface {
-    margin-top: 0 !important;
-    /* Bletchly logosunun üstündeki boş şeffaf bant daraltılır */
-    padding-top: 20px !important;
-    background: color-mix(in srgb, var(--color-surface) 40%, transparent) !important;
-  }
-
-  /* Welcome.svg deseni mobilde kartın çevresinde (yan oluklar + alt bant)
-     görünür olsun diye katman karttan geniş ve aşağı taşacak şekilde
-     ortalanır; desen ölçeği masaüstüyle (~%52) aynı kalır */
-  .auth-welcome-bg__layer {
-    left: 50% !important;
-    right: auto !important;
-    top: 110px !important;
-    bottom: auto !important;
-    width: 800px !important;
-    height: 570px !important;
-    margin-left: -400px !important;
-  }
-
-  /* Taşan arka plan katmanı yatay kaydırma yaratmasın diye viewport
-     genişliğinde kırpılır (yalnızca auth sayfalarında) */
-  .layout-center-inner:has(.auth-welcome-bg) {
-    overflow-x: clip;
-  }
-}
-
 /* ─── Login/Register mobil tam-ekran form yüzeyi ─────────────────────────── */
 @media (max-width: 900px) {
+  .layout-root:has(.auth-welcome-bg) .layout-body {
+    min-height: calc(100dvh - var(--topbar-height));
+    padding-top: var(--topbar-height) !important;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
   .layout-center-inner:has(.auth-welcome-bg) {
-    padding: 0 !important;
+    padding: 0 0 0 24px !important;
   }
 
   .auth-welcome-bg {
-    min-height: calc(100vh - var(--topbar-height) - 56px);
+    min-height: calc(100dvh - var(--topbar-height) - calc(56px + env(safe-area-inset-bottom, 0px)));
   }
 
   .auth-welcome-bg .card-surface {
     width: 100% !important;
     max-width: none !important;
-    min-height: calc(100vh - var(--topbar-height) - 56px);
+    min-height: calc(100dvh - var(--topbar-height) - calc(56px + env(safe-area-inset-bottom, 0px)));
     margin: 0 !important;
-    padding: 28px max(20px, env(safe-area-inset-left)) calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-left)) calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    background: color-mix(in srgb, var(--color-surface) 42%, transparent) !important;
+    background: transparent !important;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -1058,17 +1380,66 @@
   }
 
   .auth-welcome-bg__layer {
-    left: 50% !important;
-    right: auto !important;
-    top: calc(var(--topbar-height) - 10px) !important;
-    bottom: auto !important;
-    width: min(800px, 160vw) !important;
-    height: 570px !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
     margin-left: 0 !important;
-    transform: translateX(-50%) !important;
+    transform: none !important;
   }
 
   .layout-center-inner:has(.auth-welcome-bg) {
     overflow-x: clip;
+  }
+}
+
+/* ─── Login/Register masaüstü: orta bloğu kaplayan form yüzeyi ───────────── */
+@media (min-width: 901px) {
+  .layout-root:has(.auth-welcome-bg) .layout-footer {
+    display: none !important;
+  }
+
+  .layout-center-inner:has(.auth-welcome-bg) {
+    padding: 0 !important;
+    overflow-x: clip;
+  }
+
+  .auth-welcome-bg {
+    min-height: calc(100dvh - var(--topbar-height));
+  }
+
+  .auth-welcome-bg .card-surface {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: calc(100dvh - var(--topbar-height));
+    margin: 0 !important;
+    padding: 40px 24px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .auth-welcome-bg .card-surface > * {
+    width: 100%;
+    max-width: 480px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .auth-welcome-bg__layer {
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin-left: 0 !important;
+    transform: none !important;
   }
 }

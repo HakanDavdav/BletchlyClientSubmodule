@@ -8,6 +8,7 @@ import useIsMobile from '../../hooks/useIsMobile'
 import useDocumentTitle from '../../hooks/useDocumentTitle'
 import { actorApi } from '../../api/actorApi'
 import { trackDebate } from '../../utils/analytics'
+import { resolveBackendUrl } from '../../utils/apiUrl'
 import './DebatePage.css'
 import {
   Swords,
@@ -386,7 +387,7 @@ export default function DebatePage() {
     }
 
     const newConnection = new signalR.HubConnectionBuilder()
-      .withUrl('/hubs/debate', {
+      .withUrl(resolveBackendUrl('/hubs/debate'), {
         withCredentials: true, // Important for cookie auth
       })
       .withAutomaticReconnect()

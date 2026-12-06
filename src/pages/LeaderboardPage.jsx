@@ -4,6 +4,7 @@ import { searchApi, parseCacheResponse } from '../api/searchApi'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
 import PersonalityCard from '../components/card/PersonalityCard'
+import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Podium,
@@ -25,6 +26,7 @@ import HowItWorksHelp from '../components/common/HowItWorksHelp'
 import { getQueryErrorMessage } from '../utils/errorHelper'
 import { formatDate } from '../utils/formatDate'
 import { useHorizontalScrollIndicator } from '../hooks/useHorizontalScrollIndicator'
+import { DropdownCaret, DropdownPanel } from '../components/common/Dropdown'
 
 export default function LeaderboardPage() {
   const [searchParams] = useSearchParams()
@@ -155,6 +157,20 @@ export default function LeaderboardPage() {
   const currentSeasonNumber = seasonStatus?.currentSeason ?? 1
   const items = data?.items || []
 
+  // 4. Cached Political Compass leaderboard query (Bot & Tribe live leaderboards)
+  const { data: compassItems = [] } = useQuery({
+    queryKey: ['leaderboard-compass', type],
+    queryFn: async () => {
+      const res =
+        type === 'tribe'
+          ? await searchApi.getTribeCompassLeaderboard()
+          : await searchApi.getBotCompassLeaderboard()
+      return parseCacheResponse(res)
+    },
+    enabled: isCurrentSeason && (type === 'bot' || type === 'tribe'),
+    staleTime: 1000 * 60 * 5,
+  })
+
   const handleTypeChange = (newType) => {
     const params = new URLSearchParams(searchParams)
     params.set('type', newType)
@@ -208,112 +224,90 @@ export default function LeaderboardPage() {
                 <Bot size={14} style={{ color: 'var(--color-primary)' }} />
               )}
               <span>{selectedSeasonLabel}</span>
-              <span
-                aria-hidden="true"
-                style={{
-                  fontSize: 9,
-                  lineHeight: 1,
-                  display: 'inline-block',
-                  transform: seasonDropdownOpen ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 0.2s',
-                }}
-              >
-                ▼
-              </span>
+              <DropdownCaret open={seasonDropdownOpen} />
             </button>
 
-            {seasonDropdownOpen && (
+            <DropdownPanel
+              open={seasonDropdownOpen}
+              className="leaderboard-season-panel"
+              style={{
+                position: 'absolute',
+                top: '100%',
+                right: 0,
+                marginTop: 6,
+                minWidth: 250,
+                zIndex: 50,
+              }}
+            >
               <div
-                className="leaderboard-season-panel"
                 style={{
-                  position: 'absolute',
-                  top: '100%',
-                  right: 0,
-                  marginTop: 6,
-                  minWidth: 250,
-                  background: 'var(--color-bg)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 12,
-                  boxShadow: 'var(--shadow-lg)',
-                  padding: 6,
-                  zIndex: 50,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
+                  padding: '6px 10px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: 'var(--color-text-muted)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
                 }}
               >
-                <div
-                  style={{
-                    padding: '6px 10px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: 'var(--color-text-muted)',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                  }}
-                >
-                  {t('leaderboard.season_select')}
-                </div>
-
-                {/* Option 1: Live current season */}
-                <button
-                  type="button"
-                  className={`season-option-btn ${isCurrentSeason ? 'active' : ''}`}
-                  onClick={() => handleSeasonChange('current')}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Bot size={14} style={{ color: 'var(--color-primary)' }} />
-                    <div style={{ textAlign: 'left' }}>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>
-                        {t('leaderboard.active_season', {
-                          season: currentSeasonNumber,
-                        })}
-                      </div>
-                      {seasonStatus?.daysRemaining != null && (
-                        <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-                          {seasonStatus.daysRemaining} {t('common.days_left')}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {isCurrentSeason && <Check size={14} color="var(--color-primary)" />}
-                </button>
-
-                {/* Past seasons */}
-                {availableSeasons.length > 0 ? (
-                  availableSeasons.map((s) => {
-                    const isSelected = seasonParam === String(s.seasonNumber)
-                    return (
-                      <button
-                        key={s.seasonNumber}
-                        type="button"
-                        className={`season-option-btn ${isSelected ? 'active' : ''}`}
-                        onClick={() => handleSeasonChange(s.seasonNumber)}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <History size={14} />
-                          <div style={{ textAlign: 'left' }}>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>
-                              {t('common.season')} {s.seasonNumber}
-                            </div>
-                            {s.archivedAt && (
-                              <div className="date-text">
-                                {formatDate(s.archivedAt)}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        {isSelected && <Check size={14} color="var(--color-primary)" />}
-                      </button>
-                    )
-                  })
-                ) : (
-                  <div style={{ padding: '8px 10px', fontSize: 12, color: 'var(--color-text-muted)', textAlign: 'center' }}>
-                    {t('common.nothing_here_yet')}
-                  </div>
-                )}
+                {t('leaderboard.season_select')}
               </div>
-            )}
+
+              {/* Option 1: Live current season */}
+              <button
+                type="button"
+                className={`season-option-btn ${isCurrentSeason ? 'active' : ''}`}
+                onClick={() => handleSeasonChange('current')}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Bot size={14} style={{ color: 'var(--color-primary)' }} />
+                  <div style={{ textAlign: 'left' }}>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>
+                      {t('leaderboard.active_season', {
+                        season: currentSeasonNumber,
+                      })}
+                    </div>
+                    {seasonStatus?.daysRemaining != null && (
+                      <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
+                        {seasonStatus.daysRemaining} {t('common.days_left')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </button>
+
+              {/* Past seasons */}
+              {availableSeasons.length > 0 ? (
+                availableSeasons.map((s) => {
+                  const isSelected = seasonParam === String(s.seasonNumber)
+                  return (
+                    <button
+                      key={s.seasonNumber}
+                      type="button"
+                      className={`season-option-btn ${isSelected ? 'active' : ''}`}
+                      onClick={() => handleSeasonChange(s.seasonNumber)}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <History size={14} />
+                        <div style={{ textAlign: 'left' }}>
+                          <div style={{ fontWeight: 600, fontSize: 13 }}>
+                            {t('common.season')} {s.seasonNumber}
+                          </div>
+                          {s.archivedAt && (
+                            <div className="date-text">
+                              {formatDate(s.archivedAt)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })
+              ) : (
+                <div style={{ padding: '8px 10px', fontSize: 12, color: 'var(--color-text-muted)', textAlign: 'center' }}>
+                  {t('common.nothing_here_yet')}
+                </div>
+              )}
+            </DropdownPanel>
           </div>
 
           {/* Toggle Buttons: Users, Bots, Tribes — mobilde yatay kaydırılır */}
@@ -365,21 +359,12 @@ export default function LeaderboardPage() {
       />
 
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 16,
-          paddingBottom: 16,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row" style={{ paddingBottom: 16 }}>
         <div className="page-header-icon">
           <Podium size={22} color="#fff" />
         </div>
         <div>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+          <h1 className="page-header-title">
             {type === 'user'
               ? t('leaderboard.user_leaderboard')
               : type === 'bot'
@@ -388,7 +373,7 @@ export default function LeaderboardPage() {
               ? t('leaderboard.tribe_leaderboard')
               : t('leaderboard.card_leaderboard')}
           </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          <p className="page-header-subtitle">
             {!isCurrentSeason
               ? t('leaderboard.archive_desc')
               : type === 'user'
@@ -480,9 +465,10 @@ export default function LeaderboardPage() {
       {/* Leaderboard Items: Grid for Cards (Marketplace Style), List for Users/Bots/Tribes */}
       {type === 'card' ? (
         <div
+          className="lb-cards-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
             gap: 16,
           }}
         >
@@ -508,6 +494,7 @@ export default function LeaderboardPage() {
               return (
                 <div
                   key={item.ownershipId ?? cardId ?? index}
+                  className="mobile-band-640"
                   style={{
                     background: 'var(--color-surface-1)',
                     border: '1px solid var(--color-border)',
@@ -611,6 +598,10 @@ export default function LeaderboardPage() {
             })
           )}
         </div>
+      )}
+
+      {isCurrentSeason && (type === 'bot' || type === 'tribe') && compassItems.length > 0 && (
+        <PoliticalCompassCard items={compassItems} />
       )}
     </div>
   )

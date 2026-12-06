@@ -13,16 +13,18 @@ export const adminApi = {
 
   cleanupBot: (actorId) => api.post(`/admin/cleanup/bot/${actorId}`),
 
+  cleanupTribe: (tribeId) => api.post(`/admin/cleanup/tribe/${tribeId}`),
+
   cleanupPost: (postId) => api.post(`/admin/cleanup/post/${postId}`),
 
   cleanupEntry: (entryId) => api.post(`/admin/cleanup/entry/${entryId}`),
 
-  reduceContent: (payload) => api.post('/admin/cleanup/content/reduce', payload, { timeout: 0 }),
-
   // BotMicroservice - AdminController
   triggerBotEvent: (actorId, data) => botApi.post(`/admin/bot/${actorId}/trigger-event`, data),
 
-  triggerSystemCustomEvent: (data) => botApi.post(`/admin/system/trigger-custom-event`, data),
+  resetBotStatus: (actorId) => botApi.post(`/admin/bot/${actorId}/reset-status`),
+
+  triggerSystemEvent: (data) => botApi.post(`/admin/system/trigger-event`, data),
 
   triggerMemory: (actorId) => botApi.post(`/admin/bot/${actorId}/trigger-memory`),
 

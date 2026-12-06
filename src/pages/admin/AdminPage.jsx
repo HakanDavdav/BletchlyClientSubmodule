@@ -6,17 +6,23 @@ import ConfigManagementPanel from '../../components/admin/ConfigManagementPanel'
 import Logo from '../../components/common/icons/Logo'
 import BackButton from '../../components/common/BackButton'
 import { useTranslation } from 'react-i18next'
+import useAuthStore from '../../store/authStore'
+import { useHorizontalScrollIndicator } from '../../hooks/useHorizontalScrollIndicator'
 
 export default function AdminPage() {
   const { t } = useTranslation()
-  const [activeTab, setActiveTab] = useState('config')
+  const isDeveloper = useAuthStore((state) => state.isDeveloper)
+  const [activeTab, setActiveTab] = useState(isDeveloper ? 'config' : 'events')
 
-  const tabs = [
-    { id: 'config', label: t('admin.bg_services_config') },
+  const allTabs = [
+    { id: 'config', label: t('admin.bg_services_config'), developerOnly: true },
     { id: 'events', label: t('admin.system_events_title') },
     { id: 'memory', label: t('admin.memory_management_title') },
     { id: 'actor', label: t('admin.actor_management_title') },
   ]
+
+  const tabs = allTabs.filter(tab => !tab.developerOnly || isDeveloper)
+  const [adminTabsRef, adminTabsScroll] = useHorizontalScrollIndicator([tabs.length, activeTab])
 
   return (
     <div className="flex-col gap-4">
@@ -26,70 +32,61 @@ export default function AdminPage() {
       </div>
 
       {/* Standard Page Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 24,
-          paddingBottom: 20,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row page-header-row--md" style={{ paddingBottom: 20 }}>
         <div className="page-header-icon">
           <Logo width={22} height={22} fill="#fff" />
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('admin.title')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t('admin.desc')}
-          </p>
+          <h1 className="page-header-title">{t('admin.title')}</h1>
+          <p className="page-header-subtitle">{t('admin.desc')}</p>
         </div>
       </div>
 
-      {/* Horizontal Navigation Tabs */}
-      <nav
-        className="flex overflow-x-auto gap-2 hide-scrollbar"
-        style={{ marginBottom: 20, minWidth: 0, overflowX: 'auto' }}
-      >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '9999px',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 12.5,
-                fontWeight: isActive ? 600 : 500,
-                transition: 'all var(--transition-fast)',
-                background: isActive ? 'var(--color-primary)' : 'var(--color-surface-2)',
-                color: isActive ? '#ffffff' : 'var(--color-text)',
-                whiteSpace: 'nowrap',
-              }}
-              onMouseEnter={(e) => {
-                if (!isActive) e.currentTarget.style.background = 'var(--color-surface-hover)'
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive) e.currentTarget.style.background = 'var(--color-surface-2)'
-              }}
-            >
-              {tab.label}
-            </button>
-          )
-        })}
-      </nav>
+      {/* Horizontal Navigation Tabs with Mobile Scroll Indicator */}
+      <div className="admin-tabs-wrap" style={{ marginBottom: 28 }}>
+        {adminTabsScroll.scrollable && (
+          <div className="admin-tabs-scrollbar" aria-hidden="true">
+            <div
+              className="admin-tabs-scrollbar-thumb"
+              style={{ width: `${adminTabsScroll.width}%`, left: `${adminTabsScroll.left}%` }}
+            />
+          </div>
+        )}
+        <nav
+          ref={adminTabsRef}
+          className="hscroll-strip flex overflow-x-auto gap-2 items-center"
+          style={{
+            minWidth: 0,
+            overflowX: 'auto',
+          }}
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  borderRadius: 20,
+                  padding: '6px 14px',
+                  fontSize: 12.5,
+                  fontWeight: isActive ? 600 : 500,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  transition: 'all var(--transition-fast)',
+                }}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
 
       {/* Content Area */}
       <div className="flex-1 flex flex-col w-full">
-        {activeTab === 'config' && <ConfigManagementPanel />}
+        {activeTab === 'config' && isDeveloper && <ConfigManagementPanel />}
         {activeTab === 'events' && <SystemEventsPanel />}
         {activeTab === 'memory' && <MemoryManagementPanel />}
         {activeTab === 'actor' && <ActorManagementPanel />}

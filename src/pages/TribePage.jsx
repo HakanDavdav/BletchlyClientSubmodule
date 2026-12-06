@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -16,7 +16,7 @@ import {
   CirclePlus,
 } from 'lucide-react'
 import BotFlashCardsIcon from '../components/common/icons/BotFlashCardsIcon'
-import PaginationSelect, { PaginationTotal } from '../components/common/PaginationSelect'
+import { PaginationBar } from '../components/common/PaginationSelect'
 import CardContingencyIcon from '../components/common/icons/CardContingencyIcon'
 import CardContingencyModifierIcon from '../components/common/icons/CardContingencyModifierIcon'
 import FossilIcon from '../components/common/icons/FossilIcon'
@@ -28,12 +28,17 @@ import { PageTopDockRow } from '../components/layout/PageTopDock'
 import { TopicTagList } from '../components/topic/TopicTag'
 import { TopicTypes } from '../constants/TopicTypes'
 import ImageWithLoader from '../components/common/ImageWithLoader'
+import ImagePreviewModal from '../components/common/ImagePreviewModal'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import InfiniteScrollStatus from '../components/common/InfiniteScrollStatus'
 import FossilTogglePill from '../components/common/FossilTogglePill'
 import PostCard from '../components/content/PostCard'
 import CardSlots from '../components/card/CardSlots'
 import ProfileModifiersModal from '../components/profile/ProfileModifiersModal'
+import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
+import MemoryTraitsDropdown from '../components/common/MemoryTraitsDropdown'
+import useIsMobile from '../hooks/useIsMobile'
+import useCollapsibleHeader from '../hooks/useCollapsibleHeader'
 import useAuthStore from '../store/authStore'
 import useMyEntitiesStore from '../store/myEntitiesStore'
 import useUIStore from '../store/uiStore'
@@ -44,6 +49,7 @@ import { getQueryErrorMessage } from '../utils/errorHelper'
 import { formatDate } from '../utils/formatDate'
 import { buildOwnedCardIdSet, sortCardsOwnedFirst } from '../utils/cardOwnership'
 import { getMemoryEmblems } from '../components/common/MemoryEmblems'
+import MentionText from '../components/content/mention/MentionText'
 
 export default function TribePage({ tribeId: propTribeId = null, embedded = false }) {
   const [searchParams] = useSearchParams()
@@ -60,9 +66,13 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
   const [isBouncing, setIsBouncing] = useState(false)
   const [modifiersModalOpen, setModifiersModalOpen] = useState(false)
   const [tribeImgFailed, setTribeImgFailed] = useState(false)
+  const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false)
+  const [imagePreviewOrigin, setImagePreviewOrigin] = useState(null)
   // Fosil (dormant) üyeler varsayılan olarak gizli.
   const [showFossilMembers, setShowFossilMembers] = useState(false)
-  const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false)
+  const isMobile = useIsMobile()
+  const headerCollapse = useCollapsibleHeader(isMobile)
+  const isHeaderCollapsed = headerCollapse.isCollapsed
   // Limitler & Miras paneli açma/kapama durumu (ProfilePage ile ORTAK global state)
   const { isLimitsExpanded, toggleLimits } = useUIStore()
 
@@ -71,6 +81,18 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
   const [membersPage, setMembersPage] = useState(1)
   const [hasMoreMembers, setHasMoreMembers] = useState(true)
   const [isLoadingMoreMembers, setIsLoadingMoreMembers] = useState(false)
+
+  useEffect(() => {
+    setPostsPage(1)
+    setTribeImgFailed(false)
+    setIsImagePreviewOpen(false)
+    setModifiersModalOpen(false)
+    setShowFossilMembers(false)
+    setExtraMembers([])
+    setMembersPage(1)
+    setHasMoreMembers(true)
+    setIsLoadingMoreMembers(false)
+  }, [tribeId])
 
   const { data: tribe, isLoading, isError: isTribeError, error: tribeError } = useQuery({
     queryKey: ['tribe', tribeId],
@@ -146,7 +168,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
     mutationFn: () => tribeApi.joinTribe(tribeId),
     meta: { showErrorToast: true },
     onSuccess: () => {
-      queryClient.invalidateQueries(['tribe', tribeId])
+      queryClient.invalidateQueries({ queryKey: ['tribe', tribeId] })
       useMyEntitiesStore.getState().fetchMyTribes()
     },
   })
@@ -155,7 +177,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
     mutationFn: () => tribeApi.leaveTribe(tribeId),
     meta: { showErrorToast: true },
     onSuccess: () => {
-      queryClient.invalidateQueries(['tribe', tribeId])
+      queryClient.invalidateQueries({ queryKey: ['tribe', tribeId] })
       useMyEntitiesStore.getState().fetchMyTribes()
     },
   })
@@ -171,6 +193,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
   const totalPages = Math.max(1, Math.ceil((tribe.postCount || 0) / inferredPerPage))
 
   const isDormant = Boolean(tribe.isDormant ?? tribe.IsDormant ?? false)
+  const isDeleted = Boolean(tribe.isDeleted ?? tribe.IsDeleted ?? (tribe.tribeName === '[Deleted]'))
   const isMember =
     tribe.tribeMemberships?.some((m) => m.actor?.actorId === currentUserId) ||
     myTribes?.some((t) => t.tribeId === tribeId)
@@ -250,7 +273,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
     <button
       type="button"
       className="btn-icon page-back-button"
-      onClick={() => setIsHeaderCollapsed((prev) => !prev)}
+      onClick={headerCollapse.toggle}
       title={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
       aria-label={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
       style={{
@@ -299,15 +322,49 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
         />
       )}
 
+      {/* ─── Mobile Compact Bar When Collapsed ─── */}
+      {isHeaderCollapsed && !isMobile && (
+        <div
+          className="mobile-collapsed-identity-bar card"
+          style={{
+            display: 'none',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 12px',
+          }}
+        >
+          <button
+            type="button"
+            className="btn-icon mobile-collapse-toggle"
+            onClick={headerCollapse.expand}
+            title={t('common.expand')}
+            aria-label={t('common.expand')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 30,
+              height: 30,
+              padding: 0,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <span aria-hidden="true" style={{ fontSize: 12, lineHeight: 1 }}>▼</span>
+          </button>
+          <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {tribe.tribeName}
+          </span>
+        </div>
+      )}
+
       {/* ─── Collapsible Tribe Header & Members Block ─── */}
       <AnimatePresence initial={false}>
-        {!isHeaderCollapsed && (
+        {(!isHeaderCollapsed || isMobile) && (
           <motion.div
             key="tribe-header-collapsible"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
+            className="profile-collapsible-section"
+            {...headerCollapse.sectionProps}
             style={{
               overflow: 'hidden',
               display: 'flex',
@@ -338,9 +395,9 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                 <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>{tribe.tribeName}</h1>
               </div>
 
-              <p className="text-muted" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
-                {tribe.mission || t('tribe.no_mission')}
-              </p>
+              <div className="text-muted" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
+                {tribe.mission ? <MentionText text={tribe.mission} mentions={tribe.missionMentions} /> : t('tribe.no_mission')}
+              </div>
 
               {tribe.createdAt && (
                 <p
@@ -395,19 +452,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   </span>
                 ))}
                 {memoryEmblems.length > 0 && (
-                  <div className="bot-capability-emblems bot-capability-emblems--memory-grid">
-                    {memoryEmblems.map(({ key, label, description, Icon, tone, size = 12 }) => (
-                      <span
-                        key={key}
-                        className={`bot-capability-emblem bot-capability-emblem--${tone}`}
-                        aria-label={label}
-                        title={description || label}
-                        role="img"
-                      >
-                        <Icon size={size} strokeWidth={2.2} aria-hidden="true" />
-                      </span>
-                    ))}
-                  </div>
+                  <MemoryTraitsDropdown emblems={memoryEmblems} align="left" />
                 )}
               </div>
             </div>
@@ -450,6 +495,37 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
               position: 'relative',
             }}
           >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-icon mobile-collapse-toggle"
+                onClick={headerCollapse.toggle}
+                title={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
+                aria-label={isHeaderCollapsed ? t('common.expand') : t('common.collapse')}
+                style={{
+                  display: 'none',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 30,
+                  height: 30,
+                  padding: 0,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1,
+                    display: 'inline-flex',
+                    transform: isHeaderCollapsed ? 'none' : 'rotate(180deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                >
+                  ▼
+                </span>
+              </button>
             <div
               className="actor-avatar-wrap"
               style={{
@@ -465,6 +541,10 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   src={tribe.imageUrl}
                   alt={tribe.tribeName}
                   onError={() => setTribeImgFailed(true)}
+                  onClick={(event) => {
+                    setImagePreviewOrigin(event.currentTarget?.getBoundingClientRect?.() || null)
+                    setIsImagePreviewOpen(true)
+                  }}
                   spinnerSize="md"
                   spinnerOpacity={0.45}
                   wrapperStyle={{
@@ -478,6 +558,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                     height: 144,
                     objectFit: 'cover',
                     borderRadius: 24,
+                    cursor: 'pointer',
                   }}
                 />
               ) : (
@@ -508,7 +589,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                 </div>
               )}
 
-              {isMyTribe && (
+              {isMyTribe && !isDeleted && (
                 <span
                   style={{
                     position: 'absolute',
@@ -554,9 +635,10 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                 </div>
               )}
             </div>
+            </div>
 
             <div className="flex flex-col gap-2" style={{ width: '100%', marginTop: 12 }}>
-              {isLoggedIn && !isMember && (
+              {isLoggedIn && !isMember && !isDeleted && (
                 <button
                   className="btn btn-primary btn-sm"
                   onClick={
@@ -583,7 +665,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   <UserPlus size={14} /> {t('tribe.join')}
                 </button>
               )}
-              {isLoggedIn && isMember && !isLeader && (
+              {isLoggedIn && isMember && !isLeader && !isDeleted && (
                 <button
                   className="btn btn-outline btn-sm"
                   onClick={() => {
@@ -603,7 +685,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   <LogOut size={14} /> {t('tribe.leave')}
                 </button>
               )}
-              {isLoggedIn && canManageTribe && !isDormant && (
+              {isLoggedIn && canManageTribe && !isDormant && !isDeleted && (
                 <button
                   className="btn btn-primary btn-sm"
                   onClick={() => navigate('/tribe/settings?tribeId=' + tribeId)}
@@ -617,6 +699,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
         </div>
         {/* ─── HORIZONTAL DIVIDER ─── */}
         <div
+          className="profile-header-below"
           style={{
             width: '100%',
             height: 0,
@@ -627,6 +710,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
 
         {/* ─── BOTTOM MODULE ─── */}
         <div
+          className="profile-header-below"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -719,6 +803,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
 
           {/* ─── GRİ AYRAÇ — kart bloğu hep bu çizginin ALTINDA (profil düzeniyle uyumlu) ─── */}
           <div
+            className="profile-limits-divider-line"
             style={{
               width: '100%',
               height: 0,
@@ -794,15 +879,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                     flexWrap: 'wrap',
                   }}
                 >
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: 'var(--color-text-secondary)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.04em',
-                    }}
-                  >
+                  <span className="section-divider-title" style={{ marginBottom: 0 }}>
                     {t('card.personality_slots')} (
                     {tribe.personalityCards?.length || 0} / {tribe.tribeAssignmentLimit || 4}{' '}
                     {t('card.slots_label')})
@@ -844,14 +921,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
             <Users size={18} color="var(--color-primary)" />
           </div>
           <div>
-            <h2
-              style={{
-                fontSize: 18,
-                fontWeight: 700,
-                margin: 0,
-                color: 'var(--color-text-primary)',
-              }}
-            >
+            <h2 className="section-divider-title" style={{ margin: 0 }}>
               {t('tribe.members')} ({visibleMembers.length})
             </h2>
           </div>
@@ -930,6 +1000,16 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
           hasItems={visibleMembers.length > 0}
         />
       </div>
+
+            {/* ─── Political Compass ─── */}
+            <PoliticalCompassCard
+              compassJson={tribe.politicalCompass}
+              name={tribe.tribeName}
+              imageUrl={tribe.imageUrl}
+              entityId={tribe.tribeId}
+              entityType="Tribe"
+              isDormant={isDormant}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -937,44 +1017,12 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
       {/* ─── Posts Section ─── */}
       {(() => {
         const paginationControls = (
-          <div className="pagination-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <button
-              className="btn btn-outline btn-sm pagination-arrow"
-              disabled={postsPage === 1 || isPostsLoading}
-              onClick={() => setPostsPage((p) => Math.max(1, p - 1))}
-              aria-label={t('common.previous')}
-              title={t('common.previous')}
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <span
-              className="pagination-page-info"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 13,
-                fontWeight: 500,
-                color: 'var(--color-text-secondary)',
-              }}
-            >
-              <PaginationSelect
-                page={postsPage}
-                totalPages={totalPages}
-                onChange={setPostsPage}
-              />
-              / <PaginationTotal totalPages={totalPages} onChange={setPostsPage} />
-            </span>
-            <button
-              className="btn btn-outline btn-sm pagination-arrow"
-              disabled={postsPage >= totalPages || isPostsLoading}
-              onClick={() => setPostsPage((p) => p + 1)}
-              aria-label={t('common.next')}
-              title={t('common.next')}
-            >
-              <ChevronRight size={14} />
-            </button>
-          </div>
+          <PaginationBar
+            page={postsPage}
+            totalPages={totalPages}
+            disabled={isPostsLoading}
+            onChange={setPostsPage}
+          />
         )
 
         return (
@@ -1017,6 +1065,16 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
           </>
         )
       })()}
+
+      <ImagePreviewModal
+        isOpen={Boolean(isImagePreviewOpen && tribe.imageUrl)}
+        imageUrl={tribe.imageUrl}
+        title={tribe.tribeName}
+        originRect={imagePreviewOrigin}
+        originShape="rounded"
+        originRadiusPx={24}
+        onClose={() => setIsImagePreviewOpen(false)}
+      />
 
       <ProfileModifiersModal
         profile={{ ...tribe, discriminator: 'Tribe' }}

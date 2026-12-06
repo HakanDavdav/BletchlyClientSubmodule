@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Search,
   Settings,
@@ -23,6 +24,7 @@ import {
   Clock,
 } from 'lucide-react'
 import { getRecentSearches, saveRecentSearch, removeRecentSearch } from '../../utils/recentSearches'
+import { formatDate } from '../../utils/formatDate'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -37,6 +39,7 @@ import TribeMinimalCard from '../tribe/TribeMinimalCard'
 import ActorMinimalCard from '../actor/ActorMinimalCard'
 import PostMinimalCard from '../content/PostMinimalCard'
 import ActorAvatar from '../actor/ActorAvatar'
+import { TopicFilterDropdownContent } from '../topic/TopicTag'
 import useAuthStore from '../../store/authStore'
 import useUIStore from '../../store/uiStore'
 import useThemeStore from '../../store/themeStore'
@@ -51,35 +54,16 @@ import useChatDeckStore from '../../store/chatDeckStore'
 import { isChatDeckEligible } from '../../utils/chatDeck'
 import Logo from '../common/icons/Logo'
 import FossilTogglePill from '../common/FossilTogglePill'
+import LockedSlash from '../common/LockedSlash'
+import SearchSuggestionsDropdown from '../common/SearchSuggestionsDropdown'
+import { SearchClearButton } from '../common/SearchInput'
+import { DropdownCaret, DropdownOption, DropdownPanel } from '../common/Dropdown'
+import useSearchSuggestions from '../../hooks/useSearchSuggestions'
+import ModifierArrowSvg from '../../assets/FigmaNew/modifierarrow.svg?react'
 import { applyCustomColorVars, clearCustomColorVars, normalizeHex } from '../../utils/themeColor'
-
-function PaletteLockedSlash({ size = '100%', strokeWidth = 2 }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none',
-        overflow: 'visible',
-        filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55))',
-      }}
-    >
-      <line
-        x1="2.5"
-        y1="21.5"
-        x2="21.5"
-        y2="2.5"
-        stroke="var(--color-warning)"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
+import HowItWorksHelp from '../common/HowItWorksHelp'
+import { resolveMobilePageHeader } from '../../config/mobilePageHeaders'
+import { useMobileHeaderStore } from '../../store/mobileHeaderStore'
 
 const COLOR_PRESETS = [
   { key: 'green', color: '#10b981', label: 'Yeşil', isDefault: true },
@@ -152,7 +136,7 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
 
   const { t, i18n } = useTranslation()
   const isMobile = useIsMobile()
-  const { isOpen: isChatDeckOpen, openChatDeck, closeChatDeck } = useChatDeckStore()
+  const { isOpen: isChatDeckOpen, openChatDeck, closeChatDeck, totalChatUnreadCount } = useChatDeckStore()
   const handleChatClick = () => {
     if (!isMobile && isChatDeckEligible(location.pathname)) {
       if (isChatDeckOpen) closeChatDeck()
@@ -169,6 +153,11 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
 
   const { isDarkMode, toggleTheme, isGreenMode, customColor, selectThemeColor, savedCustomColor, setSavedCustomColor } =
     useThemeStore()
+  const customHeader = useMobileHeaderStore((s) => s.customHeader)
+  const mobileHeader = useMemo(() => {
+    if (customHeader) return customHeader
+    return resolveMobilePageHeader(location.pathname, t)
+  }, [customHeader, location.pathname, t])
   const [isBotShaking, setIsBotShaking] = useState(false)
   const [isPaletteOpen, setIsPaletteOpen] = useState(false)
   const [isLangOpen, setIsLangOpen] = useState(false)
@@ -184,11 +173,12 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [isTopicOpen, setIsTopicOpen] = useState(false)
   const [topicDropdownPos, setTopicDropdownPos] = useState(null)
+  const [draftTopTopic, setDraftTopTopic] = useState(activeLeftTopicType)
+  const draftTopTopicRef = useRef(activeLeftTopicType)
+  const isTopicOpenRef = useRef(false)
   const [tribesDropdownPos, setTribesDropdownPos] = useState(null)
   const [botsDropdownPos, setBotsDropdownPos] = useState(null)
-  const [suggestions, setSuggestions] = useState(null)
   const [showSuggestions, setShowSuggestions] = useState(false)
-  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false)
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches())
 
   useEffect(() => {
@@ -230,7 +220,6 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
   const colorInputRef = useRef(null)
   const colorRafRef = useRef(null)
   const pendingPreviewColorRef = useRef(null)
-  const debounceTimerRef = useRef(null)
   const suppressSuggestionsRef = useRef(false)
 
   // My Tribes & Bots from Global State
@@ -429,8 +418,25 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
         setIsFilterOpen(false)
       }
       if (topicRef.current && !topicRef.current.contains(e.target)) {
-        setIsTopicOpen(false)
-        setTopicDropdownPos(null)
+        if (isTopicOpenRef.current) {
+          isTopicOpenRef.current = false
+          setIsTopicOpen(false)
+          setTopicDropdownPos(null)
+          const clickedSortTab = Boolean(
+            e.target?.closest?.('.topbar-nav-row > button.btn')
+          )
+          if (!clickedSortTab) {
+            const next = draftTopTopicRef.current ?? null
+            const uiState = useUIStore.getState()
+            if (
+              next !== uiState.activeLeftTopicType ||
+              (next != null && uiState.activeLeftCacheType !== 'topicPopular')
+            ) {
+              uiState.setActiveLeftTopicType(next)
+              uiState.setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+            }
+          }
+        }
       }
       if (searchRef.current && !searchRef.current.contains(e.target)) {
         setShowSuggestions(false)
@@ -442,8 +448,28 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
         setIsPaletteOpen(false)
       }
     }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isTopicOpenRef.current) {
+        isTopicOpenRef.current = false
+        setIsTopicOpen(false)
+        setTopicDropdownPos(null)
+        const next = draftTopTopicRef.current ?? null
+        const uiState = useUIStore.getState()
+        if (
+          next !== uiState.activeLeftTopicType ||
+          (next != null && uiState.activeLeftCacheType !== 'topicPopular')
+        ) {
+          uiState.setActiveLeftTopicType(next)
+          uiState.setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+        }
+      }
+    }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
   }, [])
 
   // Sayfa değiştiğinde arama önerilerini kapat
@@ -451,80 +477,15 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
     setShowSuggestions(false)
   }, [location.pathname, location.search])
 
-  // Debounced search suggestions
+  // Debounced search suggestions (shared hook; stale responses can't overwrite newer queries)
+  const { suggestions, isLoading: isLoadingSuggestions } = useSearchSuggestions(searchQuery, {
+    mode: searchMode,
+    filters: { orderType: filterOrderType, startDate: filterStartDate, endDate: filterEndDate },
+  })
+
   useEffect(() => {
-    // Önceki timer'ı temizle
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current)
-    }
-
-    // Eğer query boş veya çok kısaysa suggestions'ı temizle
-    if (!searchQuery || searchQuery.trim().length === 0) {
-      setSuggestions(null)
-      setIsLoadingSuggestions(false)
-      return
-    }
-
-    setIsLoadingSuggestions(true)
-
-    // 500ms bekle, sonra API çağrısı yap
-    debounceTimerRef.current = setTimeout(async () => {
-      try {
-        let result
-        switch (searchMode) {
-          case 'posts':
-            result = await searchApi.filterPosts({
-              query: searchQuery,
-              orderType: filterOrderType || 'None',
-              startDate: filterStartDate || null,
-              endDate: filterEndDate || null,
-            })
-            setSuggestions({ posts: result.data?.data || [] })
-            break
-          case 'actors':
-            result = await searchApi.filterActors({
-              query: searchQuery,
-              orderType: filterOrderType || 'None',
-              startDate: filterStartDate || null,
-              endDate: filterEndDate || null,
-            })
-            setSuggestions({ actors: result.data?.data || [] })
-            break
-          case 'tribes':
-            result = await searchApi.filterTribes({
-              query: searchQuery,
-              orderType: filterOrderType || 'None',
-              startDate: filterStartDate || null,
-              endDate: filterEndDate || null,
-            })
-            setSuggestions({ tribes: result.data?.data || [] })
-            break
-          default: // general
-            result = await searchApi.general(searchQuery)
-            const data = result.data?.data
-            console.log('General search response:', data)
-            setSuggestions({
-              posts: data?.posts || data?.Posts || [],
-              actors: data?.actors || data?.Actors || [],
-              tribes: data?.tribes || data?.Tribes || [],
-            })
-            break
-        }
-        if (!suppressSuggestionsRef.current) setShowSuggestions(true)
-      } catch (error) {
-        console.error('Suggestion error:', error)
-        setSuggestions(null)
-      } finally {
-        setIsLoadingSuggestions(false)
-      }
-    }, 500)
-
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
-      }
-    }
-  }, [searchQuery, searchMode, filterOrderType, filterStartDate, filterEndDate])
+    if (suggestions && !suppressSuggestionsRef.current) setShowSuggestions(true)
+  }, [suggestions])
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -666,58 +627,32 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
               style={{ gap: 4, whiteSpace: 'nowrap' }}
             >
               {searchModeOptions.find((o) => o.key === searchMode)?.label}
-              <span
-                style={{
-                  fontSize: 9,
-                  display: 'inline-block',
-                  transform: searchModeDropdown ? 'rotate(180deg)' : 'none',
-                  transition: 'transform var(--transition-fast)',
-                }}
-              >
-                ▼
-              </span>
+              <DropdownCaret open={searchModeDropdown} />
             </button>
-            <AnimatePresence>
-              {searchModeDropdown && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    marginTop: 4,
-                    background: 'var(--color-bg)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 8,
-                    boxShadow: 'var(--shadow-md)',
-                    zIndex: 200,
-                    minWidth: 110,
+            <DropdownPanel
+              open={searchModeDropdown}
+              style={{
+                position: 'absolute',
+                top: '100%',
+                left: 0,
+                marginTop: 4,
+                zIndex: 200,
+                minWidth: 120,
+              }}
+            >
+              {searchModeOptions.map((opt) => (
+                <DropdownOption
+                  key={opt.key}
+                  active={searchMode === opt.key}
+                  onClick={() => {
+                    setSearchMode(opt.key)
+                    setSearchModeDropdown(false)
                   }}
                 >
-                  {searchModeOptions.map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      className="btn btn-ghost"
-                      style={{
-                        width: '100%',
-                        justifyContent: 'flex-start',
-                        borderRadius: 0,
-                        fontSize: 13,
-                      }}
-                      onClick={() => {
-                        setSearchMode(opt.key)
-                        setSearchModeDropdown(false)
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <span>{opt.label}</span>
+                </DropdownOption>
+              ))}
+            </DropdownPanel>
           </div>
 
           <div style={{ flex: 1, position: 'relative' }} ref={searchRef}>
@@ -730,11 +665,12 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                 transform: 'translateY(-50%)',
                 color: 'var(--color-text-faint)',
                 zIndex: 1,
+                pointerEvents: 'none',
               }}
             />
             <input
               className="input"
-              style={{ paddingLeft: 32 }}
+              style={{ paddingLeft: 32, paddingRight: 32 }}
               placeholder={t('topbar.search')}
               value={searchQuery}
               onChange={(e) => {
@@ -748,342 +684,39 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                 if (!suppressSuggestionsRef.current) setShowSuggestions(true)
               }}
             />
+            {searchQuery && (
+              <SearchClearButton
+                onClick={() => setSearchQuery('')}
+                label={t('common.clear')}
+              />
+            )}
 
             {/* Search Suggestions & Recent Searches Dropdown */}
-            <AnimatePresence>
-              {showSuggestions && !isFilterOpen && (
-                searchQuery?.trim()?.length > 0 || (recentSearches && recentSearches.length > 0)
-              ) && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    marginTop: 4,
-                    background: 'var(--color-bg)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 8,
-                    boxShadow: 'var(--shadow-lg)',
-                    zIndex: 300,
-                    maxHeight: 400,
-                    overflowY: 'auto',
-                  }}
-                >
-                  {isLoadingSuggestions ? (
-                    <div style={{ padding: 16, textAlign: 'center' }}>
-                      <div className="spinner spinner-sm" />
-                    </div>
-                  ) : (!searchQuery || searchQuery.trim().length === 0) ? (
-                    <div style={{ padding: '6px 8px' }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '6px 8px',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: 'var(--color-text-faint)',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.5px',
-                        }}
-                      >
-                        <span>{t('search.recent')}</span>
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        {recentSearches.slice(0, 5).map((item) => (
-                          <div
-                            key={item}
-                            onClick={() => {
-                              setSearchQuery(item)
-                              setShowSuggestions(false)
-                              saveRecentSearch(item)
-                              setRecentSearches(getRecentSearches())
-                              navigate('/search?query=' + encodeURIComponent(item))
-                            }}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '8px 10px',
-                              borderRadius: 6,
-                              cursor: 'pointer',
-                              transition: 'background 0.15s ease',
-                              fontSize: 13,
-                              color: 'var(--color-text)',
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = 'var(--color-surface-2)'
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = 'transparent'
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                minWidth: 0,
-                                flex: 1,
-                              }}
-                            >
-                              <Clock
-                                size={14}
-                                style={{ color: 'var(--color-text-muted)', flexShrink: 0 }}
-                              />
-                              <span
-                                style={{
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {item}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              aria-label={t('common.delete')}
-                              title={t('common.delete')}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                removeRecentSearch(item)
-                                setRecentSearches(getRecentSearches())
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                width: 20,
-                                height: 20,
-                                border: 'none',
-                                background: 'transparent',
-                                color: 'var(--color-text-faint)',
-                                cursor: 'pointer',
-                                padding: 0,
-                                marginLeft: 8,
-                                flexShrink: 0,
-                                opacity: 0.6,
-                                transition: 'opacity 0.15s ease',
-                              }}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.opacity = '1'
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.opacity = '0.6'
-                              }}
-                            >
-                              <X size={14} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : suggestions ? (
-                    <div style={{ padding: 8 }}>
-                      {searchMode === 'general' ? (
-                        <>
-                          {suggestions.actors?.length > 0 && (
-                            <div style={{ marginBottom: 8 }}>
-                              <div
-                                style={{
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  color: 'var(--color-text-faint)',
-                                  padding: '4px 8px',
-                                  textTransform: 'uppercase',
-                                }}
-                              >
-                                {t('common.actors')}
-                              </div>
-                              <div className="minimal-card-list">
-                                {suggestions.actors.slice(0, 3).map((actor) => (
-                                  <div
-                                    key={actor.actorId}
-                                    className="lb-card"
-                                    style={{ padding: '8px 16px', cursor: 'pointer' }}
-                                    onClick={() => {
-                                      setSearchQuery('')
-                                      setShowSuggestions(false)
-                                    }}
-                                  >
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                      <ActorMinimalCard actor={actor} />
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {suggestions.tribes?.length > 0 && (
-                            <div style={{ marginBottom: 8 }}>
-                              <div
-                                style={{
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  color: 'var(--color-text-faint)',
-                                  padding: '4px 8px',
-                                  textTransform: 'uppercase',
-                                }}
-                              >
-                                {t('common.tribes')}
-                              </div>
-                              <div className="minimal-card-list">
-                                {suggestions.tribes.slice(0, 3).map((tribe) => (
-                                  <div
-                                    key={tribe.tribeId}
-                                    onClick={() => {
-                                      setSearchQuery('')
-                                      setShowSuggestions(false)
-                                    }}
-                                  >
-                                    <TribeMinimalCard {...tribe} />
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {suggestions.posts?.length > 0 && (
-                            <div>
-                              <div
-                                style={{
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  color: 'var(--color-text-faint)',
-                                  padding: '4px 8px',
-                                  textTransform: 'uppercase',
-                                }}
-                              >
-                                {t('common.posts')}
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                {suggestions.posts.slice(0, 4).map((post) => (
-                                  <div
-                                    key={post.contentItemId}
-                                    onClick={() => {
-                                      setSearchQuery('')
-                                      setShowSuggestions(false)
-                                    }}
-                                  >
-                                    <PostMinimalCard {...post} />
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {(!suggestions.posts || suggestions.posts.length === 0) &&
-                            (!suggestions.actors || suggestions.actors.length === 0) &&
-                            (!suggestions.tribes || suggestions.tribes.length === 0) && (
-                              <div
-                                style={{
-                                  padding: 16,
-                                  textAlign: 'center',
-                                  color: 'var(--color-text-faint)',
-                                  fontSize: 13,
-                                }}
-                              >
-                                {t('search.no_results')}
-                              </div>
-                            )}
-                        </>
-                      ) : (
-                        <>
-                          {/* Specific mode suggestions */}
-                          {searchMode === 'posts' && suggestions.posts?.length > 0 && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              {suggestions.posts.map((post) => (
-                                <div
-                                  key={post.contentItemId}
-                                  onClick={() => {
-                                    setSearchQuery('')
-                                    setShowSuggestions(false)
-                                  }}
-                                >
-                                  <PostMinimalCard {...post} />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {searchMode === 'actors' && suggestions.actors?.length > 0 && (
-                            <div className="minimal-card-list">
-                              {suggestions.actors.map((actor) => (
-                                <div
-                                  key={actor.actorId}
-                                  className="lb-card"
-                                  style={{ padding: '8px 16px', cursor: 'pointer' }}
-                                  onClick={() => {
-                                    setSearchQuery('')
-                                    setShowSuggestions(false)
-                                  }}
-                                >
-                                  <div style={{ flex: 1, minWidth: 0 }}>
-                                    <ActorMinimalCard actor={actor} />
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {searchMode === 'tribes' && suggestions.tribes?.length > 0 && (
-                            <div className="minimal-card-list">
-                              {suggestions.tribes.map((tribe) => (
-                                <div
-                                  key={tribe.tribeId}
-                                  onClick={() => {
-                                    setSearchQuery('')
-                                    setShowSuggestions(false)
-                                  }}
-                                >
-                                  <TribeMinimalCard {...tribe} />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {((searchMode === 'posts' &&
-                            (!suggestions.posts || suggestions.posts.length === 0)) ||
-                            (searchMode === 'actors' &&
-                              (!suggestions.actors || suggestions.actors.length === 0)) ||
-                            (searchMode === 'tribes' &&
-                              (!suggestions.tribes || suggestions.tribes.length === 0))) && (
-                            <div
-                              style={{
-                                padding: 16,
-                                textAlign: 'center',
-                                color: 'var(--color-text-faint)',
-                                fontSize: 13,
-                              }}
-                            >
-                              {t('search.no_results')}
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        padding: 16,
-                        textAlign: 'center',
-                        color: 'var(--color-text-faint)',
-                        fontSize: 13,
-                      }}
-                    >
-                      {t('search.no_results')}
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <SearchSuggestionsDropdown
+              show={showSuggestions && !isFilterOpen}
+              query={searchQuery}
+              mode={searchMode}
+              isLoading={isLoadingSuggestions}
+              suggestions={suggestions}
+              recentSearches={recentSearches}
+              maxHeight={400}
+              marginTop={4}
+              onSelectRecent={(item) => {
+                setSearchQuery(item)
+                setShowSuggestions(false)
+                saveRecentSearch(item)
+                setRecentSearches(getRecentSearches())
+                navigate('/search?query=' + encodeURIComponent(item))
+              }}
+              onRemoveRecent={(item) => {
+                removeRecentSearch(item)
+                setRecentSearches(getRecentSearches())
+              }}
+              onSelectSuggestion={() => {
+                setSearchQuery('')
+                setShowSuggestions(false)
+              }}
+            />
           </div>
 
           {/* Filter button */}
@@ -1161,153 +794,143 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                 <X size={10} strokeWidth={3} />
               </button>
             )}
-            <AnimatePresence>
-              {isFilterOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    right: 0,
-                    marginTop: 4,
-                    background: 'var(--color-bg)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 8,
-                    boxShadow: 'var(--shadow-md)',
-                    zIndex: 200,
-                    minWidth: 220,
-                    padding: 12,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                    textAlign: 'left',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: 'var(--color-text)',
-                      borderBottom: '1px solid var(--color-border-light)',
-                      paddingBottom: 6,
-                    }}
+            <DropdownPanel
+              open={isFilterOpen}
+              style={{
+                position: 'absolute',
+                top: '100%',
+                right: 0,
+                marginTop: 4,
+                zIndex: 200,
+                minWidth: 220,
+                padding: 12,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                textAlign: 'left',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--color-text)',
+                  borderBottom: '1px solid var(--color-border-light)',
+                  paddingBottom: 6,
+                }}
+              >
+                <span>{t('search.filters_title')}</span>
+                <X
+                  size={14}
+                  color="var(--color-text-secondary)"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setIsFilterOpen(false)}
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  {t('search.sort_by')}
+                </label>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <select
+                    className="input"
+                    style={{ padding: '4px 8px', height: 32, fontSize: 13, flex: 1 }}
+                    value={filterOrderType}
+                    onChange={handleOrderTypeChange}
                   >
-                    <span>{t('search.filters_title')}</span>
-                    <X
-                      size={14}
-                      color="var(--color-text-secondary)"
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => setIsFilterOpen(false)}
-                    />
-                  </div>
+                    <option value="">{t('search.none')}</option>
+                    {searchMode === 'posts' && (
+                      <option value="MostLiked">
+                        {t('topbar.most_liked')}
+                      </option>
+                    )}
+                    <option value="Newest">{t('sort.newest')}</option>
+                    <option value="Oldest">{t('topbar.oldest')}</option>
+                  </select>
+                  {filterOrderType && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: 0, width: 32, height: 32, flexShrink: 0 }}
+                      onClick={() => {
+                        // Using the same manual change event pattern if needed, but direct state update might be enough.
+                        // The select uses handleOrderTypeChange, let's just create a synthetic event or call it if it takes an event,
+                        // or just do handleOrderTypeChange({ target: { value: '' } })
+                        handleOrderTypeChange({ target: { value: '' } })
+                      }}
+                      aria-label={t('common.clear')}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <label style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      {t('search.sort_by')}
-                    </label>
-                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                      <select
-                        className="input"
-                        style={{ padding: '4px 8px', height: 32, fontSize: 13, flex: 1 }}
-                        value={filterOrderType}
-                        onChange={handleOrderTypeChange}
-                      >
-                        <option value="">{t('search.none')}</option>
-                        {searchMode === 'posts' && (
-                          <option value="MostLiked">
-                            {t('topbar.most_liked')}
-                          </option>
-                        )}
-                        <option value="Newest">{t('sort.newest')}</option>
-                        <option value="Oldest">{t('topbar.oldest')}</option>
-                      </select>
-                      {filterOrderType && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: 0, width: 32, height: 32, flexShrink: 0 }}
-                          onClick={() => {
-                            // Using the same manual change event pattern if needed, but direct state update might be enough.
-                            // The select uses handleOrderTypeChange, let's just create a synthetic event or call it if it takes an event,
-                            // or just do handleOrderTypeChange({ target: { value: '' } })
-                            handleOrderTypeChange({ target: { value: '' } })
-                          }}
-                          aria-label={t('common.clear')}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  {t('search.start_date')}
+                </label>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <input
+                    type="date"
+                    className="input"
+                    style={{ padding: '4px 8px', height: 32, fontSize: 13, flex: 1 }}
+                    value={filterStartDate}
+                    onChange={(e) => setFilterStartDate(e.target.value)}
+                  />
+                  {filterStartDate && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: 0, width: 32, height: 32, flexShrink: 0 }}
+                      onClick={() => setFilterStartDate('')}
+                      aria-label={t('common.clear')}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <label style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      {t('search.start_date')}
-                    </label>
-                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                      <input
-                        type="date"
-                        className="input"
-                        style={{ padding: '4px 8px', height: 32, fontSize: 13, flex: 1 }}
-                        value={filterStartDate}
-                        onChange={(e) => setFilterStartDate(e.target.value)}
-                      />
-                      {filterStartDate && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: 0, width: 32, height: 32, flexShrink: 0 }}
-                          onClick={() => setFilterStartDate('')}
-                          aria-label={t('common.clear')}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  {t('search.end_date')}
+                </label>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <input
+                    type="date"
+                    className="input"
+                    style={{ padding: '4px 8px', height: 32, fontSize: 13, flex: 1 }}
+                    value={filterEndDate}
+                    onChange={(e) => setFilterEndDate(e.target.value)}
+                  />
+                  {filterEndDate && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: 0, width: 32, height: 32, flexShrink: 0 }}
+                      onClick={() => setFilterEndDate('')}
+                      aria-label={t('common.clear')}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <label style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      {t('search.end_date')}
-                    </label>
-                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                      <input
-                        type="date"
-                        className="input"
-                        style={{ padding: '4px 8px', height: 32, fontSize: 13, flex: 1 }}
-                        value={filterEndDate}
-                        onChange={(e) => setFilterEndDate(e.target.value)}
-                      />
-                      {filterEndDate && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: 0, width: 32, height: 32, flexShrink: 0 }}
-                          onClick={() => setFilterEndDate('')}
-                          aria-label={t('common.clear')}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Ara butonu */}
-                  <button
-                    type="submit"
-                    className="btn btn-primary btn-sm"
-                    style={{ width: '100%', marginTop: 4, paddingTop: 7, paddingBottom: 7 }}
-                  >
-                    {t('topbar.search_button')}
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              {/* Ara butonu */}
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                style={{ width: '100%', marginTop: 4, paddingTop: 7, paddingBottom: 7 }}
+              >
+                {t('topbar.search_button')}
+              </button>
+            </DropdownPanel>
           </div>
 
           <button type="submit" className="btn btn-primary btn-sm">
@@ -1455,158 +1078,148 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                 </span>
               </button>
 
-              <AnimatePresence>
-                {isPaletteOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    style={{
-                      position: 'absolute',
-                      top: '100%',
-                      right: 0,
-                      marginTop: 6,
-                      background: 'var(--color-bg)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 12,
-                      boxShadow: 'var(--shadow-lg)',
-                      zIndex: 250,
-                      width: 152,
-                      padding: 8,
-                    }}
-                  >
-                    <div
-                      style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}
-                    >
-                      {COLOR_PRESETS.map((preset) => {
-                        const activeBase = customColor || (isGreenMode ? '#10b981' : '#3b82f6')
-                        const locked = !isPremium && !preset.isDefault
-                        return (
-                          <button
-                            key={preset.color}
-                            type="button"
-                            aria-disabled={locked || undefined}
-                            onClick={() => {
-                              if (locked) {
-                                setIsPaletteOpen(false)
-                                navigate('/premium')
-                                return
-                              }
-                              cancelColorPreview()
-                              applyPaletteColor(preset.color)
-                            }}
-                            aria-label={t(`colors.${preset.key}`, preset.label)}
-                            title={locked ? `${t(`colors.${preset.key}`, preset.label)} (Pro)` : t(`colors.${preset.key}`, preset.label)}
-                            style={{
-                              position: 'relative',
-                              width: 20,
-                              height: 20,
-                              borderRadius: '50%',
-                              background: preset.color,
-                              border: `2px solid ${
-                                activeBase === preset.color
-                                  ? 'var(--color-text-primary)'
-                                  : 'transparent'
-                              }`,
-                              cursor: 'pointer',
-                              opacity: locked ? 0.6 : 1,
-                              padding: 0,
-                            }}
-                          >
-                            {locked && (
-                              <PaletteLockedSlash strokeWidth={2.2} />
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 }}>
-                      {savedCustomColor && (
-                        <button
-                          type="button"
-                          aria-disabled={!isPremium || undefined}
-                          aria-label={t('topbar.premium_palette_saved')}
-                          title={!isPremium ? `${t('topbar.premium_palette_saved')} (Pro)` : t('topbar.premium_palette_saved')}
-                          onClick={() => {
-                            if (!isPremium) {
-                              setIsPaletteOpen(false)
-                              navigate('/premium')
-                              return
-                            }
-                            cancelColorPreview()
-                            applyPaletteColor(savedCustomColor)
-                          }}
-                          style={{
-                            position: 'relative',
-                            width: 24,
-                            height: 24,
-                            borderRadius: '50%',
-                            background: savedCustomColor,
-                            border: `2px solid ${
-                              customColor === savedCustomColor
-                                ? 'var(--color-text-primary)'
-                                : 'transparent'
-                            }`,
-                            cursor: 'pointer',
-                            opacity: !isPremium ? 0.6 : 1,
-                            padding: 0,
-                          }}
-                        >
-                          {!isPremium && (
-                            <PaletteLockedSlash strokeWidth={2.2} />
-                          )}
-                        </button>
-                      )}
+              <DropdownPanel
+                open={isPaletteOpen}
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  right: 0,
+                  marginTop: 6,
+                  zIndex: 250,
+                  width: 152,
+                  padding: 8,
+                }}
+              >
+                <div
+                  style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}
+                >
+                  {COLOR_PRESETS.map((preset) => {
+                    const activeBase = customColor || (isGreenMode ? '#10b981' : '#3b82f6')
+                    const locked = !isPremium && !preset.isDefault
+                    return (
                       <button
+                        key={preset.color}
                         type="button"
-                        aria-disabled={!isPremium || undefined}
-                        aria-label={t('topbar.premium_palette_custom')}
-                        title={!isPremium ? `${t('topbar.premium_palette_custom')} (Pro)` : t('topbar.premium_palette_custom')}
+                        aria-disabled={locked || undefined}
                         onClick={() => {
-                          if (!isPremium) {
+                          if (locked) {
                             setIsPaletteOpen(false)
-                            navigate('/premium')
+                            navigate('/pro')
                             return
                           }
-                          colorInputRef.current?.click()
+                          cancelColorPreview()
+                          applyPaletteColor(preset.color)
                         }}
+                        aria-label={t(`colors.${preset.key}`, preset.label)}
+                        title={locked ? `${t(`colors.${preset.key}`, preset.label)} (Pro)` : t(`colors.${preset.key}`, preset.label)}
                         style={{
                           position: 'relative',
-                          width: 24,
-                          height: 24,
+                          width: 20,
+                          height: 20,
                           borderRadius: '50%',
-                          border: '1px solid var(--color-border)',
-                          background: 'var(--color-surface)',
-                          color: 'var(--color-text-secondary)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
+                          background: preset.color,
+                          border: `2px solid ${
+                            activeBase === preset.color
+                              ? 'var(--color-text-primary)'
+                              : 'transparent'
+                          }`,
                           cursor: 'pointer',
-                          opacity: !isPremium ? 0.65 : 1,
+                          opacity: locked ? 0.6 : 1,
                           padding: 0,
                         }}
                       >
-                        <Edit2 size={12} />
-                        {!isPremium && (
-                          <PaletteLockedSlash strokeWidth={2.2} />
+                        {locked && (
+                          <LockedSlash strokeWidth={2.2} />
                         )}
                       </button>
-                      <input
-                        ref={colorInputRef}
-                        type="color"
-                        defaultValue={customColor || (isGreenMode ? '#10b981' : '#3b82f6')}
-                        style={{
-                          position: 'absolute',
-                          width: 0,
-                          height: 0,
-                          opacity: 0,
-                          pointerEvents: 'none',
-                        }}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                    )
+                  })}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 }}>
+                  {savedCustomColor && (
+                    <button
+                      type="button"
+                      aria-disabled={!isPremium || undefined}
+                      aria-label={t('topbar.premium_palette_saved')}
+                      title={!isPremium ? `${t('topbar.premium_palette_saved')} (Pro)` : t('topbar.premium_palette_saved')}
+                      onClick={() => {
+                        if (!isPremium) {
+                          setIsPaletteOpen(false)
+                          navigate('/pro')
+                          return
+                        }
+                        cancelColorPreview()
+                        applyPaletteColor(savedCustomColor)
+                      }}
+                      style={{
+                        position: 'relative',
+                        width: 24,
+                        height: 24,
+                        borderRadius: '50%',
+                        background: savedCustomColor,
+                        border: `2px solid ${
+                          customColor === savedCustomColor
+                            ? 'var(--color-text-primary)'
+                            : 'transparent'
+                        }`,
+                        cursor: 'pointer',
+                        opacity: !isPremium ? 0.6 : 1,
+                        padding: 0,
+                      }}
+                    >
+                      {!isPremium && (
+                        <LockedSlash strokeWidth={2.2} />
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-disabled={!isPremium || undefined}
+                    aria-label={t('topbar.premium_palette_custom')}
+                    title={!isPremium ? `${t('topbar.premium_palette_custom')} (Pro)` : t('topbar.premium_palette_custom')}
+                    onClick={() => {
+                      if (!isPremium) {
+                        setIsPaletteOpen(false)
+                        navigate('/pro')
+                        return
+                      }
+                      colorInputRef.current?.click()
+                    }}
+                    style={{
+                      position: 'relative',
+                      width: 24,
+                      height: 24,
+                      borderRadius: '50%',
+                      border: '1px solid var(--color-border)',
+                      background: 'var(--color-surface)',
+                      color: 'var(--color-text-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      opacity: !isPremium ? 0.65 : 1,
+                      padding: 0,
+                    }}
+                  >
+                    <Edit2 size={12} />
+                    {!isPremium && (
+                      <LockedSlash strokeWidth={2.2} />
+                    )}
+                  </button>
+                  <input
+                    ref={colorInputRef}
+                    type="color"
+                    defaultValue={customColor || (isGreenMode ? '#10b981' : '#3b82f6')}
+                    style={{
+                      position: 'absolute',
+                      width: 0,
+                      height: 0,
+                      opacity: 0,
+                      pointerEvents: 'none',
+                    }}
+                  />
+                </div>
+              </DropdownPanel>
             </div>
             <button
               className="btn-icon"
@@ -1647,68 +1260,49 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                   <span style={{ fontSize: 14 }}>{activeLangObj.fallbackEmoji || '🇹🇷'}</span>
                 )}
               </button>
-              <AnimatePresence>
-                {isLangOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    style={{
-                      position: 'absolute',
-                      top: '100%',
-                      right: 0,
-                      marginTop: 4,
-                      background: 'var(--color-bg)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 12,
-                      boxShadow: 'var(--shadow-lg)',
-                      zIndex: 200,
-                      minWidth: 115,
-                      padding: 6,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
+              <DropdownPanel
+                open={isLangOpen}
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  right: 0,
+                  marginTop: 4,
+                  zIndex: 200,
+                  minWidth: 120,
+                }}
+              >
+                {langs.map((l) => (
+                  <DropdownOption
+                    key={l.code}
+                    active={currentLang === l.code}
+                    style={{ justifyContent: 'flex-start', gap: 7 }}
+                    onClick={() => {
+                      i18n.changeLanguage(l.code)
+                      setIsLangOpen(false)
                     }}
                   >
-                    {langs.map((l) => (
-                      <button
-                        key={l.code}
-                        className={`btn ${currentLang === l.code ? 'btn-primary' : 'btn-ghost'}`}
+                    {l.flagUrl ? (
+                      <img
+                        src={l.flagUrl}
+                        alt={l.code}
+                        style={{ width: 19, height: 14, borderRadius: 2 }}
+                      />
+                    ) : (
+                      <span
                         style={{
-                          width: '100%',
-                          justifyContent: 'flex-start',
-                          padding: '5px 10px',
-                          gap: 7,
-                        }}
-                        onClick={() => {
-                          i18n.changeLanguage(l.code)
-                          setIsLangOpen(false)
+                          fontSize: 14,
+                          display: 'inline-block',
+                          width: 19,
+                          textAlign: 'center',
                         }}
                       >
-                        {l.flagUrl ? (
-                          <img
-                            src={l.flagUrl}
-                            alt={l.code}
-                            style={{ width: 19, height: 14, borderRadius: 2 }}
-                          />
-                        ) : (
-                          <span
-                            style={{
-                              fontSize: 14,
-                              display: 'inline-block',
-                              width: 19,
-                              textAlign: 'center',
-                            }}
-                          >
-                            {l.fallbackEmoji}
-                          </span>
-                        )}
-                        <span style={{ fontSize: 12.5 }}>{l.label}</span>
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                        {l.fallbackEmoji}
+                      </span>
+                    )}
+                    <span style={{ fontSize: 12.5 }}>{l.label}</span>
+                  </DropdownOption>
+                ))}
+              </DropdownPanel>
             </div>
 
             <div
@@ -1783,17 +1377,31 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
               </button>
             </>
           ) : (
-            <div style={{ display: 'flex', gap: 5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Link
+                to="/pro"
+                className="actor-chip-premium-btn hide-under-900"
+                aria-label={t('premium.title')}
+                title={t('premium.title')}
+                style={{ textDecoration: 'none', height: 30 }}
+              >
+                <ModifierArrowSvg
+                  width={16}
+                  height={22}
+                  className="modifier-arrow"
+                  style={{ display: 'block' }}
+                />
+              </Link>
               <Link
                 to="/login"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-sm topbar-auth-btn"
                 style={{ fontSize: 12.5, padding: '4px 10px', height: 30, textDecoration: 'none' }}
               >
                 {t('topbar.login')}
               </Link>
               <Link
                 to="/register"
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary btn-sm topbar-auth-btn"
                 style={{ fontSize: 12.5, padding: '4px 10px', height: 30, textDecoration: 'none' }}
               >
                 {t('topbar.register')}
@@ -1862,94 +1470,63 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
             className={`btn ${activeLeftCacheType === 'topicPopular' ? 'btn-primary' : 'btn-ghost'}`}
             style={{ padding: '6px 10px', minWidth: 42, fontSize: 12 }}
             onClick={(e) => {
+              if (isTopicOpenRef.current) {
+                isTopicOpenRef.current = false
+                setIsTopicOpen(false)
+                setTopicDropdownPos(null)
+                const next = draftTopTopicRef.current ?? null
+                if (
+                  next !== activeLeftTopicType ||
+                  (next != null && activeLeftCacheType !== 'topicPopular')
+                ) {
+                  setActiveLeftTopicType(next)
+                  setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+                }
+                return
+              }
               const rect = e.currentTarget.getBoundingClientRect()
-              const menuWidth = 320
+              const menuWidth = 340
+              draftTopTopicRef.current = activeLeftTopicType
+              setDraftTopTopic(activeLeftTopicType)
+              isTopicOpenRef.current = true
               setTopicDropdownPos({
                 top: rect.bottom + 4,
                 left: Math.min(window.innerWidth - menuWidth - 8, Math.max(8, rect.left)),
               })
-              setIsTopicOpen((value) => !value)
+              setIsTopicOpen(true)
             }}
             aria-label={t('sort.topic')}
             title={t('sort.topic')}
           >
             ...
           </button>
-          <AnimatePresence>
-            {isTopicOpen && topicDropdownPos && (
-              <motion.div
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                style={{
-                  position: 'fixed',
-                  top: topicDropdownPos.top,
-                  left: topicDropdownPos.left,
-                  background: 'var(--color-bg)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 12,
-                  boxShadow: 'var(--shadow-lg)',
-                  zIndex: 200,
-                  width: 320,
-                  maxHeight: 360,
-                  overflowY: 'auto',
-                  padding: 10,
-                }}
-              >
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveLeftTopicType(null)
-                      setActiveLeftCacheType('trending')
-                      setIsTopicOpen(false)
-                    }}
-                    style={{
-                      padding: '5px 14px',
-                      borderRadius: 20,
-                      fontSize: 13,
-                      fontWeight: activeLeftTopicType == null ? 600 : 500,
-                      cursor: 'pointer',
-                      background: activeLeftTopicType == null ? 'var(--color-primary)' : 'transparent',
-                      color: activeLeftTopicType == null ? '#fff' : 'var(--color-text-secondary)',
-                      border: `1px solid ${activeLeftTopicType == null ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    {t('sort.all_topics')}
-                  </button>
-                  {TopicTypes.map((topic) => {
-                    const color = TopicColors[topic.value] || 'var(--color-primary)'
-                    const isSelected = activeLeftTopicType === topic.value
-                    return (
-                      <button
-                        key={topic.value}
-                        type="button"
-                        onClick={() => {
-                          setActiveLeftTopicType(topic.value)
-                          setActiveLeftCacheType('topicPopular')
-                          setIsTopicOpen(false)
-                        }}
-                        style={{
-                          padding: '5px 14px',
-                          borderRadius: 20,
-                          fontSize: 13,
-                          fontWeight: isSelected ? 600 : 500,
-                          cursor: 'pointer',
-                          background: isSelected ? color : `${color}18`,
-                          color: isSelected ? '#fff' : color,
-                          border: `1px solid ${isSelected ? color : `${color}55`}`,
-                          transition: 'all 0.2s',
-                        }}
-                      >
-                        {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-                      </button>
-                    )
-                  })}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <DropdownPanel
+            open={Boolean(isTopicOpen && topicDropdownPos)}
+            style={{
+              position: 'fixed',
+              top: topicDropdownPos?.top,
+              left: topicDropdownPos?.left,
+              zIndex: 200,
+              width: 340,
+              maxHeight: 420,
+              overflowY: 'auto',
+              padding: 12,
+            }}
+          >
+            <TopicFilterDropdownContent
+              selectedValue={draftTopTopic}
+              onSelect={(topic) => {
+                const next = topic.value
+                draftTopTopicRef.current = next
+                setDraftTopTopic(next)
+              }}
+              onClearAll={() => {
+                draftTopTopicRef.current = null
+                setDraftTopTopic(null)
+              }}
+              allLabel={t('sort.all_topics')}
+            />
+          </DropdownPanel>
         </div>
 
         <div
@@ -1989,113 +1566,93 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                   }}
                 >
                   {t('common.tribes')}{' '}
-                  <span
+                  <DropdownCaret open={isMyTribesOpen} />
+                </button>
+                <DropdownPanel
+                  open={Boolean(isMyTribesOpen && tribesDropdownPos)}
+                  className="topbar-tribes-dropdown"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClickCapture={(e) => {
+                    if (e.target.closest('[data-keep-dropdown-open]')) return
+                    setIsMyTribesOpen(false)
+                    setTribesDropdownPos(null)
+                  }}
+                  style={{
+                    position: 'fixed',
+                    top: tribesDropdownPos?.top,
+                    left: tribesDropdownPos?.left,
+                    zIndex: 200,
+                    minWidth: 600,
+                    maxWidth: 600,
+                    maxHeight: 320,
+                    overflowY: 'auto',
+                    overflowX: 'hidden',
+                  }}
+                >
+                  <FossilTogglePill
+                    count={fossilTribeCount}
+                    open={showFossilTribes}
+                    onToggle={() => setShowFossilTribes((v) => !v)}
+                    keepDropdownOpen
+                    wrapperStyle={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}
+                  />
+                  <div className="minimal-card-list">
+                    {visibleMyTribes.map((tData) => (
+                      <div
+                        key={tData.tribeId}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          cursor: 'pointer',
+                          minWidth: 0,
+                        }}
+                        onClick={() => {
+                          setIsMyTribesOpen(false)
+                          setTribesDropdownPos(null)
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <TribeMinimalCard {...tData} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {(!myTribes || myTribes.length === 0) && (
+                    <p className="text-muted" style={{ padding: 8, textAlign: 'center' }}>
+                      {t('common.nothing_here_yet')}
+                    </p>
+                  )}
+                  <div
                     style={{
-                      fontSize: 9,
-                      display: 'inline-block',
-                      transform: isMyTribesOpen ? 'rotate(180deg)' : 'none',
-                      transition: 'transform var(--transition-fast)',
+                      display: 'flex',
+                      justifyContent: 'center',
+                      marginTop: 8,
+                      marginBottom: 4,
                     }}
                   >
-                    ▼
-                  </span>
-                </button>
-                <AnimatePresence>
-                  {isMyTribesOpen && tribesDropdownPos && (
-                    <motion.div
-                      className="topbar-tribes-dropdown"
-                      initial={{ opacity: 0, y: -8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClickCapture={(e) => {
-                        if (e.target.closest('[data-keep-dropdown-open]')) return
+                    <Link
+                      to="/create-tribe"
+                      onClick={() => {
                         setIsMyTribesOpen(false)
                         setTribesDropdownPos(null)
                       }}
                       style={{
-                        position: 'fixed',
-                        top: tribesDropdownPos.top,
-                        left: tribesDropdownPos.left,
-                        background: 'var(--color-bg)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 12,
-                        boxShadow: 'var(--shadow-lg)',
-                        zIndex: 200,
-                        minWidth: 600,
-                        maxWidth: 600,
-                        maxHeight: 320,
-                        overflowY: 'auto',
-                        overflowX: 'hidden',
-                        padding: 8,
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--color-text-muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        textDecoration: 'none',
                       }}
+                      aria-label={t('topbar.new_tribe')}
                     >
-                      <FossilTogglePill
-                        count={fossilTribeCount}
-                        open={showFossilTribes}
-                        onToggle={() => setShowFossilTribes((v) => !v)}
-                        keepDropdownOpen
-                        wrapperStyle={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}
-                      />
-                      <div className="minimal-card-list">
-                        {visibleMyTribes.map((tData) => (
-                          <div
-                            key={tData.tribeId}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              cursor: 'pointer',
-                              minWidth: 0,
-                            }}
-                            onClick={() => {
-                              setIsMyTribesOpen(false)
-                              setTribesDropdownPos(null)
-                            }}
-                          >
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <TribeMinimalCard {...tData} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      {(!myTribes || myTribes.length === 0) && (
-                        <p className="text-muted" style={{ padding: 8, textAlign: 'center' }}>
-                          {t('common.nothing_here_yet')}
-                        </p>
-                      )}
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'center',
-                          marginTop: 8,
-                          marginBottom: 4,
-                        }}
-                      >
-                        <Link
-                          to="/create-tribe"
-                          onClick={() => {
-                            setIsMyTribesOpen(false)
-                            setTribesDropdownPos(null)
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--color-text-muted)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            textDecoration: 'none',
-                          }}
-                          aria-label={t('topbar.new_tribe')}
-                        >
-                          <CirclePlus size={19} strokeWidth={2.4} />
-                        </Link>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                      <CirclePlus size={24} strokeWidth={2.2} />
+                    </Link>
+                  </div>
+                </DropdownPanel>
               </div>
 
               {/* My Bots */}
@@ -2116,118 +1673,98 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
                   }}
                 >
                   {t('common.bots')}{' '}
-                  <span
+                  <DropdownCaret open={isMyBotsOpen} />
+                </button>
+                <DropdownPanel
+                  open={Boolean(isMyBotsOpen && botsDropdownPos)}
+                  className="topbar-bots-dropdown"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClickCapture={(e) => {
+                    if (e.target.closest('[data-keep-dropdown-open]')) return
+                    setIsMyBotsOpen(false)
+                    setBotsDropdownPos(null)
+                  }}
+                  style={{
+                    position: 'fixed',
+                    top: botsDropdownPos?.top,
+                    left: botsDropdownPos?.left,
+                    zIndex: 200,
+                    minWidth: 450,
+                    maxWidth: 450,
+                    maxHeight: 320,
+                    overflowY: 'auto',
+                    overflowX: 'hidden',
+                  }}
+                >
+                  <FossilTogglePill
+                    count={fossilBotCount}
+                    open={showFossilBots}
+                    onToggle={() => setShowFossilBots((v) => !v)}
+                    keepDropdownOpen
+                    wrapperStyle={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}
+                  />
+                  <div className="minimal-card-list">
+                    {visibleMyBots.map((b) => (
+                      <div
+                        key={b.actorId}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          cursor: 'pointer',
+                          minWidth: 0,
+                        }}
+                        onClick={() => {
+                          setIsMyBotsOpen(false)
+                          setBotsDropdownPos(null)
+                        }}
+                      >
+                        <div
+                          className="lb-card"
+                          style={{ flex: 1, padding: '8px 16px', minWidth: 0 }}
+                        >
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <ActorMinimalCard actor={b} clickable={true} />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {(!myBots || myBots.length === 0) && (
+                    <p className="text-muted" style={{ padding: 8, textAlign: 'center' }}>
+                      {t('common.nothing_here_yet')}
+                    </p>
+                  )}
+                  <div
                     style={{
-                      fontSize: 9,
-                      display: 'inline-block',
-                      transform: isMyBotsOpen ? 'rotate(180deg)' : 'none',
-                      transition: 'transform var(--transition-fast)',
+                      display: 'flex',
+                      justifyContent: 'center',
+                      marginTop: 8,
+                      marginBottom: 4,
                     }}
                   >
-                    ▼
-                  </span>
-                </button>
-                <AnimatePresence>
-                  {isMyBotsOpen && botsDropdownPos && (
-                    <motion.div
-                      className="topbar-bots-dropdown"
-                      initial={{ opacity: 0, y: -8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClickCapture={(e) => {
-                        if (e.target.closest('[data-keep-dropdown-open]')) return
+                    <Link
+                      to="/create-bot"
+                      onClick={() => {
                         setIsMyBotsOpen(false)
                         setBotsDropdownPos(null)
                       }}
                       style={{
-                        position: 'fixed',
-                        top: botsDropdownPos.top,
-                        left: botsDropdownPos.left,
-                        background: 'var(--color-bg)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 12,
-                        boxShadow: 'var(--shadow-lg)',
-                        zIndex: 200,
-                        minWidth: 450,
-                        maxWidth: 450,
-                        maxHeight: 320,
-                        overflowY: 'auto',
-                        overflowX: 'hidden',
-                        padding: 8,
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--color-text-muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        textDecoration: 'none',
                       }}
+                      aria-label={t('topbar.new_bot')}
                     >
-                      <FossilTogglePill
-                        count={fossilBotCount}
-                        open={showFossilBots}
-                        onToggle={() => setShowFossilBots((v) => !v)}
-                        keepDropdownOpen
-                        wrapperStyle={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}
-                      />
-                      <div className="minimal-card-list">
-                        {visibleMyBots.map((b) => (
-                          <div
-                            key={b.actorId}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              cursor: 'pointer',
-                              minWidth: 0,
-                            }}
-                            onClick={() => {
-                              setIsMyBotsOpen(false)
-                              setBotsDropdownPos(null)
-                            }}
-                          >
-                            <div
-                              className="lb-card"
-                              style={{ flex: 1, padding: '8px 16px', minWidth: 0 }}
-                            >
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <ActorMinimalCard actor={b} clickable={true} />
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      {(!myBots || myBots.length === 0) && (
-                        <p className="text-muted" style={{ padding: 8, textAlign: 'center' }}>
-                          {t('common.nothing_here_yet')}
-                        </p>
-                      )}
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'center',
-                          marginTop: 8,
-                          marginBottom: 4,
-                        }}
-                      >
-                        <Link
-                          to="/create-bot"
-                          onClick={() => {
-                            setIsMyBotsOpen(false)
-                            setBotsDropdownPos(null)
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--color-text-muted)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            textDecoration: 'none',
-                          }}
-                          aria-label={t('topbar.new_bot')}
-                        >
-                          <CirclePlus size={19} strokeWidth={2.4} />
-                        </Link>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                      <CirclePlus size={24} strokeWidth={2.2} />
+                    </Link>
+                  </div>
+                </DropdownPanel>
               </div>
 
               {/* Cards */}
@@ -2332,9 +1869,34 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
               onClick={handleChatClick}
               title={t('topbar.chat')}
               aria-label={t('topbar.chat')}
-              style={{ width: 38, height: 38, boxSizing: 'border-box' }}
+              style={{ width: 38, height: 38, boxSizing: 'border-box', position: 'relative' }}
             >
               <ChatBubbleIcon size={19} />
+              {totalChatUnreadCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 2,
+                    right: 2,
+                    background: 'var(--color-primary, #6366f1)',
+                    color: '#fff',
+                    borderRadius: '999px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    minWidth: '16px',
+                    height: '16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 3px',
+                    lineHeight: 1,
+                    pointerEvents: 'none',
+                    boxShadow: '0 0 0 1.5px var(--bg-surface, #1e293b)',
+                  }}
+                >
+                  {totalChatUnreadCount > 99 ? '99+' : totalChatUnreadCount}
+                </span>
+              )}
             </IconActionButton>
           )}
 
@@ -2348,6 +1910,130 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
           </IconActionButton>
         </div>
       </div>
+
+      {/* ─── Row 3 (Mobil Dinamik Mini Başlık Satırı) ─── */}
+      {isMobile && (
+        <AnimatePresence initial={false}>
+          {mobileHeader && (
+            <motion.div
+              key="topbar-row-3-slot"
+              className="topbar-row topbar-row-3"
+              initial={{ opacity: 0, x: '-100%' }}
+              animate={{
+                opacity: 1,
+                x: 0,
+                transition: {
+                  x: { duration: 0.38, ease: [0.22, 1, 0.36, 1] },
+                  opacity: { duration: 0.26, ease: 'easeOut' },
+                },
+              }}
+              exit={{
+                opacity: 0,
+                x: '100%',
+                transition: {
+                  x: { duration: 0.38, ease: [0.22, 1, 0.36, 1] },
+                  opacity: { duration: 0.38, ease: [0.65, 0, 1, 0.5] },
+                },
+              }}
+            >
+              <div className="topbar-row-3__container">
+                {/* Sol: 3 bot avatarı (Statik) */}
+                <div className="topbar-row-3__left">
+                  {isLoggedIn && myBots && myBots.length > 0 && myBots.slice(0, 3).map((bot) => (
+                    <Link
+                      key={bot.actorId}
+                      to={'/profile?actorId=' + bot.actorId}
+                      style={{ cursor: 'pointer', textDecoration: 'none', display: 'inline-flex' }}
+                    >
+                      <ActorAvatar
+                        profileName={bot.profileName}
+                        imageUrl={bot.imageUrl}
+                        discriminator={bot.discriminator}
+                        actorId={bot.actorId}
+                        size="sm"
+                        crownSize={11}
+                        hideBadge
+                        clickable={false}
+                      />
+                    </Link>
+                  ))}
+                </div>
+
+                {/* Orta: Sayfa Başlığı (Sayfa değişimlerinde soldan gelip sağa kayar) */}
+                <div className="topbar-row-3__center-slot">
+                  <AnimatePresence initial={false} mode="sync">
+                    <motion.div
+                      key={mobileHeader.key || location.pathname}
+                      className="topbar-row-3__content"
+                      initial={{ opacity: 0, x: '-100%' }}
+                      animate={{
+                        opacity: 1,
+                        x: 0,
+                        transition: {
+                          x: { duration: 0.38, ease: [0.22, 1, 0.36, 1] },
+                          opacity: { duration: 0.26, ease: 'easeOut' },
+                        },
+                      }}
+                      exit={{
+                        opacity: 0,
+                        x: '100%',
+                        pointerEvents: 'none',
+                        transition: {
+                          x: { duration: 0.38, ease: [0.22, 1, 0.36, 1] },
+                          opacity: { duration: 0.38, ease: [0.65, 0, 1, 0.5] },
+                        },
+                      }}
+                    >
+                      <div className="topbar-row-3__center">
+                        {mobileHeader.Icon && (
+                          <div className="topbar-row-3__icon">
+                            <mobileHeader.Icon size={14} color="#fff" />
+                          </div>
+                        )}
+                        <span className="topbar-row-3__title">{mobileHeader.title}</span>
+
+                        {mobileHeader.help && (
+                          <div className="topbar-row-3__help">
+                            <HowItWorksHelp
+                              title={mobileHeader.help.title}
+                              items={mobileHeader.help.items}
+                              triggerStyle={{
+                                width: 24,
+                                height: 24,
+                                minWidth: 24,
+                                minHeight: 24,
+                                borderRadius: 6,
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                {/* Sağ: Mobil Chat Butonu (PC Dock ile uyumlu dikdörtgen tasarım) */}
+                <div className="topbar-row-3__right">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/chat')}
+                    className="topbar-row-3__chat-btn"
+                    aria-label={t('chat.title', 'Chat')}
+                    title={t('chat.title', 'Chat')}
+                  >
+                    <ChatBubbleIcon size={14} />
+                    {totalChatUnreadCount > 0 && (
+                      <span className="topbar-row-3__chat-badge">
+                        {totalChatUnreadCount > 99 ? '99+' : totalChatUnreadCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
     </header>
   )
 }
@@ -2372,8 +2058,12 @@ function MobileTopbarControls() {
   const [isLangOpen, setIsLangOpen] = useState(false)
   const [isBotShaking, setIsBotShaking] = useState(false)
   const [isPaletteOpen, setIsPaletteOpen] = useState(false)
+  const [palettePos, setPalettePos] = useState(null)
+  const [langPos, setLangPos] = useState(null)
   const langRef = useRef(null)
+  const langMenuRef = useRef(null)
   const paletteRef = useRef(null)
+  const paletteMenuRef = useRef(null)
   const colorInputRef = useRef(null)
 
   // Premium durumu (masaüstüyle aynı sorgu/anahtar; önbellekten okunur)
@@ -2403,19 +2093,41 @@ function MobileTopbarControls() {
   useEffect(() => {
     if (!isLangOpen) return undefined
     const handleClick = (e) => {
-      if (langRef.current && !langRef.current.contains(e.target)) setIsLangOpen(false)
+      if (
+        langRef.current &&
+        !langRef.current.contains(e.target) &&
+        !langMenuRef.current?.contains(e.target)
+      ) {
+        setIsLangOpen(false)
+      }
     }
+    const handleResize = () => setIsLangOpen(false)
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      window.removeEventListener('resize', handleResize)
+    }
   }, [isLangOpen])
 
   useEffect(() => {
     if (!isPaletteOpen) return undefined
     const handleClick = (e) => {
-      if (paletteRef.current && !paletteRef.current.contains(e.target)) setIsPaletteOpen(false)
+      if (
+        paletteRef.current &&
+        !paletteRef.current.contains(e.target) &&
+        !paletteMenuRef.current?.contains(e.target)
+      ) {
+        setIsPaletteOpen(false)
+      }
     }
+    const handleResize = () => setIsPaletteOpen(false)
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      window.removeEventListener('resize', handleResize)
+    }
   }, [isPaletteOpen])
 
   const applyPaletteColor = useCallback(
@@ -2443,7 +2155,31 @@ function MobileTopbarControls() {
   const handleBotClick = () => {
     setIsBotShaking(true)
     setTimeout(() => setIsBotShaking(false), 500)
-    setIsPaletteOpen((v) => !v)
+    setIsPaletteOpen((prev) => {
+      const next = !prev
+      if (next && paletteRef.current) {
+        const rect = paletteRef.current.getBoundingClientRect()
+        setPalettePos({
+          top: Math.round(rect.bottom + 6),
+          right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+        })
+      }
+      return next
+    })
+  }
+
+  const handleLangClick = () => {
+    setIsLangOpen((prev) => {
+      const next = !prev
+      if (next && langRef.current) {
+        const rect = langRef.current.getBoundingClientRect()
+        setLangPos({
+          top: Math.round(rect.bottom + 6),
+          right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+        })
+      }
+      return next
+    })
   }
 
   const themeLabel = isDarkMode
@@ -2484,110 +2220,116 @@ function MobileTopbarControls() {
           </span>
         </button>
 
-        {isPaletteOpen && (
-          <div
-            className="topbar-mobile-controls__palette-menu"
-            role="dialog"
-            aria-label={t('topbar.premium_palette_title')}
-          >
-            <div className="topbar-mobile-controls__palette-grid">
-              {COLOR_PRESETS.map((preset) => {
-                const activeBase = customColor || (isGreenMode ? '#10b981' : '#3b82f6')
-                const locked = !isPremium && !preset.isDefault
-                return (
+        <input
+          ref={colorInputRef}
+          type="color"
+          value={customColor || (isGreenMode ? '#10b981' : '#3b82f6')}
+          onChange={(e) => {
+            if (!isPremium) return
+            commitCustomColor(e.target.value)
+          }}
+          className="topbar-mobile-controls__color-input"
+          aria-label={t('topbar.premium_palette_custom')}
+        />
+
+        {isPaletteOpen &&
+          palettePos &&
+          createPortal(
+            <div
+              ref={paletteMenuRef}
+              className="topbar-mobile-controls__palette-menu"
+              role="dialog"
+              aria-label={t('topbar.premium_palette_title')}
+              style={{ position: 'fixed', top: palettePos.top, right: palettePos.right }}
+            >
+              <div className="topbar-mobile-controls__palette-grid">
+                {COLOR_PRESETS.map((preset) => {
+                  const activeBase = customColor || (isGreenMode ? '#10b981' : '#3b82f6')
+                  const locked = !isPremium && !preset.isDefault
+                  return (
+                    <button
+                      key={preset.color}
+                      type="button"
+                      aria-disabled={locked || undefined}
+                      onClick={() => {
+                        if (locked) {
+                          setIsPaletteOpen(false)
+                          navigate('/pro')
+                          return
+                        }
+                        applyPaletteColor(preset.color)
+                      }}
+                      aria-label={t(`colors.${preset.key}`, preset.label)}
+                      title={locked ? `${t(`colors.${preset.key}`, preset.label)} (Pro)` : t(`colors.${preset.key}`, preset.label)}
+                      className={`topbar-mobile-controls__swatch${
+                        activeBase === preset.color ? ' is-active' : ''
+                      }${locked ? ' is-locked' : ''}`}
+                      style={{ background: preset.color, cursor: 'pointer' }}
+                    >
+                      {locked && (
+                        <LockedSlash strokeWidth={2.2} />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="topbar-mobile-controls__palette-footer">
+                {savedCustomColor && (
                   <button
-                    key={preset.color}
                     type="button"
-                    aria-disabled={locked || undefined}
+                    aria-disabled={!isPremium || undefined}
+                    aria-label={t('topbar.premium_palette_saved')}
+                    title={!isPremium ? `${t('topbar.premium_palette_saved')} (Pro)` : t('topbar.premium_palette_saved')}
                     onClick={() => {
-                      if (locked) {
+                      if (!isPremium) {
                         setIsPaletteOpen(false)
-                        navigate('/premium')
+                        navigate('/pro')
                         return
                       }
-                      applyPaletteColor(preset.color)
+                      applyPaletteColor(savedCustomColor)
                     }}
-                    aria-label={t(`colors.${preset.key}`, preset.label)}
-                    title={locked ? `${t(`colors.${preset.key}`, preset.label)} (Pro)` : t(`colors.${preset.key}`, preset.label)}
                     className={`topbar-mobile-controls__swatch${
-                      activeBase === preset.color ? ' is-active' : ''
-                    }${locked ? ' is-locked' : ''}`}
-                    style={{ background: preset.color, cursor: 'pointer' }}
+                      customColor === savedCustomColor ? ' is-active' : ''
+                    }${!isPremium ? ' is-locked' : ''}`}
+                    style={{ background: savedCustomColor, cursor: 'pointer' }}
                   >
-                    {locked && (
-                      <PaletteLockedSlash strokeWidth={2.2} />
+                    {!isPremium && (
+                      <LockedSlash strokeWidth={2.2} />
                     )}
                   </button>
-                )
-              })}
-            </div>
-            <div className="topbar-mobile-controls__palette-footer">
-              {savedCustomColor && (
+                )}
                 <button
                   type="button"
                   aria-disabled={!isPremium || undefined}
-                  aria-label={t('topbar.premium_palette_saved')}
-                  title={!isPremium ? `${t('topbar.premium_palette_saved')} (Pro)` : t('topbar.premium_palette_saved')}
+                  className={`topbar-mobile-controls__palette-custom${!isPremium ? ' is-locked' : ''}`}
+                  aria-label={t('topbar.premium_palette_custom')}
+                  title={!isPremium ? `${t('topbar.premium_palette_custom')} (Pro)` : t('topbar.premium_palette_custom')}
                   onClick={() => {
                     if (!isPremium) {
                       setIsPaletteOpen(false)
-                      navigate('/premium')
+                      navigate('/pro')
                       return
                     }
-                    applyPaletteColor(savedCustomColor)
+                    colorInputRef.current?.click()
                   }}
-                  className={`topbar-mobile-controls__swatch${
-                    customColor === savedCustomColor ? ' is-active' : ''
-                  }${!isPremium ? ' is-locked' : ''}`}
-                  style={{ background: savedCustomColor, cursor: 'pointer' }}
+                  style={{ cursor: 'pointer' }}
                 >
+                  <Edit2 size={13} />
                   {!isPremium && (
-                    <PaletteLockedSlash strokeWidth={2.2} />
+                    <LockedSlash strokeWidth={2.2} />
                   )}
                 </button>
-              )}
-              <button
-                type="button"
-                aria-disabled={!isPremium || undefined}
-                className={`topbar-mobile-controls__palette-custom${!isPremium ? ' is-locked' : ''}`}
-                aria-label={t('topbar.premium_palette_custom')}
-                title={!isPremium ? `${t('topbar.premium_palette_custom')} (Pro)` : t('topbar.premium_palette_custom')}
-                onClick={() => {
-                  if (!isPremium) {
-                    setIsPaletteOpen(false)
-                    navigate('/premium')
-                    return
-                  }
-                  colorInputRef.current?.click()
-                }}
-                style={{ cursor: 'pointer' }}
-              >
-                <Edit2 size={13} />
-                {!isPremium && (
-                  <PaletteLockedSlash strokeWidth={2.2} />
-                )}
-              </button>
-              <input
-                ref={colorInputRef}
-                type="color"
-                value={customColor || (isGreenMode ? '#10b981' : '#3b82f6')}
-                onChange={(e) => {
-                  if (!isPremium) return
-                  commitCustomColor(e.target.value)
-                }}
-                className="topbar-mobile-controls__color-input"
-                aria-label={t('topbar.premium_palette_custom')}
-              />
-            </div>
-          </div>
-        )}
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
 
       <div className="topbar-mobile-controls__lang" ref={langRef}>
         <button
           type="button"
           className="btn-icon topbar-mobile-controls__btn"
-          onClick={() => setIsLangOpen((v) => !v)}
+          onClick={handleLangClick}
           aria-haspopup="listbox"
           aria-expanded={isLangOpen}
           aria-label={activeLangObj.label}
@@ -2606,32 +2348,40 @@ function MobileTopbarControls() {
           </span>
         </button>
 
-        {isLangOpen && (
-          <div className="topbar-mobile-controls__lang-menu" role="listbox">
-            {langs.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                role="option"
-                aria-selected={activeLangObj.code === l.code}
-                className={`topbar-mobile-controls__lang-option${
-                  activeLangObj.code === l.code ? ' is-active' : ''
-                }`}
-                onClick={() => {
-                  i18n.changeLanguage(l.code)
-                  setIsLangOpen(false)
-                }}
-              >
-                <img
-                  src={l.flagUrl}
-                  alt={l.code}
-                  style={{ width: 20, height: 15, borderRadius: 2 }}
-                />
-                <span>{l.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {isLangOpen &&
+          langPos &&
+          createPortal(
+            <div
+              ref={langMenuRef}
+              className="topbar-mobile-controls__lang-menu"
+              role="listbox"
+              style={{ position: 'fixed', top: langPos.top, right: langPos.right }}
+            >
+              {langs.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  role="option"
+                  aria-selected={activeLangObj.code === l.code}
+                  className={`topbar-mobile-controls__lang-option${
+                    activeLangObj.code === l.code ? ' is-active' : ''
+                  }`}
+                  onClick={() => {
+                    i18n.changeLanguage(l.code)
+                    setIsLangOpen(false)
+                  }}
+                >
+                  <img
+                    src={l.flagUrl}
+                    alt={l.code}
+                    style={{ width: 20, height: 15, borderRadius: 2 }}
+                  />
+                  <span>{l.label}</span>
+                </button>
+              ))}
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   )

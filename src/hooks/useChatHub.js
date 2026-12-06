@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import * as signalR from '@microsoft/signalr'
 import useAuthStore from '../store/authStore'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 export function useChatHub(onMessage) {
   const { isLoggedIn, actorId } = useAuthStore()
@@ -18,7 +19,7 @@ export function useChatHub(onMessage) {
     }
 
     const connection = new signalR.HubConnectionBuilder()
-      .withUrl('/hubs/chat', { withCredentials: true })
+      .withUrl(resolveBackendUrl('/hubs/chat'), { withCredentials: true })
       .withAutomaticReconnect()
       .configureLogging(signalR.LogLevel.None)
       .build()

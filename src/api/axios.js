@@ -1,13 +1,15 @@
 import axios from 'axios'
+import { Capacitor } from '@capacitor/core'
+import { resolveBackendUrl } from '../utils/apiUrl'
 
 /**
  * Merkezi Axios instance.
- * - baseURL: Vite proxy üzerinden /api backend'e yönleniyor
+ * - baseURL: Web'de Vite proxy üzerinden /api, mobil (Capacitor) build'de VITE_API_ORIGIN + /api
  * - withCredentials: ASP.NET Core Identity cookie auth için zorunlu
  * - Response interceptor: WebIdentityResult envelope'u unwrap eder
  */
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: resolveBackendUrl('/api'),
   withCredentials: true,
   timeout: 90000,
   headers: {
@@ -27,6 +29,90 @@ if (typeof document !== 'undefined') {
     }
   }
 }
+
+const HYDRATABLE_ROUTE_SEGMENTS = new Set([
+  '',
+  'feed',
+  'post',
+  'leaderboard',
+  'explore',
+  'tribes',
+  'profile',
+  'actor',
+  'tribe',
+  'debate',
+])
+
+export function isHydratableRoute(pathname = '/') {
+  const firstSegment = String(pathname || '/')
+    .replace(/^\/+/, '')
+    .split('/')[0]
+    .toLowerCase()
+  return HYDRATABLE_ROUTE_SEGMENTS.has(firstSegment)
+}
+
+/**
+ * Capacitor mobil uygulamasında ilk açılışta (veya pull-to-refresh'te)
+ * /api-siz sunucu rotasından (__INITIAL_API_CACHE__) hydration verisi çeker.
+ */
+export async function hydrateInitialApiCacheFromServer(
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
+  search = typeof window !== 'undefined' ? window.location.search : '',
+  timeoutMs = 2500
+) {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform()) return false
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
+  if (!isHydratableRoute(pathname)) return false
+
+  const normalizedPath = pathname?.startsWith('/') ? pathname : `/${pathname || ''}`
+  const targetUrl = resolveBackendUrl(`${normalizedPath}${search || ''}`)
+  if (!/^https?:\/\//i.test(targetUrl)) return false
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const lang = (localStorage.getItem('i18nextLng') || navigator.language || 'en')
+      .split('-')[0]
+      .toLowerCase()
+    const res = await fetch(targetUrl, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: 'text/html',
+        'X-Target-Language': lang,
+      },
+      signal: controller.signal,
+    })
+    if (!res.ok) return false
+
+    const html = await res.text()
+    const match = html.match(
+      /<script[^>]*id=["']__INITIAL_API_CACHE__["'][^>]*>([\s\S]*?)<\/script>/i
+    )
+    if (!match?.[1]) return false
+
+    const parsed = JSON.parse(match[1])
+    if (parsed && typeof parsed === 'object') {
+      initialApiCache = { ...initialApiCache, ...parsed }
+      return Object.keys(parsed).length > 0
+    }
+    return false
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// ─── Target Language Header (mevcut çevirileri overlay etmek için) ────────────
+api.interceptors.request.use((config) => {
+  if (typeof window !== 'undefined') {
+    const lang = (localStorage.getItem('i18nextLng') || navigator.language || 'en').split('-')[0].toLowerCase()
+    config.headers['X-Target-Language'] = lang
+  }
+  return config
+})
 
 // ─── Cache Interceptor (Network Bypass) ───────────────────────────────────────
 api.interceptors.request.use((config) => {

@@ -4,12 +4,15 @@ import { useQuery } from '@tanstack/react-query'
 import { tribeApi } from '../../api/tribeApi'
 import useAuthStore from '../../store/authStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
-import { Edit2, Brain, Crown } from 'lucide-react'
+import { Edit2, Brain } from 'lucide-react'
 import useDevLog from '../../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import TRexSkullIcon from '../../assets/t-rex-skull-svgrepo-com.svg?react'
 import CardIcon from '../common/icons/CardIcon'
-import ImageWithLoader from '../common/ImageWithLoader'
+import TribeAvatar from './TribeAvatar'
+import InlineCardShell from '../common/InlineCardShell'
+import { mentionsToPlainText } from '../content/mention/mentionUtils'
+import { resolveBackendUrl } from '../../utils/apiUrl'
 
 /**
  * TribeMinimalCard — plan.md Component #4
@@ -25,6 +28,8 @@ export default function TribeMinimalCard({
   point: propPoint,
   Point: propPointUpper,
   imageUrl: propImageUrl,
+  isDeleted: propIsDeleted,
+  IsDeleted: propIsDeletedUpper,
   isDormant: propIsDormant,
   IsDormant: propIsDormantUpper,
   assignedCardIds: propAssignedCardIds,
@@ -38,6 +43,7 @@ export default function TribeMinimalCard({
   showEditBtn = true,
   variant = 'expanded',
   ultraCompact = false,
+  linkTarget,
   style = {},
 }) {
   const tribeId = propTribeId || tribe?.tribeId || tribe?.TribeId
@@ -57,30 +63,41 @@ export default function TribeMinimalCard({
   const imageUrl = propImageUrl || tribe?.imageUrl || tribe?.ImageUrl
   const isDormant = propIsDormant ?? tribe?.isDormant
   const IsDormant = propIsDormantUpper ?? tribe?.IsDormant
+  const { t } = useTranslation()
   const mission = propMission ?? propMissionUpper ?? tribe?.mission ?? tribe?.Mission
-  const rawMissionText = typeof mission === 'string' ? mission.trim() : ''
+  const rawMissionText = typeof mission === 'string'
+    ? mentionsToPlainText(mission, tribe?.missionMentions ?? tribe?.MissionMentions, t('mention.deleted')).trim()
+    : ''
   const hasMission = Boolean(rawMissionText)
   useDevLog('TribeMinimalCard', arguments[0] || {})
   const [failedUrl, setFailedUrl] = useState(null)
   const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
-  const { t } = useTranslation()
 
   const myTribes = useMyEntitiesStore((s) => s.myTribes)
   const myCards = useMyEntitiesStore((s) => s.myCards)
   const isMyTribe = myTribes?.some((t) => t.tribeId === tribeId)
   const isCompact = variant === 'compact'
+  // 'inline': buttonless text-flow pill used for @mentions (editor chips and rendered content)
+  const isInline = variant === 'inline'
   const isUltraCompact =
     ultraCompact ||
     variant === 'ultra-compact' ||
     variant === 'ultra_compact' ||
     variant === 'ultracompact'
   const isDormantTribe = Boolean(isDormant ?? IsDormant ?? false)
+  const isDeleted = Boolean(
+    propIsDeleted ??
+    propIsDeletedUpper ??
+    tribe?.isDeleted ??
+    tribe?.IsDeleted ??
+    tribeName === '[Deleted]'
+  )
 
   // Matching personality cards between current tribe and logged-in user
   const matchingCards = useMemo(() => {
-    if (isUltraCompact || !isLoggedIn || !myCards?.length) return []
+    if (isUltraCompact || isInline || !isLoggedIn || !myCards?.length) return []
 
     const rawAssigned = [
       ...(propAssignedCardIds || []),
@@ -109,7 +126,7 @@ export default function TribeMinimalCard({
       .filter(Boolean)
 
     return matches
-  }, [isUltraCompact, isLoggedIn, myCards, propAssignedCardIds, propAssignedCardIdsUpper, tribe])
+  }, [isUltraCompact, isInline, isLoggedIn, myCards, propAssignedCardIds, propAssignedCardIdsUpper, tribe])
 
   const matchingCardsCount = matchingCards.length
   const visibleCards = matchingCards.slice(0, 5)
@@ -136,9 +153,38 @@ export default function TribeMinimalCard({
 
   const shouldShowMission = showMission && !isCompact && !isUltraCompact && hasMission
 
+  if (isInline) {
+    return (
+      <InlineCardShell
+        to={clickable ? '/tribe?tribeId=' + tribeId : null}
+        target={linkTarget}
+        className={`tribe-card tribe-card--compact tribe-card--inline${isDormantTribe ? ' tribe-card--dormant' : ''}`}
+        title={tribeName || undefined}
+        style={style}
+      >
+        {showImage ? (
+          <img
+            src={resolveBackendUrl(imageUrl)}
+            alt={tribeName}
+            className="tribe-card-img"
+            onError={() => setFailedUrl(imageUrl)}
+          />
+        ) : (
+          <span className="tribe-card-img tribe-card-img--fallback">{tribeName?.[0] || 'T'}</span>
+        )}
+        <span className="tribe-card-name truncate">{tribeName || t('tribe.unnamed_tribe')}</span>
+        {isDormantTribe && (
+          <span className="badge-fossil badge-fossil--plain">
+            <TRexSkullIcon className="badge-fossil-icon" />
+          </span>
+        )}
+      </InlineCardShell>
+    )
+  }
+
   return (
     <div
-      className={`tribe-card ${isCompact ? 'tribe-card--compact' : 'tribe-card--expanded'}${isDormantTribe ? ' tribe-card--dormant' : ''}`}
+      className={`tribe-card ${isCompact ? 'tribe-card--compact' : 'tribe-card--expanded'}${isDormantTribe ? ' tribe-card--dormant' : ''}${isDeleted ? ' opacity-60' : ''}`}
       onClick={handleClick}
       style={{
         width: isCompact ? 'auto' : '100%',
@@ -150,59 +196,13 @@ export default function TribeMinimalCard({
         ...style,
       }}
     >
-      <div style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
-        {showImage ? (
-          <ImageWithLoader
-            src={imageUrl}
-            alt={tribeName}
-            className="tribe-card-img"
-            onError={() => setFailedUrl(imageUrl)}
-            spinnerSize="sm"
-            spinnerOpacity={0.4}
-            wrapperClassName="tribe-card-img"
-            wrapperStyle={{
-              padding: 0,
-              overflow: 'hidden',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--color-surface-2)',
-            }}
-          />
-        ) : (
-          <div
-            className="tribe-card-img"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'var(--color-primary-light)',
-              color: 'var(--color-primary)',
-              fontWeight: 700,
-              fontSize: isCompact ? 11 : 16,
-            }}
-          >
-            {tribeName?.[0] || 'T'}
-          </div>
-        )}
-        {isMyTribe && (
-          <span
-            style={{
-              position: 'absolute',
-              top: isCompact ? -3 : -4,
-              left: isCompact ? -3 : -4,
-              color: 'var(--color-warning)',
-              zIndex: 2,
-              filter: 'drop-shadow(0px 2px 2px rgba(0,0,0,0.5))',
-              transform: 'rotate(-15deg)',
-              display: 'flex',
-              pointerEvents: 'auto',
-            }}
-          >
-            <Crown size={isCompact ? 12 : 16} strokeWidth={2.5} />
-          </span>
-        )}
-      </div>
+      <TribeAvatar
+        tribeName={tribeName}
+        imageUrl={imageUrl}
+        tribeId={tribeId}
+        isCompact={isCompact}
+        isDeleted={isDeleted}
+      />
       <div style={{ flex: isCompact ? '0 1 auto' : 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
         <div className="tribe-card-name truncate">
           {clickable ? (
@@ -219,7 +219,7 @@ export default function TribeMinimalCard({
         </div>
       </div>
 
-      {matchingCardsCount > 0 && (
+      {matchingCardsCount > 0 && !isDeleted && (
         <div
           className="actor-chip-card-stack"
           onClick={clickable ? handleClick : undefined}
@@ -262,7 +262,7 @@ export default function TribeMinimalCard({
           <TRexSkullIcon className="badge-fossil-icon" />
         </span>
       )}
-      {!isCompact && showMemoryMapBtn && (
+      {!isCompact && showMemoryMapBtn && !isDeleted && (
         <button
           type="button"
           className="actor-chip-hier-btn"
@@ -273,7 +273,7 @@ export default function TribeMinimalCard({
           <Brain size={12} />
         </button>
       )}
-      {!isCompact && isMyTribe && showEditBtn && !isDormantTribe && (
+      {!isCompact && isMyTribe && showEditBtn && !isDormantTribe && !isDeleted && (
         <button
           type="button"
           className="actor-chip-hier-btn"
@@ -284,7 +284,7 @@ export default function TribeMinimalCard({
           <Edit2 size={12} />
         </button>
       )}
-      {showPoint && !isCompact && tribePoint != null && (
+      {showPoint && !isCompact && tribePoint != null && !isDeleted && (
         <span
           className="tribe-card-points-badge"
           style={{

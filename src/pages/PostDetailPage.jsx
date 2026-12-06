@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
@@ -11,10 +11,13 @@ import EntryDraft from '../components/content/EntryDraft'
 import BackButton from '../components/common/BackButton'
 import PaginationSelect, { PaginationTotal } from '../components/common/PaginationSelect'
 import useAuthStore from '../store/authStore'
+import useThemeStore from '../store/themeStore'
 import useDevLog from '../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import { getQueryErrorMessage } from '../utils/errorHelper'
 import useDocumentTitle from '../hooks/useDocumentTitle'
+import AdSenseSlot from '../components/common/AdSenseSlot'
+import { ADSENSE_SLOTS, POST_ENTRIES_AD_MIN_FOR_ONE, POST_ENTRIES_AD_MIN_FOR_TWO } from '../config/ads'
 
 export default function PostDetailPage() {
   const [searchParams] = useSearchParams()
@@ -24,6 +27,9 @@ export default function PostDetailPage() {
   const { isLoggedIn } = useAuthStore()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const isDarkMode = useThemeStore((s) => s.isDarkMode)
+  // Mod değişince key değiştiği için reklam yeni birimle yeniden yüklenir
+  const inArticleAdSlot = ADSENSE_SLOTS.postEntriesInArticle[isDarkMode ? 'dark' : 'light']
 
   // Eğer prop olarak postId gelmediyse (initial view), en trend postu getir
   const { data: trendingData, isLoading: isTrendingLoading } = useQuery({
@@ -42,10 +48,19 @@ export default function PostDetailPage() {
 
   useDocumentTitle(postData?.title)
 
-  const [page, setPage] = useState(1)
+  const rawPageParam = searchParams.get('page')
+  const parsePageParam = (val) => {
+    const parsed = parseInt(val, 10)
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1
+  }
+  const [page, setPage] = useState(() => parsePageParam(rawPageParam))
 
-  // Backend'den perPage gelmediği için, page=1'deki data uzunluğuna bakarak limiti çıkarıyoruz.
-  const [inferredPerPage, setInferredPerPage] = useState(20)
+  useEffect(() => {
+    setPage(parsePageParam(rawPageParam))
+  }, [postId, rawPageParam])
+
+  // Backend'de LoadPostEntryModules sayfa başına sabit 16 ana entry getirir.
+  const inferredPerPage = 16
 
   const {
     data: entriesData,
@@ -54,21 +69,20 @@ export default function PostDetailPage() {
   } = useQuery({
     queryKey: ['post-entries', postId, page],
     queryFn: () =>
-      contentItemApi.getPostEntries(postId, page).then((r) => {
-        const data = r.data?.data || []
-        // Sadece 1. sayfadayken ve toplam entry sayısından az eleman gelmişse, bu tam sayfa kapasitesidir.
-        if (page === 1 && postData && postData.entryCount > data.length && data.length > 0) {
-          setInferredPerPage(data.length)
-        }
-        return data
-      }),
+      contentItemApi.getPostEntries(postId, page).then((r) => r.data?.data || []),
     enabled: !!postId && !!postData,
   })
 
   const totalPages = Math.max(
     1,
-    Math.ceil((postData?.entryCount || 0) / inferredPerPage)
+    Math.ceil((postData?.rootEntryCount || 0) / inferredPerPage)
   )
+
+  useEffect(() => {
+    if (postData && page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [postData, page, totalPages])
 
   const defaultExpandedEntryIds = useMemo(() => {
     const withReplies = (Array.isArray(entriesData) ? entriesData : []).filter(
@@ -116,7 +130,7 @@ export default function PostDetailPage() {
     )
   }
 
-  const paginationControls = postData.entryCount > inferredPerPage ? (
+  const paginationControls = postData.rootEntryCount > inferredPerPage ? (
     <div className="pagination-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
       <button
         className="btn btn-outline btn-sm pagination-arrow"
@@ -205,7 +219,7 @@ export default function PostDetailPage() {
             borderBottom: '1px solid var(--color-border)',
           }}
         >
-          <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>
+          <h3 className="section-divider-title" style={{ margin: 0 }}>
             {t('post.comments')} ({postData.entryCount ?? 0})
           </h3>
           {paginationControls}
@@ -216,16 +230,44 @@ export default function PostDetailPage() {
             {t('post.be_first_to_comment')}
           </p>
         ) : (
-          entriesData.map((entry) => (
-            <ContextualEntryThread
-              key={entry.contentItemId}
-              entryDto={entry}
-              readMode="parentToChild"
-              hideRootPost={true}
-              queryKey={['post-entries', postId, page]}
-              defaultExpandedEntryIds={defaultExpandedEntryIds}
-            />
-          ))
+          entriesData.map((entry, index) => {
+            // Sayfadaki entry sayısına göre 0/1/2 in-article reklam; reklam, sırası adPositions'ta
+            // olan entry'den sonra gelir (son entry'den sonra asla)
+            const count = entriesData.length
+            // Uzun sayfada ikinci reklam her zaman değil: ihtimal entry sayısıyla artar
+            // (10 entry → %25, 16 entry (dolu sayfa) → %75). Zar sayfa kimliğinden (postId + page)
+            // türetilir; aynı sayfa her açılışta aynı sonucu verir.
+            const pageSeed = [...`${postId}:${page}`].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)
+            const secondAdChance = 0.25 + (0.5 * (count - POST_ENTRIES_AD_MIN_FOR_TWO)) / (16 - POST_ENTRIES_AD_MIN_FOR_TWO)
+            const hasSecondAd = count >= POST_ENTRIES_AD_MIN_FOR_TWO && (pageSeed % 1000) / 1000 < secondAdChance
+            const adPositions =
+              hasSecondAd
+                ? [Math.round(count / 3), Math.round((2 * count) / 3)]
+                : count >= POST_ENTRIES_AD_MIN_FOR_ONE
+                  ? [Math.floor(count / 2)]
+                  : []
+            const showAd = adPositions.includes(index + 1)
+            return (
+              <Fragment key={entry.contentItemId}>
+                <ContextualEntryThread
+                  entryDto={entry}
+                  readMode="parentToChild"
+                  hideRootPost={true}
+                  queryKey={['post-entries', postId, page]}
+                  defaultExpandedEntryIds={defaultExpandedEntryIds}
+                />
+                {showAd && (
+                  <AdSenseSlot
+                    key={inArticleAdSlot}
+                    slot={inArticleAdSlot}
+                    layout="in-article"
+                    minHeight={200}
+                    className="card mobile-band"
+                  />
+                )}
+              </Fragment>
+            )
+          })
         )}
 
         {paginationControls && (

@@ -3,7 +3,6 @@ import {
   X,
   Sliders,
   Bot as BotIcon,
-  Activity,
   Brain,
   Users,
   ShieldCheck,
@@ -237,7 +236,7 @@ export default function ProfileModifiersModal({ profile, isOpen, onClose }) {
 
   return (
     <ModalPortal>
-      <div className="modal-overlay" onClick={onClose} style={{ zIndex: 100 }}>
+      <div className="modal-overlay modal-overlay--tall" onClick={onClose} style={{ zIndex: 100 }}>
       <div
         className="modal-box"
         onClick={(e) => e.stopPropagation()}
@@ -766,8 +765,8 @@ export default function ProfileModifiersModal({ profile, isOpen, onClose }) {
                   <div className="profile-mod-value" style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>
                     {profile.lockedAssignmentCount ?? 0} /{' '}
                     {isBot
-                      ? (profile.botSettings?.cardAssignmentLockLimit || (2 + stepBonus))
-                      : (profile.userSettings?.cardAssignmentLockLimit || (2 + stepBonus + (isPremiumUser ? 4 : 0)))}
+                      ? (profile.botSettings?.cardAssignmentLockLimit || (6 + stepBonus))
+                      : (profile.userSettings?.cardAssignmentLockLimit || (6 + stepBonus + (isPremiumUser ? 4 : 0)))}
                   </div>
                   {renderCaret(activeBubble === 'assignmentLock')}
                 </div>
@@ -775,7 +774,7 @@ export default function ProfileModifiersModal({ profile, isOpen, onClose }) {
 
               {activeBubble === 'assignmentLock' &&
                 renderModifierBubble({
-                  baseValue: '2',
+                  baseValue: '6',
                   modifiers: [
                     { label: `${t('profile.grade')} ${gradeLabel}`, value: `+${stepBonus}`, color: gradeColor },
                     ...(isUser
@@ -790,8 +789,8 @@ export default function ProfileModifiersModal({ profile, isOpen, onClose }) {
                   ],
                   totalValue: `${
                     isBot
-                      ? (profile.botSettings?.cardAssignmentLockLimit || (2 + stepBonus))
-                      : (profile.userSettings?.cardAssignmentLockLimit || (2 + stepBonus + (isPremiumUser ? 4 : 0)))
+                      ? (profile.botSettings?.cardAssignmentLockLimit || (6 + stepBonus))
+                      : (profile.userSettings?.cardAssignmentLockLimit || (6 + stepBonus + (isPremiumUser ? 4 : 0)))
                   }`,
                 })}
             </div>
@@ -953,37 +952,6 @@ export default function ProfileModifiersModal({ profile, isOpen, onClose }) {
                   ],
                   totalValue: `+%${Math.round(((isTribe ? profile.cardInheritanceModifier : profile.botSettings?.cardInheritanceModifier) || 0) * 100)}`,
                 })}
-            </div>
-          )}
-
-          {/* 9. Bot: Günlük Operasyon Sayısı (En Altta) */}
-          {isBot && profile.botSettings?.dailyBotOperationCount !== undefined && (
-            <div
-              style={{
-                order: 6,
-                padding: '12px 16px',
-                borderRadius: 12,
-                background: 'transparent',
-                border: '1px solid var(--color-border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Activity size={22} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                    {t('profile.daily_bot_operations')}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-                    {t('profile.daily_bot_operations_desc')}
-                  </div>
-                </div>
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                {'1-5'}
-              </div>
             </div>
           )}
 

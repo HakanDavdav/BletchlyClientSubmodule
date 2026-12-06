@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Pencil, Trash2, MessageSquare, Smile, CirclePlus, CircleMinus, Brain, Star } from 'lucide-react'
+import { Pencil, Trash2, MessageSquare, Smile, CirclePlus, CircleMinus, Brain, Star, Loader2 } from 'lucide-react'
+import DeepSeekLogo from '../common/icons/DeepSeekLogo'
 import SynapseBrainIcon from '../common/SynapseBrainIcon'
 import { getShortTimeAgo } from '../../utils/formatTime'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -8,6 +9,7 @@ import ActorMinimalCard from '../actor/ActorMinimalCard'
 import ReactionButton from './ReactionButton'
 import LikeListModal from './LikeListModal'
 import EntryDraft from './EntryDraft'
+import MentionText from './mention/MentionText'
 import { contentItemApi } from '../../api/contentItemApi'
 import useAuthStore from '../../store/authStore'
 import useUIStore from '../../store/uiStore'
@@ -45,6 +47,9 @@ export default function EntryCard({
   defaultExpandedEntryIds = null,
   triggeredNodeIds = null,
   title = null,
+  translatedContent = null,
+  translationSourceLanguage = null,
+  mentions = null,
 }) {
   useDevLog('EntryCard', arguments[0] || {})
   const [showReplyDraft, setShowReplyDraft] = useState(false)
@@ -57,14 +62,75 @@ export default function EntryCard({
   const loggedInActorId = useAuthStore((s) => s.actorId)
   const [isEditing, setIsEditing] = useState(false)
   const [localContent, setLocalContent] = useState(content)
+  const [localMentions, setLocalMentions] = useState(mentions)
   const queryClient = useQueryClient()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { isFavourite, isPending: isFavouritePending, toggleFavourite } = useFavourite(contentItemId)
+
+  const targetLanguage = (i18n.resolvedLanguage || i18n.language || 'en').split('-')[0].toLowerCase()
+  const buildPreTranslated = () =>
+    translatedContent
+      ? { content: translatedContent, detectedLanguage: translationSourceLanguage }
+      : null
+  const [translatedData, setTranslatedData] = useState(buildPreTranslated)
+  const [showOriginal, setShowOriginal] = useState(false)
+  const [isTranslating, setIsTranslating] = useState(false)
+
+  useEffect(() => {
+    setTranslatedData(buildPreTranslated())
+    setShowOriginal(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [content, localContent, targetLanguage, translatedContent])
+
+  const getLanguageName = (code) => {
+    if (!code) return ''
+    try {
+      const locale = i18n.resolvedLanguage || i18n.language || 'en'
+      return new Intl.DisplayNames([locale], { type: 'language' }).of(code) || code
+    } catch {
+      return code
+    }
+  }
+
+  const handleTranslate = async () => {
+    if (isTranslating) return
+    if (translatedData) {
+      setShowOriginal((prev) => !prev)
+      return
+    }
+
+    setIsTranslating(true)
+    try {
+      const res = await contentItemApi.translateEntry(contentItemId, targetLanguage)
+      const data = res.data?.data
+      if (!data) {
+        toast.error(t('translation.failed'))
+        return
+      }
+      if (data.detectedLanguage && data.detectedLanguage === targetLanguage) {
+        toast(t('translation.same_language'))
+        return
+      }
+      setTranslatedData(data)
+      setShowOriginal(false)
+    } catch {
+      toast.error(t('translation.failed'))
+    } finally {
+      setIsTranslating(false)
+    }
+  }
+
+  const isTranslatedView = Boolean(translatedData && !showOriginal)
+  const displayContent = isTranslatedView ? (translatedData.content ?? localContent) : localContent
 
   useEffect(() => {
     setLocalContent(content)
   }, [content])
+
+  useEffect(() => {
+    setLocalMentions(mentions)
+  }, [mentions])
 
   useEffect(() => {
     if (defaultExpandedEntryIds?.has(contentItemId)) setIsExpanded(true)
@@ -99,6 +165,10 @@ export default function EntryCard({
     meta: { showErrorToast: true },
     onSuccess: () => {
       if (queryKey) queryClient.invalidateQueries({ queryKey })
+      if (Array.isArray(queryKey) && queryKey[0] === 'post-entries' && queryKey[1]) {
+        queryClient.invalidateQueries({ queryKey: ['post', queryKey[1]] })
+      }
+      queryClient.invalidateQueries({ queryKey: ['entryEntries'] })
       if (onDelete) onDelete()
     },
   })
@@ -173,22 +243,68 @@ export default function EntryCard({
           </span>
         </div>
 
+        {!isEditing && !isDeletedEntry && localContent && (
+          <div className="translation-hint">
+            <DeepSeekLogo size={12} className="translation-hint__icon" aria-hidden="true" />
+            {isTranslatedView ? (
+              <>
+                {translatedData.detectedLanguage && (
+                  <span>
+                    {t('translation.translated_from', {
+                      language: getLanguageName(translatedData.detectedLanguage),
+                    })}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="translation-hint__action"
+                  onClick={handleTranslate}
+                >
+                  {t('translation.show_original')}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="translation-hint__action"
+                onClick={handleTranslate}
+                disabled={isTranslating}
+              >
+                {isTranslating ? (
+                  <>
+                    <Loader2 size={12} className="translation-hint__spinner" />
+                    {t('translation.translating')}
+                  </>
+                ) : (
+                  t('translation.show_translation')
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Content */}
         {isEditing ? (
           <div style={{ marginTop: 8, marginBottom: 8 }}>
             <EntryDraft
               editContentItemId={contentItemId}
               initialContent={localContent}
-              onSuccess={(newContent) => {
+              initialMentions={localMentions}
+              onSuccess={(newContent, newMentions) => {
                 setIsEditing(false)
                 setLocalContent(newContent)
+                setLocalMentions(newMentions)
+                setTranslatedData(null)
+                setShowOriginal(false)
                 if (queryKey) queryClient.invalidateQueries({ queryKey })
               }}
               onCancel={() => setIsEditing(false)}
             />
           </div>
         ) : (
-          <p className="entry-card-content">{localContent || '—'}</p>
+          <div className="entry-card-content">
+            {displayContent ? <MentionText text={displayContent} mentions={localMentions} /> : '—'}
+          </div>
         )}
 
         {/* Footer */}
@@ -313,10 +429,16 @@ export default function EntryCard({
                 <Pencil size={13} />
               </button>
               <button
+                type="button"
                 className="btn-icon"
-                style={{ color: 'var(--color-error)' }}
+                disabled={deleteMutation.isPending}
+                style={{
+                  color: 'var(--color-error)',
+                  opacity: deleteMutation.isPending ? 0.5 : 1,
+                }}
                 onClick={(e) => {
                   e.stopPropagation()
+                  if (deleteMutation.isPending) return
                   deleteMutation.mutate()
                 }}
                 aria-label={t('action.delete')}
@@ -359,6 +481,9 @@ export default function EntryCard({
               onSuccess={() => {
                 setShowReplyDraft(false)
                 if (queryKey) queryClient.invalidateQueries({ queryKey })
+                if (Array.isArray(queryKey) && queryKey[0] === 'post-entries' && queryKey[1]) {
+                  queryClient.invalidateQueries({ queryKey: ['post', queryKey[1]] })
+                }
                 queryClient.invalidateQueries({ queryKey: ['entryEntries', contentItemId] })
                 // Otomatik olarak yanıtları genişlet
                 setIsExpanded(true)

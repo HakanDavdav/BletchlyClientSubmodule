@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { DropdownCaret, DropdownOption, DropdownPanel } from '../common/Dropdown'
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
 import { PenSquare, Flame, Clock8, ThumbsUp, Skull, PackageOpen } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -16,7 +17,7 @@ import useAuthStore from '../../store/authStore'
 import useUIStore from '../../store/uiStore'
 import useDevLog from '../../utils/useDevLog'
 import { TopicTypes } from '../../constants/TopicTypes'
-import { TopicColors } from '../../constants/enums'
+import { TopicFilterDropdownContent } from '../topic/TopicTag'
 import { useTranslation } from 'react-i18next'
 import { useHorizontalScrollIndicator } from '../../hooks/useHorizontalScrollIndicator'
 
@@ -36,12 +37,30 @@ export default function LeftPanel() {
   } = useUIStore()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const lastCountRef = useRef(-1)
   const [isMobileTopicOpen, setIsMobileTopicOpen] = useState(false)
   const [mobileTopicPos, setMobileTopicPos] = useState(null)
+  const [draftMobileTopic, setDraftMobileTopic] = useState(activeLeftTopicType)
+  const draftMobileTopicRef = useRef(activeLeftTopicType)
+  const isMobileTopicOpenRef = useRef(false)
   const mobileTopicBtnRef = useRef(null)
   const mobileTopicPanelRef = useRef(null)
   const [cacheTabsRef, cacheTabsScroll] = useHorizontalScrollIndicator([])
+
+  const closeMobileTopics = React.useCallback(
+    (commit = true) => {
+      if (!isMobileTopicOpenRef.current) return
+      isMobileTopicOpenRef.current = false
+      setIsMobileTopicOpen(false)
+      setMobileTopicPos(null)
+      if (!commit) return
+      const next = draftMobileTopicRef.current ?? null
+      if (next !== activeLeftTopicType || (next != null && activeLeftCacheType !== 'topicPopular')) {
+        setActiveLeftTopicType(next)
+        setActiveLeftCacheType(next ? 'topicPopular' : 'trending')
+      }
+    },
+    [activeLeftTopicType, activeLeftCacheType, setActiveLeftTopicType, setActiveLeftCacheType]
+  )
 
   // Sekmelerde yatay kaydırma yaparken dokunma jestinin sol çekmeceye (drawer swipe)
   // yayılmasını engelleyerek çekmecenin sürüklenmesini önle
@@ -65,26 +84,33 @@ export default function LeftPanel() {
 
   useEffect(() => {
     const handleOutside = (event) => {
+      if (!isMobileTopicOpenRef.current) return
       if (
         mobileTopicBtnRef.current &&
         !mobileTopicBtnRef.current.contains(event.target) &&
         !mobileTopicPanelRef.current?.contains(event.target)
       ) {
-        setIsMobileTopicOpen(false)
-        setMobileTopicPos(null)
+        const clickedSortTab = Boolean(event.target?.closest?.('.left-cache-tabs'))
+        closeMobileTopics(!clickedSortTab)
+      }
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && isMobileTopicOpenRef.current) {
+        closeMobileTopics(true)
       }
     }
     const handleResize = () => {
-      setIsMobileTopicOpen(false)
-      setMobileTopicPos(null)
+      closeMobileTopics(true)
     }
     document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKeyDown)
     window.addEventListener('resize', handleResize)
     return () => {
       document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('resize', handleResize)
     }
-  }, [])
+  }, [closeMobileTopics])
 
   // ─── Cache Widgets ────────────────────────────────────────────────────────
   const { data: recentPosts } = useQuery({
@@ -148,15 +174,42 @@ export default function LeftPanel() {
     queryKey: ['activities-unread'],
     queryFn: () => actorApi.getUnreadActivityCount().then((r) => r.data?.data ?? 0),
     enabled: isLoggedIn,
-    refetchInterval: 60_000,
+    staleTime: Infinity,
   })
+
+  // Okunmamış aktivite sayısına göre gerekli sayfa sayısını (her sayfada 10 eleman) paralel çeker
+  const syncActivities = React.useCallback(
+    async (count = unreadCount) => {
+      if (!actorId) return
+      const targetPages = Math.max(1, Math.min(5, Math.ceil((count || 0) / 10)))
+      const pageNumbers = Array.from({ length: targetPages }, (_, i) => i + 1)
+      const responses = await Promise.all(
+        pageNumbers.map((p) => actorApi.getActivities(actorId, p))
+      )
+      const pages = responses.map((res) => res.data?.data || [])
+      queryClient.setQueryData(['activities', actorId], {
+        pages,
+        pageParams: pageNumbers,
+      })
+    },
+    [actorId, unreadCount, queryClient]
+  )
 
   const markReadMutation = useMutation({
     mutationFn: (ids) => actorApi.markActivitiesRead(ids),
     meta: { showErrorToast: true },
-    onSuccess: () => {
-      queryClient.invalidateQueries(['activities'])
-      queryClient.invalidateQueries(['activities-unread'])
+    onSuccess: (_, ids) => {
+      queryClient.setQueryData(['activities', actorId], (oldData) => {
+        if (!oldData?.pages) return oldData
+        const idSet = new Set(ids || [])
+        return {
+          ...oldData,
+          pages: oldData.pages.map((page) =>
+            page.map((item) => (idSet.has(item.activityId) ? { ...item, isRead: true } : item))
+          ),
+        }
+      })
+      queryClient.setQueryData(['activities-unread'], 0)
     },
   })
 
@@ -164,51 +217,62 @@ export default function LeftPanel() {
     mutationFn: () => actorApi.markAllActivitiesRead(),
     meta: { showErrorToast: true },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.invalidateQueries({ queryKey: ['activities-unread'] })
+      queryClient.setQueryData(['activities', actorId], (oldData) => {
+        if (!oldData?.pages) return oldData
+        return {
+          ...oldData,
+          pages: oldData.pages.map((page) =>
+            page.map((item) => ({ ...item, isRead: true }))
+          ),
+        }
+      })
+      queryClient.setQueryData(['activities-unread'], 0)
     },
   })
 
+  // Dropdown açıkken yeni okunmamış aktivite gelirse sayfaları güncelle
+  useEffect(() => {
+    if (isActivitiesExpanded && (unreadCount ?? 0) > 0) {
+      syncActivities(unreadCount)
+    }
+  }, [isActivitiesExpanded, unreadCount, syncActivities])
+
   // Panel açıldığında veya yeni veri yüklendiğinde, ekrandaki tüm okumadığımız aktiviteleri otomatik okundu işaretle
   useEffect(() => {
-    if (isActivitiesExpanded && activities?.length > 0) {
+    if (isActivitiesExpanded && activities?.length > 0 && !markReadMutation.isPending) {
       const unreadIds = activities.filter((a) => !a.isRead).map((a) => a.activityId)
 
       if (unreadIds.length > 0) {
         markReadMutation.mutate(unreadIds)
       }
     }
-  }, [isActivitiesExpanded, activities])
+  }, [isActivitiesExpanded, activities, markReadMutation.isPending])
 
   const activeTopicLabel = React.useMemo(() => {
     const topic = TopicTypes.find((item) => item.value === activeLeftTopicType)
     return topic ? t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label) : ''
   }, [activeLeftTopicType, t])
 
-  const handleTopicChange = (value) => {
-    const numericValue = value ? Number(value) : null
-    setActiveLeftTopicType(numericValue)
-    setActiveLeftCacheType(numericValue ? 'topicPopular' : 'trending')
-  }
-
   const toggleMobileTopics = (event) => {
     event.stopPropagation()
+    if (isMobileTopicOpenRef.current) {
+      closeMobileTopics(true)
+      return
+    }
     const rect = event.currentTarget.getBoundingClientRect()
     const panelWidth = Math.min(320, window.innerWidth - 16)
     const left = Math.min(window.innerWidth - panelWidth - 8, Math.max(8, rect.right - panelWidth))
+    draftMobileTopicRef.current = activeLeftTopicType
+    setDraftMobileTopic(activeLeftTopicType)
+    isMobileTopicOpenRef.current = true
     setMobileTopicPos({ top: rect.bottom + 6, left, width: panelWidth })
-    setIsMobileTopicOpen((value) => !value)
+    setIsMobileTopicOpen(true)
   }
 
   const handleToggleActivities = () => {
     if (!isActivitiesExpanded) {
-      if (lastCountRef.current !== unreadCount) {
-        queryClient.invalidateQueries({ queryKey: ['activities'] })
-        lastCountRef.current = unreadCount
-      }
-    } else {
-      // Menü kapanırken güncel sayıyı (genelde 0 olur okunduğu için) kaydedelim
-      lastCountRef.current = unreadCount
+      // Dropdown açılırken her zaman güncel verileri ve gerekiyorsa unreadCount kadar sayfayı yükle
+      syncActivities(unreadCount)
     }
     toggleActivities()
   }
@@ -611,78 +675,37 @@ export default function LeftPanel() {
         </button>
       </div>
 
-      {isMobileTopicOpen && mobileTopicPos && createPortal(
-        <div
+      {createPortal(
+        <DropdownPanel
+          open={Boolean(isMobileTopicOpen && mobileTopicPos)}
           ref={mobileTopicPanelRef}
           role="menu"
           style={{
             position: 'fixed',
-            top: mobileTopicPos.top,
-            left: mobileTopicPos.left,
-            width: mobileTopicPos.width,
-            maxHeight: 'min(360px, 60vh)',
+            top: mobileTopicPos?.top,
+            left: mobileTopicPos?.left,
+            width: mobileTopicPos?.width,
+            maxHeight: 'min(420px, 65vh)',
             overflowY: 'auto',
-            background: 'var(--color-bg)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 12,
-            boxShadow: 'var(--shadow-lg)',
-            padding: 8,
+            padding: 10,
             zIndex: 500,
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 6,
           }}
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              handleTopicChange('')
-              setIsMobileTopicOpen(false)
-              setMobileTopicPos(null)
+          <TopicFilterDropdownContent
+            selectedValue={draftMobileTopic}
+            roleItem="menuitem"
+            onSelect={(topic) => {
+              const next = topic.value
+              draftMobileTopicRef.current = next
+              setDraftMobileTopic(next)
             }}
-            style={{
-              padding: '5px 14px',
-              borderRadius: 20,
-              fontSize: 13,
-              fontWeight: activeLeftTopicType == null ? 600 : 500,
-              cursor: 'pointer',
-              background: activeLeftTopicType == null ? 'var(--color-primary)' : 'transparent',
-              color: activeLeftTopicType == null ? '#fff' : 'var(--color-text-secondary)',
-              border: `1px solid ${activeLeftTopicType == null ? 'var(--color-primary)' : 'var(--color-border)'}`,
+            onClearAll={() => {
+              draftMobileTopicRef.current = null
+              setDraftMobileTopic(null)
             }}
-          >
-            {t('sort.all_topics')}
-          </button>
-          {TopicTypes.map((topic) => {
-            const color = TopicColors[topic.value] || 'var(--color-primary)'
-            const isSelected = activeLeftTopicType === topic.value
-            return (
-              <button
-                key={topic.value}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  handleTopicChange(String(topic.value))
-                  setIsMobileTopicOpen(false)
-                  setMobileTopicPos(null)
-                }}
-                style={{
-                  padding: '5px 14px',
-                  borderRadius: 20,
-                  fontSize: 13,
-                  fontWeight: isSelected ? 600 : 500,
-                  cursor: 'pointer',
-                  background: isSelected ? color : `${color}18`,
-                  color: isSelected ? '#fff' : color,
-                  border: `1px solid ${isSelected ? color : `${color}55`}`,
-                }}
-              >
-                {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-              </button>
-            )
-          })}
-        </div>,
+            allLabel={t('sort.all_topics')}
+          />
+        </DropdownPanel>,
         document.body
       )}
 
@@ -691,7 +714,7 @@ export default function LeftPanel() {
         <CacheWidget title={t('sort.new')} items={recentPosts} type="post" />
       )}
       {activeLeftCacheType === 'trending' && (
-        <CacheWidget title={t('sort.popular')} items={trendingPosts} type="post" />
+        <CacheWidget title={t('sort.popular')} items={trendingPosts} type="post" openPenultimatePage />
       )}
       {activeLeftCacheType === 'mostLiked' && (
         <CacheWidget title={t('sort.best')} items={mostLikedEntries} type="entry" />
@@ -709,6 +732,7 @@ export default function LeftPanel() {
           title={`${t('sort.popular')}${activeTopicLabel ? ` • ${activeTopicLabel}` : ''}`}
           items={topicPopularPosts}
           type="post"
+          openPenultimatePage
         />
       )}
 
@@ -757,7 +781,7 @@ export default function LeftPanel() {
 
 // ─── Cache Widget sub-component ───────────────────────────────────────────────
 
-function CacheWidget({ title, items, type }) {
+function CacheWidget({ title, items, type, openPenultimatePage = false }) {
   const [limit, setLimit] = useState(25)
   const { t } = useTranslation()
 
@@ -802,7 +826,7 @@ function CacheWidget({ title, items, type }) {
             .slice(0, limit)
             .map((item) =>
               type === 'post' ? (
-                <PostMinimalCard key={item.contentItemId} {...item} />
+                <PostMinimalCard key={item.contentItemId} {...item} openPenultimatePage={openPenultimatePage} />
               ) : (
                 <EntryMinimalCard key={item.contentItemId} {...item} />
               )
@@ -853,77 +877,37 @@ function LimitDropdown({ limit, onChange, maxItems, t }) {
         }}
       >
         {limit}
-        <span
-          aria-hidden="true"
-          style={{
-            fontSize: 8,
-            color: 'var(--color-text-muted)',
-            transform: open ? 'rotate(180deg)' : 'none',
-            transition: 'transform var(--transition-fast)',
-            display: 'inline-block',
-          }}
-        >
-          ▼
-        </span>
+        <DropdownCaret open={open} />
       </button>
-      {open && (
-        <div
-          role="listbox"
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 6px)',
-            right: 0,
-            background: 'var(--color-bg)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 12,
-            padding: 6,
-            zIndex: 100,
-            minWidth: 64,
-            boxShadow: 'var(--shadow-lg)',
-          }}
-        >
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              onClick={() => {
-                onChange(opt.value)
-                setOpen(false)
-              }}
-              onMouseDown={(e) => e.preventDefault()}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '100%',
-                background:
-                  opt.value === limit
-                    ? 'color-mix(in srgb, var(--color-primary) 12%, transparent)'
-                    : 'transparent',
-                border: 'none',
-                color: opt.value === limit ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                fontSize: 12,
-                fontWeight: opt.value === limit ? 700 : 500,
-                padding: '6px 10px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                textAlign: 'center',
-                fontFamily: 'inherit',
-                lineHeight: 1.2,
-                outline: 'none',
-                transition: 'background 0.15s',
-              }}
-              onMouseEnter={(e) => {
-                if (opt.value !== limit) e.currentTarget.style.background = 'var(--color-surface-2)'
-              }}
-              onMouseLeave={(e) => {
-                if (opt.value !== limit) e.currentTarget.style.background = 'transparent'
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <DropdownPanel
+        open={open}
+        role="listbox"
+        style={{
+        position: 'absolute',
+        top: '100%',
+        right: 0,
+        marginTop: 4,
+        zIndex: 100,
+        minWidth: 64,
+        }}
+      >
+        {options.map((opt) => (
+          <DropdownOption
+            key={opt.value}
+            role="option"
+            aria-selected={opt.value === limit}
+            active={opt.value === limit}
+            onClick={() => {
+              onChange(opt.value)
+              setOpen(false)
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+            style={{ justifyContent: 'center' }}
+          >
+            {opt.label}
+          </DropdownOption>
+        ))}
+      </DropdownPanel>
     </div>
   )
 }

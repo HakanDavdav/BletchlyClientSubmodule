@@ -55,15 +55,17 @@ import ActorAvatar from '../actor/ActorAvatar'
 import { UserCapabilities } from '../../constants/enums'
 import { trackBeginCheckout } from '../../utils/analytics'
 import { formatDate, formatDateLong } from '../../utils/formatDate'
+import { mentionsToPlainText } from '../content/mention/mentionUtils'
 import {
   WelcomeAmbience,
   MemoryMapAmbience,
   AmbientBots,
   RainbowCardsAmbience,
 } from './ambiances'
-const PREMIUM_MEDIA_BASE = '/media/static/premium/v1'
+import { resolveBackendUrl } from '../../utils/apiUrl'
+const PREMIUM_MEDIA_BASE = resolveBackendUrl('/media/static/premium/v1')
 
-export function FramedThemeIcon({ type, size = 20 }) {
+export function FramedThemeIcon({ type, isLocked = false, size = 20 }) {
   return (
     <svg
       width={size}
@@ -77,7 +79,7 @@ export function FramedThemeIcon({ type, size = 20 }) {
       style={{ display: 'block', overflow: 'visible' }}
     >
       <rect x="1.5" y="1.5" width="21" height="21" rx="4.5" strokeWidth="1.6" />
-      <g transform="translate(3.6, 3.6) scale(0.7)">
+      <g transform="translate(3.6, 3.6) scale(0.7)" opacity={isLocked ? 0.65 : 1}>
         {type === 'brain' && (
           <>
             <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
@@ -118,6 +120,17 @@ export function FramedThemeIcon({ type, size = 20 }) {
           </>
         )}
       </g>
+      {isLocked && (
+        <line
+          x1="2.5"
+          y1="21.5"
+          x2="21.5"
+          y2="2.5"
+          stroke="var(--color-warning)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      )}
     </svg>
   )
 }
@@ -477,7 +490,9 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
       ? {
           ...userProfile,
           profileName: userProfile.profileName || 'Bletchly Member',
-          bio: userProfile.bio || t('profile.no_bio'),
+          bio: userProfile.bio
+            ? mentionsToPlainText(userProfile.bio, userProfile.bioMentions, t('mention.deleted'))
+            : t('profile.no_bio'),
           actorPoint: userProfile.actorPoint ?? 0,
           likeCount: userProfile.likeCount ?? 0,
           followerCount: userProfile.followerCount ?? 0,
@@ -899,7 +914,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   <span
                     style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}
                   >
-                    Stripe Checkout
+                    Polar
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
                     {subStatus?.stripeSubscriptionId
@@ -1791,6 +1806,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
                 {/* Presentation Row: Left Emblems Group <---> Center Slider <---> Right Emblems Group */}
                 <div
+                  className="premium-memory-presentation-row"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1834,6 +1850,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
                   {/* Center Slider */}
                   <div
+                    className="premium-memory-presentation-slider"
                     style={{
                       flex: 1,
                       minWidth: 80,
@@ -2049,32 +2066,25 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   gap: 10,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                  <AlertTriangle
-                    size={18}
-                    color="var(--color-danger, #ef4444)"
-                    style={{ flexShrink: 0, marginTop: 2 }}
-                  />
-                  <div>
-                    <div
-                      style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}
-                    >
-                      {t(
-                        'premium.cancel_confirm_title'
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: 'var(--color-text-muted)',
-                        marginTop: 2,
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      {t(
-                        'premium.cancel_confirm_desc'
-                      )}
-                    </div>
+                <div>
+                  <div
+                    style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}
+                  >
+                    {t(
+                      'premium.cancel_confirm_title'
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--color-text-muted)',
+                      marginTop: 2,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {t(
+                      'premium.cancel_confirm_desc'
+                    )}
                   </div>
                 </div>
 
@@ -2204,51 +2214,45 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
             /* STANDART CHECKOUT FOOTER (PREMIUM OLMAYANLAR İÇİN)                        */
             /* ========================================================================= */
             <>
-              <button
-                type="button"
-                className="btn"
+              <div
+                title={t('premium.unavailable_right_now')}
                 style={{
                   width: '100%',
-                  padding: '12px 20px',
-                  borderRadius: 12,
-                  fontSize: 15,
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  color: '#FFFFFF',
-                  background:
-                    'linear-gradient(135deg, var(--color-primary-hover) 0%, var(--color-primary) 50%, var(--color-primary-gradient-end) 100%)',
-                  boxShadow: '0 4px 14px 0 var(--color-primary-shadow)',
-                  border: 'none',
-                  cursor: isLoading ? 'not-allowed' : 'pointer',
-                  transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                  cursor: 'not-allowed',
                 }}
-                onMouseEnter={(e) => {
-                  if (!isLoading) {
-                    e.currentTarget.style.transform = 'translateY(-1.5px)'
-                    e.currentTarget.style.boxShadow = '0 6px 18px 0 var(--color-primary-shadow)'
-                    e.currentTarget.style.filter = 'brightness(1.05)'
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isLoading) {
-                    e.currentTarget.style.transform = 'translateY(0)'
-                    e.currentTarget.style.boxShadow = '0 4px 14px 0 var(--color-primary-shadow)'
-                    e.currentTarget.style.filter = 'none'
-                  }
-                }}
-                disabled={isLoading}
-                onClick={handleCheckout}
               >
-                {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Crown size={18} />}
-                {isLoading
-                  ? t('common.loading')
-                  : billingCycle === 'annual'
+                <button
+                  type="button"
+                  className="btn"
+                  title={t('premium.unavailable_right_now')}
+                  disabled
+                  aria-disabled="true"
+                  style={{
+                    width: '100%',
+                    padding: '12px 20px',
+                    borderRadius: 12,
+                    fontSize: 15,
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    color: '#FFFFFF',
+                    background:
+                      'linear-gradient(135deg, var(--color-primary-hover) 0%, var(--color-primary) 50%, var(--color-primary-gradient-end) 100%)',
+                    boxShadow: 'none',
+                    border: 'none',
+                    opacity: 0.65,
+                    cursor: 'not-allowed',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Crown size={18} />
+                  {billingCycle === 'annual'
                     ? t('premium.checkout_cta_annual')
                     : t('premium.checkout_cta')}
-              </button>
+                </button>
+              </div>
 
               <div
                 style={{
@@ -2303,12 +2307,11 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
   return createPortal(
     <div
-      className="modal-overlay"
+      className="modal-overlay modal-overlay--tall"
       onClick={onClose}
       style={{
         zIndex: 1000,
         display: 'flex',
-        alignItems: 'center',
         justifyContent: 'center',
         backdropFilter: 'blur(8px)',
         backgroundColor: 'rgba(0, 0, 0, 0.65)',

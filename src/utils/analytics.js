@@ -27,7 +27,10 @@ export function getCookieConsent() {
  */
 export function setCookieConsent(status) {
   if (typeof window === 'undefined') return
+  const previous = getCookieConsent()
   localStorage.setItem(COOKIE_CONSENT_KEY, status)
+  // Onaya bağlı bileşenler (ör. AdSenseSlot) sayfa yenilenmeden güncellensin
+  window.dispatchEvent(new Event('cookie-consent-updated'))
 
   if (status === 'granted') {
     initGA()
@@ -47,6 +50,20 @@ export function setCookieConsent(status) {
         ad_user_data: 'denied',
         ad_personalization: 'denied',
       })
+    }
+    // Onay geri çekildi: GA'nın birinci taraf çerezleri silinir ve sayfa yenilenir ki
+    // yüklenmiş GA/AdSense script'leri sayfada kalmasın.
+    if (previous === 'granted') {
+      const rootDomain = `.${window.location.hostname.split('.').slice(-2).join('.')}`
+      document.cookie
+        .split(';')
+        .map((cookie) => cookie.split('=')[0].trim())
+        .filter((name) => name.startsWith('_ga'))
+        .forEach((name) => {
+          document.cookie = `${name}=; Max-Age=0; path=/`
+          document.cookie = `${name}=; Max-Age=0; path=/; domain=${rootDomain}`
+        })
+      window.location.reload()
     }
   }
 }

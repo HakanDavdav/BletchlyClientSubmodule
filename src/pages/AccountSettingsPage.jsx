@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Settings } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Loader2, Settings } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import BackButton from '../components/common/BackButton'
@@ -10,20 +9,29 @@ import { actorApi } from '../api/actorApi'
 
 import ChangeUsernameModal from '../components/auth/ChangeUsernameModal'
 import ChangePasswordModal from '../components/auth/ChangePasswordModal'
-import TwoFactorModal from '../components/auth/TwoFactorModal'
 import DeleteAccountModal from '../components/auth/DeleteAccountModal'
 import ChangeEmailModal from '../components/auth/ChangeEmailModal'
 import ChangePhoneModal from '../components/auth/ChangePhoneModal'
 import useDevLog from '../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import useAuthStore from '../store/authStore'
+import { getCookieConsent, setCookieConsent } from '../utils/analytics'
+
+const toggleCardStyle = {
+  padding: '16px 20px',
+  borderRadius: 14,
+  background: 'var(--color-surface)',
+  border: '1px solid var(--color-border)',
+  display: 'flex',
+  alignItems: 'center',
+  transition: 'border-color 0.2s ease-in-out, background-color 0.2s ease-in-out',
+}
 
 export default function AccountSettingsPage() {
   useDevLog('AccountSettingsPage', arguments[0] || {})
   const { actorId, isExternalAuth } = useAuthStore()
   const queryClient = useQueryClient()
   const [activeModal, setActiveModal] = useState(null)
-  const navigate = useNavigate()
   const { t } = useTranslation()
 
   const { data: profile, isLoading: isLoadingProfile } = useQuery({
@@ -33,25 +41,70 @@ export default function AccountSettingsPage() {
     select: (res) => res.data?.data,
   })
 
-  const currentEmailPref = profile?.userSettings?.socialEmailPreference ?? profile?.socialEmailPreference ?? true
-  const [localEmailPref, setLocalEmailPref] = useState(null)
-  const isEmailNotificationsEnabled = localEmailPref !== null ? localEmailPref : currentEmailPref
-
-  const switchNotificationMutation = useMutation({
-    mutationFn: (newVal) => identityApi.switchNotification({ emailPreference: newVal }),
-    onSuccess: (res, newVal) => {
-      setLocalEmailPref(newVal)
-      toast.success(t('settings.notification_updated'))
-      queryClient.invalidateQueries({ queryKey: ['actorProfile', actorId] })
-    },
-    onError: () => {
-      toast.error(t('common.error'))
-    }
+  const { data: serverTwoFactor, isLoading: isLoadingTwoFactor } = useQuery({
+    queryKey: ['twoFactorStatus', actorId],
+    queryFn: () => identityApi.getTwoFactorStatus(),
+    enabled: !!actorId && !isExternalAuth,
+    select: (res) => Boolean(res.data?.data),
   })
 
-  const handleToggleNotification = (newVal) => {
-    switchNotificationMutation.mutate(newVal)
-  }
+  const currentEmailPref = profile?.userSettings?.socialEmailPreference ?? profile?.socialEmailPreference ?? true
+  const currentTwoFactor = serverTwoFactor ?? false
+  const [savedCookieConsent, setSavedCookieConsent] = useState(() => getCookieConsent() === 'granted')
+
+  const [draftEmailPref, setDraftEmailPref] = useState(null)
+  const [draftTwoFactor, setDraftTwoFactor] = useState(null)
+  const [draftCookies, setDraftCookies] = useState(null)
+
+  const emailPref = draftEmailPref !== null ? draftEmailPref : currentEmailPref
+  const twoFactorEnabled = draftTwoFactor !== null ? draftTwoFactor : currentTwoFactor
+  const cookiesGranted = draftCookies !== null ? draftCookies : savedCookieConsent
+
+  const emailChanged = emailPref !== currentEmailPref
+  const twoFactorChanged = !isExternalAuth && twoFactorEnabled !== currentTwoFactor
+  const cookiesChanged = cookiesGranted !== savedCookieConsent
+  const hasUnsavedChanges = emailChanged || twoFactorChanged || cookiesChanged
+
+  const savePreferencesMutation = useMutation({
+    mutationFn: async () => {
+      if (emailChanged) {
+        const res = await identityApi.switchNotification({ emailPreference: emailPref })
+        if (res.data?.succeeded === false) {
+          throw new Error(res.data?.errors?.[0]?.description || 'Failed to update email notifications')
+        }
+      }
+
+      if (twoFactorChanged) {
+        const res = twoFactorEnabled
+          ? await identityApi.enableTwoFactor()
+          : await identityApi.disableTwoFactor()
+        if (res.data?.succeeded === false) {
+          throw new Error(res.data?.errors?.[0]?.description || 'Failed to update two-factor authentication')
+        }
+      }
+
+      return { emailChanged, twoFactorChanged, cookiesChanged, cookiesGranted }
+    },
+    onSuccess: (summary) => {
+      if (summary.emailChanged) {
+        setDraftEmailPref(null)
+        queryClient.invalidateQueries({ queryKey: ['actorProfile', actorId] })
+      }
+      if (summary.twoFactorChanged) {
+        setDraftTwoFactor(null)
+        queryClient.invalidateQueries({ queryKey: ['twoFactorStatus', actorId] })
+      }
+      if (summary.cookiesChanged) {
+        setSavedCookieConsent(summary.cookiesGranted)
+        setDraftCookies(null)
+        setCookieConsent(summary.cookiesGranted ? 'granted' : 'denied')
+      }
+      toast.success(t('settings.preferences_saved'))
+    },
+    onError: (err) => {
+      toast.error(err?.message || t('common.error'))
+    },
+  })
 
   return (
     <div className="flex-col gap-4">
@@ -60,34 +113,19 @@ export default function AccountSettingsPage() {
       </div>
 
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 16,
-          paddingBottom: 24,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row">
         <div className="page-header-icon">
           <Settings size={22} color="#fff" />
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('settings.account_settings')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t('settings.account_settings_desc')}
-          </p>
+          <h1 className="page-header-title">{t('settings.account_settings')}</h1>
+          <p className="page-header-subtitle">{t('settings.account_settings_desc')}</p>
         </div>
       </div>
 
-      {/* Hesap & Güvenlik Bölümü */}
+      {/* Hesap & Güvenlik Modal Butonları */}
       {!isExternalAuth && (
-        <div style={{ marginBottom: 32 }}>
+        <div style={{ marginBottom: 24 }}>
           <div
             style={{
               display: 'grid',
@@ -116,34 +154,40 @@ export default function AccountSettingsPage() {
             >
               {t('settings.change_password')}
             </button>
-            <button
-              className="btn btn-outline"
-              style={{ justifyContent: 'center' }}
-              onClick={() => setActiveModal('twoFactor')}
-            >
-              {t('settings.two_factor')}
-            </button>
           </div>
         </div>
       )}
 
-      {/* E-posta Bildirimleri Bölümü */}
-      <div style={{ marginBottom: 32 }}>
-        <div
-          style={{
-            padding: '16px 20px',
-            borderRadius: 14,
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            display: 'flex',
-            alignItems: 'center',
-            transition: 'border-color 0.2s ease-in-out, background-color 0.2s ease-in-out',
-          }}
-        >
+      {/* Tercih Tikleri Bölümü */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
+        {/* Two-Factor Authentication */}
+        {!isExternalAuth && (
+          <div className="mobile-band" style={toggleCardStyle}>
+            <SelectionMarker
+              checked={twoFactorEnabled}
+              disabled={isLoadingTwoFactor || savePreferencesMutation.isPending}
+              onChange={(e) => setDraftTwoFactor(e.target.checked)}
+              label={t('settings.two_factor')}
+              style={{ alignItems: 'center', width: '100%' }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginLeft: 12 }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                  {t('settings.two_factor')}
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+                  {t('settings.two_factor_toggle_desc')}
+                </span>
+              </div>
+            </SelectionMarker>
+          </div>
+        )}
+
+        {/* E-posta Bildirimleri */}
+        <div className="mobile-band" style={toggleCardStyle}>
           <SelectionMarker
-            checked={isEmailNotificationsEnabled}
-            disabled={isLoadingProfile || switchNotificationMutation.isPending}
-            onChange={(e) => handleToggleNotification(e.target.checked)}
+            checked={emailPref}
+            disabled={isLoadingProfile || savePreferencesMutation.isPending}
+            onChange={(e) => setDraftEmailPref(e.target.checked)}
             label={t('settings.email_notifications')}
             style={{ alignItems: 'center', width: '100%' }}
           >
@@ -152,17 +196,56 @@ export default function AccountSettingsPage() {
                 {t('settings.email_notifications')}
               </span>
               <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
-                {t(
-                  'settings.email_notifications_desc'
-                )}
+                {t('settings.email_notifications_desc')}
               </span>
             </div>
           </SelectionMarker>
+        </div>
+
+        {/* Çerez Tercihleri */}
+        <div className="mobile-band" style={toggleCardStyle}>
+          <SelectionMarker
+            checked={cookiesGranted}
+            disabled={savePreferencesMutation.isPending}
+            onChange={(e) => setDraftCookies(e.target.checked)}
+            label={t('settings.cookie_preferences')}
+            style={{ alignItems: 'center', width: '100%' }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginLeft: 12 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                {t('settings.cookie_preferences')}
+              </span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+                {t('settings.cookie_preferences_desc')}
+              </span>
+            </div>
+          </SelectionMarker>
+        </div>
+
+        {/* Save Button */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-form-submit"
+            disabled={!hasUnsavedChanges || savePreferencesMutation.isPending}
+            onClick={() => savePreferencesMutation.mutate()}
+            style={{ minWidth: 140 }}
+          >
+            {savePreferencesMutation.isPending ? (
+              <>
+                <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                {t('auth.processing')}
+              </>
+            ) : (
+              t('action.save')
+            )}
+          </button>
         </div>
       </div>
 
       {/* Tehlikeli Alan Bölümü */}
       <div
+        className="mobile-band"
         style={{
           padding: 24,
           borderRadius: 12,
@@ -191,7 +274,6 @@ export default function AccountSettingsPage() {
       </div>
 
       {/* Modals */}
-
       <ChangeUsernameModal
         isOpen={activeModal === 'changeUsername'}
         onClose={() => setActiveModal(null)}
@@ -200,7 +282,6 @@ export default function AccountSettingsPage() {
         isOpen={activeModal === 'changePassword'}
         onClose={() => setActiveModal(null)}
       />
-      <TwoFactorModal isOpen={activeModal === 'twoFactor'} onClose={() => setActiveModal(null)} />
       <DeleteAccountModal
         isOpen={activeModal === 'deleteAccount'}
         onClose={() => setActiveModal(null)}

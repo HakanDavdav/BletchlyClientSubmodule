@@ -31,7 +31,10 @@ import ConfirmModal from '../common/ConfirmModal'
 import PremiumModal from '../common/PremiumModal'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import useAuthStore from '../../store/authStore'
+import useIsMobile from '../../hooks/useIsMobile'
 import { UserCapabilities } from '../../constants/enums'
+import MentionEditor from '../content/mention/MentionEditor'
+import MentionText from '../content/mention/MentionText'
 
 export default function PersonalityCard({
   card,
@@ -53,6 +56,7 @@ export default function PersonalityCard({
   variant = 'default',
   editorCardName = '',
   editorPrompt = '',
+  editorMentions = null,
   editorImageUrl = '',
   editorConfirmed = false,
   showValidation = false,
@@ -73,9 +77,9 @@ export default function PersonalityCard({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
   const myOwnedCards = useMyEntitiesStore((s) => s.myCards)
   const currentActorId = useAuthStore((s) => s.actorId)
-  const isAdmin = useAuthStore((s) => s.isAdmin)
   const storeSettings = useMyEntitiesStore((s) => s.mySettings)
   const [modalType, setModalType] = useState(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
@@ -86,9 +90,9 @@ export default function PersonalityCard({
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false)
 
   const isPremiumUser =
-    Boolean(isAdmin) ||
-    ((storeSettings?.userCapabilities ?? UserCapabilities.Default) & UserCapabilities.Premium) ===
-      UserCapabilities.Premium
+    ((storeSettings?.userCapabilities ?? UserCapabilities.Default) &
+      (UserCapabilities.Premium | UserCapabilities.Admin | UserCapabilities.Developer)) !==
+    0
 
   const cardOwnershipLimit = storeSettings?.cardOwnershipLimit || 10
 
@@ -263,19 +267,20 @@ export default function PersonalityCard({
 
         <div className="personality-card-editor__body" style={{ position: 'relative', zIndex: 2 }}>
           {/* Onaylandıktan sonra da düzen yeri değişmez; alanlar sadece kilitlenir */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 7 : 10, width: '100%' }}>
               <div style={{ flexShrink: 0 }}>
                 <AvatarUpload
                   imageUrl={editorImageUrl}
                   onImageUploaded={(url) => onEditorChange?.('imageUrl', url)}
                   disabled={disabled || editorConfirmed}
-                  size={44}
+                  size={isMobile ? 28 : 44}
+                  avatarRadius={isMobile ? 8 : 14}
                   shape="rect"
                   compact={true}
                   aspectRatio={3 / 4}
                   imageKind="card"
                   isLocked={!isPremiumUser}
-                  onLockedClick={() => navigate('/premium')}
+                  onLockedClick={() => navigate('/pro')}
                 />
               </div>
               <input
@@ -300,6 +305,7 @@ export default function PersonalityCard({
               />
               {typeof onToggleEditorLock === 'function' && (
                 <IconActionButton
+                  className="personality-card-editor__lock-btn"
                   onClick={(e) => {
                     e.stopPropagation()
                     onToggleEditorLock(!editorLocked)
@@ -310,13 +316,16 @@ export default function PersonalityCard({
                       : t('card.lock_assignment')
                   }
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 14,
-                    // Hover'da bulut butonuyla aynı efekt için CSS değişkenleriyle geçersiz kılınabilir
-                    border: '2px solid var(--editor-box-border, var(--color-border))',
+                    width: isMobile ? 28 : 44,
+                    height: isMobile ? 28 : 44,
+                    minWidth: isMobile ? 28 : 44,
+                    minHeight: isMobile ? 28 : 44,
+                    borderRadius: isMobile ? 8 : 14,
+                    border: editorLocked
+                      ? '2px solid var(--color-primary)'
+                      : '2px solid var(--editor-box-border, var(--color-border))',
                     background: editorLocked
-                      ? 'var(--color-primary-light, rgba(99, 102, 241, 0.12))'
+                      ? 'var(--color-primary)'
                       : 'var(--color-surface-raised)',
                     zIndex: 3,
                     flexShrink: 0,
@@ -324,16 +333,16 @@ export default function PersonalityCard({
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: editorLocked
-                      ? 'var(--color-primary)'
+                      ? '#ffffff'
                       : 'var(--editor-box-color, var(--color-text-secondary))',
                     transition: 'all 0.25s ease',
                     boxShadow: 'var(--editor-box-shadow, 0 2px 8px rgba(0, 0, 0, 0.06))',
                   }}
                 >
                   {editorLocked ? (
-                    <Lock size={18} strokeWidth={2.2} />
+                    <Lock size={isMobile ? 13 : 18} strokeWidth={2.4} />
                   ) : (
-                    <LockOpen size={18} strokeWidth={2.2} />
+                    <LockOpen size={isMobile ? 13 : 18} strokeWidth={2.4} />
                   )}
                 </IconActionButton>
               )}
@@ -348,7 +357,7 @@ export default function PersonalityCard({
                         : undefined
                   }
                   disabled={disabled}
-                  size="box"
+                  size={isMobile ? 'box-sm' : 'box'}
                   label={
                     editorConfirmed
                       ? t('card.personality_confirmed')
@@ -358,22 +367,22 @@ export default function PersonalityCard({
               </div>
           </div>
 
-          <textarea
-            className={`input textarea personality-card-editor__prompt${showValidation && !editorPrompt.trim() ? ' error' : ''}`}
-            value={editorPrompt}
-            onChange={(event) => onEditorChange?.('prompt', event.target.value)}
+          <MentionEditor
+            className="personality-card-editor__prompt"
+            initialContent={editorPrompt}
+            initialMentions={editorMentions}
+            onChange={({ content, mentions, mentionDtos }) =>
+              onEditorChange?.('prompt', content, mentions, mentionDtos)
+            }
             placeholder={t('card.personality_prompt_placeholder')}
-            disabled={disabled}
-            readOnly={editorConfirmed}
-            maxLength={2000}
-            aria-label={t('card.personality_prompt')}
+            disabled={disabled || editorConfirmed}
+            invalid={(showValidation && !editorPrompt.trim()) || editorPrompt.length > 2000}
             style={
               editorConfirmed
                 ? {
                     borderColor: 'transparent',
                     background: 'transparent',
                     boxShadow: 'none',
-                    resize: 'none',
                   }
                 : undefined
             }
@@ -413,10 +422,17 @@ export default function PersonalityCard({
           description={t('card.create_confirm_desc', {
             cardName: editorCardName,
           })}
-          warning={t('card.create_limit_reached_warning', {
-            limit: cardOwnershipLimit,
-            oldestCard: oldestCardName,
-          })}
+          warning={
+            <>
+              <div>
+                {t('card.create_limit_reached_warning', {
+                  limit: cardOwnershipLimit,
+                  oldestCard: oldestCardName,
+                })}
+              </div>
+              <div style={{ marginTop: 8 }}>{t('card.limit_eviction_assignments_note')}</div>
+            </>
+          }
           confirmText={t('card.confirm_create_btn')}
           cancelText={t('common.cancel')}
           confirmVariant="danger"
@@ -446,6 +462,8 @@ export default function PersonalityCard({
     card?.ownership?.originalCard?.cardHint ||
     card?.ownership?.originalCard?.personalityPrompt ||
     ''
+  // Creator receives all prompt mentions; non-creators receive only the subset referenced in cardHint.
+  const promptMentions = card?.mentions || card?.card?.mentions || card?.ownership?.originalCard?.mentions || null
   const rawTags =
     card?.cardTags ||
     card?.tags ||
@@ -954,6 +972,7 @@ export default function PersonalityCard({
         </span>
         {showLockToggle && filled && (
           <IconActionButton
+            className="personality-card__lock-toggle"
             onClick={(e) => {
               e.stopPropagation()
               onToggleLock(personalityCardId ?? card)
@@ -964,24 +983,26 @@ export default function PersonalityCard({
                 : t('card.lock_assignment')
             }
             style={{
-              width: 26,
-              height: 26,
-              borderRadius: 6,
+              width: isMobile ? 22 : 26,
+              height: isMobile ? 22 : 26,
+              minWidth: isMobile ? 22 : 26,
+              minHeight: isMobile ? 22 : 26,
+              borderRadius: isMobile ? 5 : 6,
               zIndex: 3,
               flexShrink: 0,
               border: lockToggleActive
                 ? '1px solid var(--color-primary)'
                 : '1px solid var(--color-border)',
               background: lockToggleActive
-                ? 'var(--color-primary-light, rgba(99, 102, 241, 0.12))'
+                ? 'var(--color-primary)'
                 : 'var(--color-surface-raised)',
-              color: lockToggleActive ? 'var(--color-primary-dark)' : 'var(--color-text-muted)',
+              color: lockToggleActive ? '#ffffff' : 'var(--color-text-muted)',
             }}
           >
             {lockToggleActive ? (
-              <Lock size={13} strokeWidth={2.2} />
+              <Lock size={isMobile ? 11 : 13} strokeWidth={2.4} />
             ) : (
-              <LockOpen size={13} strokeWidth={2.2} />
+              <LockOpen size={isMobile ? 11 : 13} strokeWidth={2.4} />
             )}
           </IconActionButton>
         )}
@@ -997,16 +1018,20 @@ export default function PersonalityCard({
                   personalityCardId ||
                   card?.cardId ||
                   card?.personalityCardId ||
-                  innerCard?.personalityCardId ||
-                  innerCard?.cardId
+                  card?.card?.personalityCardId ||
+                  card?.card?.cardId ||
+                  card?.originalCard?.personalityCardId ||
+                  card?.originalCard?.cardId
                 navigate('/cards', { state: { editCardId: targetId, editCard: card } })
               }
             }}
             aria-label={t('action.edit')}
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
+              width: isMobile ? 28 : 44,
+              height: isMobile ? 28 : 44,
+              minWidth: isMobile ? 28 : 44,
+              minHeight: isMobile ? 28 : 44,
+              borderRadius: isMobile ? 8 : 14,
               // Bulut/kilit butonlarıyla aynı tarz (hover için CSS değişkenleri)
               border: '2px solid var(--card-box-border, var(--color-border))',
               background: 'var(--color-surface-raised)',
@@ -1017,7 +1042,7 @@ export default function PersonalityCard({
               flexShrink: 0,
             }}
           >
-            <Edit2 size={18} strokeWidth={2.2} />
+            <Edit2 size={isMobile ? 13 : 18} strokeWidth={2.2} />
           </IconActionButton>
         ) : showMark ? (
           <span className="personality-card__mark">
@@ -1045,7 +1070,11 @@ export default function PersonalityCard({
         )}
       </div>
 
-      {hint && <p className="personality-card__hint">{hint}</p>}
+      {hint && (
+        <div className="personality-card__hint">
+          <MentionText text={hint} mentions={promptMentions} />
+        </div>
+      )}
 
       {tags.length > 0 && (
         <div className="personality-card__tags">

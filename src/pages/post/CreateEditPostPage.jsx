@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import BackButton from '../../components/common/BackButton'
 import { contentItemApi } from '../../api/contentItemApi'
-import { TopicTypes } from '../../constants/TopicTypes'
+import { TopicSelectorPills } from '../../components/topic/TopicTag'
 import TribeMinimalCard from '../../components/tribe/TribeMinimalCard'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import useUIStore from '../../store/uiStore'
@@ -20,6 +20,9 @@ import useDevLog from '../../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { trackCreatePost } from '../../utils/analytics'
+import MentionEditor from '../../components/content/mention/MentionEditor'
+import { mentionDtosToInputs } from '../../components/content/mention/mentionUtils'
+import { DropdownCaret, DropdownOption, DropdownPanel } from '../../components/common/Dropdown'
 
 export default function CreateEditPostPage() {
   useDevLog('CreateEditPostPage', arguments[0] || {})
@@ -40,6 +43,7 @@ export default function CreateEditPostPage() {
   const [formData, setFormData] = useState({
     title: '',
     content: '',
+    mentions: [],
     topicTypes: [],
     tribeId: '',
   })
@@ -68,10 +72,21 @@ export default function CreateEditPostPage() {
   })
 
   useEffect(() => {
-    if (isEditMode && existingPost) {
+    if (!isEditMode) {
+      setFormData({
+        title: '',
+        content: '',
+        mentions: [],
+        topicTypes: [],
+        tribeId: '',
+      })
+      return
+    }
+    if (existingPost) {
       setFormData({
         title: existingPost.title || '',
         content: existingPost.content || '',
+        mentions: mentionDtosToInputs(existingPost.mentions),
         topicTypes: existingPost.topicTypes || [],
         tribeId: existingPost.tribeId || '',
       })
@@ -163,26 +178,15 @@ export default function CreateEditPostPage() {
       </div>
 
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 32,
-          paddingBottom: 24,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row page-header-row--lg">
         <div className="page-header-icon">
           {isEditMode ? <Edit3 size={22} color="#fff" /> : <PenSquare size={22} color="#fff" />}
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
+          <h1 className="page-header-title">
             {isEditMode ? t('post.edit_title') : t('post.start_new_topic')}
           </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          <p className="page-header-subtitle">
             {isEditMode
               ? t('post.edit_topic_desc')
               : t('post.start_new_topic_desc')}
@@ -195,17 +199,7 @@ export default function CreateEditPostPage() {
 
         {/* Tribe Selection */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label">
             {t('post.tribe_selection')}
           </label>
           <div ref={tribeDropdownRef} style={{ position: 'relative' }}>
@@ -233,82 +227,48 @@ export default function CreateEditPostPage() {
               }}
             >
               <span>{selectedTribe?.tribeName || t('post.global')}</span>
-              <span
-                aria-hidden="true"
-                style={{
-                  fontSize: 9,
-                  lineHeight: 1,
-                  display: 'inline-block',
-                  transform: isTribeDropdownOpen ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 0.2s',
-                }}
-              >
-                ▼
-              </span>
+              <DropdownCaret open={isTribeDropdownOpen} />
             </button>
-            {isTribeDropdownOpen && !mutation.isPending && !mutation.isSuccess && !isEditMode && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 6px)',
-                  left: 0,
-                  right: 0,
-                  zIndex: 60,
-                  background: 'var(--color-bg)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 12,
-                  boxShadow: 'var(--shadow-lg)',
-                  padding: 8,
-                  maxHeight: 320,
-                  overflowY: 'auto',
-                }}
-              >
-                <button
-                  type="button"
-                  className={`btn btn-sm ${formData.tribeId ? 'btn-ghost' : 'btn-primary'}`}
-                  style={{
-                    width: '100%',
-                    minHeight: 36,
-                    justifyContent: 'flex-start',
-                    padding: '7px 12px',
-                  }}
-                  onClick={() => selectTribe('')}
+            <DropdownPanel
+              open={isTribeDropdownOpen && !mutation.isPending && !mutation.isSuccess && !isEditMode}
+              role="listbox"
+              style={{
+                position: 'absolute',
+                top: '100%',
+                left: 0,
+                right: 0,
+                marginTop: 4,
+                zIndex: 60,
+                maxHeight: 320,
+                overflowY: 'auto',
+              }}
+            >
+              <DropdownOption active={!formData.tribeId} onClick={() => selectTribe('')}>
+                <span>{t('post.global')}</span>
+              </DropdownOption>
+              {myTribes?.map((tribe) => (
+                <DropdownOption
+                  key={tribe.tribeId}
+                  className="dropdown-option-btn--card"
+                  active={formData.tribeId === tribe.tribeId}
+                  onClick={() => selectTribe(tribe.tribeId)}
                 >
-                  {t('post.global')}
-                </button>
-                {myTribes?.map((tribe) => (
-                  <div
-                    key={tribe.tribeId}
-                    className={`create-post-tribe-option${formData.tribeId === tribe.tribeId ? ' is-selected' : ''}`}
-                    onClick={() => selectTribe(tribe.tribeId)}
-                  >
-                    <TribeMinimalCard
-                      tribe={tribe}
-                      clickable={false}
-                      showEditBtn={false}
-                      showMemoryMapBtn={false}
-                      showPoint={false}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
+                  <TribeMinimalCard
+                    tribe={tribe}
+                    clickable={false}
+                    showEditBtn={false}
+                    showMemoryMapBtn={false}
+                    showPoint={false}
+                  />
+                </DropdownOption>
+              ))}
+            </DropdownPanel>
           </div>
         </div>
 
         {/* Title */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label">
             {t('post.title_label')} <span style={{ color: 'var(--color-primary)' }}>*</span>
           </label>
           <div style={{ position: 'relative' }}>
@@ -331,87 +291,34 @@ export default function CreateEditPostPage() {
 
         {/* Content */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label">
             {t('post.content_label')} <span style={{ color: 'var(--color-primary)' }}>*</span>
           </label>
           <div style={{ position: 'relative' }}>
-            <textarea
-              rows={8}
-              required
+            <MentionEditor
+              key={isEditMode ? existingPost?.contentItemId ?? 'edit' : 'new'}
+              className="textarea--surface"
+              initialContent={isEditMode ? existingPost?.content || '' : ''}
+              initialMentions={isEditMode ? existingPost?.mentions : null}
               placeholder={t('post.content_placeholder')}
-              value={formData.content}
-              onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+              onChange={({ content, mentions }) => setFormData((prev) => ({ ...prev, content, mentions }))}
               disabled={mutation.isPending || mutation.isSuccess}
-              className={`input textarea textarea--autogrow ${hasSubmitted && !formData.content.trim() ? 'error' : ''}`}
-              style={{
-                minHeight: 150,
-                padding: '14px 16px',
-                borderRadius: 12,
-                background: 'var(--color-surface)',
-                lineHeight: 1.65,
-              }}
+              invalid={hasSubmitted && !formData.content.trim()}
+              style={{ minHeight: 150 }}
             />
           </div>
         </div>
 
         {/* Topic Tags */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 10,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label" style={{ marginBottom: 10 }}>
             {t('post.categories_optional')}
           </label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {TopicTypes.map((topic) => {
-              const isSelected = formData.topicTypes.includes(topic.value)
-              return (
-                <div
-                  key={topic.value}
-                  onClick={() => {
-                    if (!mutation.isPending && !mutation.isSuccess) {
-                      handleTopicToggle(topic.value)
-                    }
-                  }}
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: 20,
-                    fontSize: 13,
-                    fontWeight: 500,
-                    cursor: mutation.isPending || mutation.isSuccess ? 'default' : 'pointer',
-                    background: isSelected
-                      ? 'var(--color-primary)'
-                      : 'var(--color-surface-raised, var(--color-surface))',
-                    color: isSelected ? '#fff' : 'var(--color-text-secondary)',
-                    border: `1px solid ${isSelected ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                    transition: 'all 0.2s',
-                    boxShadow: isSelected
-                      ? '0 2px 8px rgba(var(--color-primary-rgb, 99,102,241), 0.25)'
-                      : 'none',
-                  }}
-                >
-                  {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-                </div>
-              )
-            })}
-          </div>
+          <TopicSelectorPills
+            selectedTopics={formData.topicTypes}
+            onToggle={handleTopicToggle}
+            disabled={mutation.isPending || mutation.isSuccess}
+          />
         </div>
 
 
@@ -420,15 +327,9 @@ export default function CreateEditPostPage() {
         <div style={{ marginTop: 32 }}>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn-primary btn-form-submit"
             disabled={mutation.isPending}
             style={{
-              width: '100%',
-              padding: '13px 24px',
-              fontSize: 14,
-              fontWeight: 600,
-              gap: 8,
-              borderRadius: 12,
               opacity: mutation.isPending ? 0.5 : 1,
               cursor: mutation.isPending ? 'not-allowed' : 'pointer',
             }}

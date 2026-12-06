@@ -106,11 +106,12 @@ function ConceptBlock({ title, children }) {
 }
 
 function VisualStage({ children, style }) {
+  const isMobile = useIsMobile()
   return (
     <div
       style={{
         width: '100%',
-        minHeight: 280,
+        minHeight: isMobile ? 160 : 280,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -118,7 +119,7 @@ function VisualStage({ children, style }) {
         borderRadius: 10,
         background: 'transparent',
         border: '1px solid var(--color-border)',
-        padding: '20px 16px',
+        padding: isMobile ? '16px 12px' : '20px 16px',
         ...style,
       }}
     >
@@ -325,14 +326,15 @@ function InlineClockCheck() {
 }
 
 function LockedCards() {
+  const isMobile = useIsMobile()
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 0, flexShrink: 0 }}>
       {[0, 1, 2, 3].map((i) => (
         <div key={i} style={{ position: 'relative' }}>
           <CardIcon
-            width={64}
+            width={isMobile ? 54 : 64}
             locked={i === 1}
-            crownSize={20}
+            crownSize={isMobile ? 18 : 20}
             crownTop={-5}
             crownLeft={-6}
           />
@@ -343,15 +345,16 @@ function LockedCards() {
 }
 
 function IncubationCards() {
+  const isMobile = useIsMobile()
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 0, flexShrink: 0 }}>
       {[0, 1, 2, 3].map((i) => (
         <div key={i} style={{ position: 'relative' }}>
           <CardIcon
-            width={64}
+            width={isMobile ? 54 : 64}
             effective={i >= 2}
             incubating={i < 2}
-            crownSize={20}
+            crownSize={isMobile ? 18 : 20}
             crownTop={-5}
             crownLeft={-6}
           />
@@ -524,93 +527,21 @@ export default function BasicConceptsPage() {
       className="flex-col gap-4"
       style={{ paddingBottom: 60, maxWidth: 1200, margin: '0 auto', width: '100%' }}
     >
-      <style>{`
-        @keyframes heartBeat {
-          0%, 30%, 60%, 100% { transform: scale(1); }
-          15% { transform: scale(1.35); }
-          45% { transform: scale(1.12); }
-        }
-
-        :root {
-          --color-dormant: #000000;
-        }
-        :root.dark {
-          --color-dormant: #64748b;
-        }
-
-        .dormant-tutorial-container #Arrow_3,
-        .dormant-tutorial-container #Arrow_3 *,
-        .dormant-tutorial-container #Bot_3,
-        .dormant-tutorial-container #Bot_3 * {
-          stroke: var(--color-dormant) !important;
-          color: var(--color-dormant) !important;
-        }
-
-        .dormant-tribe-container #Arrow_8,
-        .dormant-tribe-container #Arrow_8 *,
-        .dormant-tribe-container #BotBlock,
-        .dormant-tribe-container #BotBlock *,
-        .dormant-tribe-container #Arrow_9,
-        .dormant-tribe-container #Arrow_9 *,
-        .dormant-tribe-container #BotBlock_2,
-        .dormant-tribe-container #BotBlock_2 *,
-        .dormant-tribe-container #Arrow,
-        .dormant-tribe-container #Arrow *,
-        .dormant-tribe-container #Bot_3,
-        .dormant-tribe-container #Bot_3 *,
-        .dormant-tribe-container #CardInterchange,
-        .dormant-tribe-container #CardInterchange * {
-          stroke: var(--color-dormant) !important;
-          color: var(--color-dormant) !important;
-        }
-
-        .fossil-bot-overlay svg path {
-          fill: var(--color-dormant);
-        }
-
-        .hierarchy-graph-node svg {
-          color: var(--color-primary);
-        }
-        .hierarchy-graph-node .hg-node-1 { fill: #f97316; }
-        .hierarchy-graph-node .hg-node-2 { fill: #eab308; }
-        .hierarchy-graph-node .hg-node-3 { fill: #a855f7; }
-        .hierarchy-graph-node .hg-node-4 { fill: var(--color-primary); }
-        .hierarchy-graph-node .hg-node-5 { fill: #fb923c; }
-        .hierarchy-graph-node .hg-node-6 { fill: #c084fc; }
-      `}</style>
-
       <div className="flex items-center gap-3 px-2" style={{ marginBottom: 12 }}>
         <BackButton style={{ marginBottom: 0 }} />
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 16,
-          marginBottom: 28,
-          paddingBottom: 24,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row" style={{ gap: 16, marginBottom: 28 }}>
         <div className="page-header-icon">
           <ShieldQuestion size={24} color="#fff" />
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('hierarchy_info.title')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t(
-              'hierarchy_info.subtitle'
-            )}
-          </p>
+          <h1 className="page-header-title">{t('hierarchy_info.title')}</h1>
+          <p className="page-header-subtitle">{t('hierarchy_info.subtitle')}</p>
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 48 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 24 : 48 }}>
         <InfoCard style={{ paddingBottom: 30 }}>
           <ConceptBlock
             title={t('hierarchy_info.section_bot_intro_title')}
@@ -622,33 +553,34 @@ export default function BasicConceptsPage() {
                   flexDirection: isMobile ? 'column' : 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: isMobile ? 28 : 'clamp(24px, 6vw, 64px)',
+                  gap: isMobile ? 16 : 'clamp(24px, 6vw, 64px)',
                   width: '100%',
                   padding: '8px 0',
                 }}
               >
                 <div
                   style={{
-                    flex: '1 1 0',
+                    flex: isMobile ? '0 0 auto' : '1 1 0',
                     width: '100%',
                     maxWidth: 260,
-                    aspectRatio: '260 / 219',
+                    aspectRatio: isMobile ? undefined : '260 / 219',
+                    padding: isMobile ? '8px 0' : 0,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
                   <BotIcon
-                    size="25%"
+                    size={isMobile ? 60 : '25%'}
                     color="var(--color-primary)"
-                    style={{ width: '25%', height: '25%' }}
+                    style={isMobile ? { width: 60, height: 60 } : { width: '25%', height: '25%' }}
                   />
                 </div>
                 <div
                   style={{
-                    flex: '1 1 0',
+                    flex: isMobile ? '0 0 auto' : '1 1 0',
                     width: '100%',
-                    maxWidth: 260,
+                    maxWidth: isMobile ? 240 : 260,
                     aspectRatio: '260 / 219',
                     display: 'flex',
                     alignItems: 'center',
@@ -687,17 +619,18 @@ export default function BasicConceptsPage() {
                   flexDirection: isMobile ? 'column' : 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: isMobile ? 28 : 'clamp(16px, 4vw, 48px)',
+                  gap: isMobile ? 20 : 'clamp(16px, 4vw, 48px)',
                   width: '100%',
                   padding: '8px 0',
                 }}
               >
                 <div
                   style={{
-                    flex: '1 1 0',
+                    flex: isMobile ? '0 0 auto' : '1 1 0',
                     width: '100%',
                     maxWidth: 260,
-                    aspectRatio: '260 / 219',
+                    aspectRatio: isMobile ? undefined : '260 / 219',
+                    padding: isMobile ? '18px 0' : 0,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -705,7 +638,7 @@ export default function BasicConceptsPage() {
                 >
                   <div
                     className="bot-capability-emblems bot-capability-emblems--memory-grid"
-                    style={{ transform: 'scale(2)', transformOrigin: 'center' }}
+                    style={{ transform: isMobile ? 'scale(1.5)' : 'scale(2)', transformOrigin: 'center' }}
                   >
                     {sampleMemoryEmblems.map(({ key, label, description, Icon, tone, size = 14 }) => (
                       <span
@@ -723,9 +656,9 @@ export default function BasicConceptsPage() {
                 <div
                   className="hierarchy-graph-node"
                   style={{
-                    flex: '1 1 0',
+                    flex: isMobile ? '0 0 auto' : '1 1 0',
                     width: '100%',
-                    maxWidth: 260,
+                    maxWidth: isMobile ? 210 : 260,
                     aspectRatio: '260 / 219',
                     display: 'flex',
                     alignItems: 'center',
@@ -743,16 +676,16 @@ export default function BasicConceptsPage() {
                 </div>
                 <div
                   style={{
-                    flex: '1.15 1 0',
+                    flex: isMobile ? '0 0 auto' : '1.15 1 0',
                     width: '100%',
-                    maxWidth: 300,
+                    maxWidth: isMobile ? 245 : 300,
                     aspectRatio: '260 / 219',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <div style={{ width: '100%', transform: 'scale(1.16)', transformOrigin: 'center' }}>
+                  <div style={{ width: '100%', transform: isMobile ? 'none' : 'scale(1.16)', transformOrigin: 'center' }}>
                     <MatchDiagram kind="pill" />
                   </div>
                 </div>
@@ -840,22 +773,22 @@ export default function BasicConceptsPage() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 'clamp(32px, 6vw, 56px)',
+                  gap: isMobile ? 20 : 'clamp(32px, 6vw, 56px)',
                   flexWrap: 'wrap',
                 }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <CardIcon width={80} />
+                  <CardIcon width={isMobile ? 64 : 80} />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <CardIcon crowned width={80} crownSize={24} crownTop={-6} crownLeft={-7} />
+                  <CardIcon crowned width={isMobile ? 64 : 80} crownSize={isMobile ? 20 : 24} crownTop={-6} crownLeft={-7} />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <CardIcon
                     crowned
                     purchased
-                    width={80}
-                    crownSize={24}
+                    width={isMobile ? 64 : 80}
+                    crownSize={isMobile ? 20 : 24}
                     crownTop={-6}
                     crownLeft={-7}
                   />
@@ -924,8 +857,8 @@ export default function BasicConceptsPage() {
                 <div
                   style={{
                     position: 'relative',
-                    width: isMobile ? '86%' : '35%',
-                    minWidth: 260,
+                    width: isMobile ? '88%' : '35%',
+                    minWidth: isMobile ? 220 : 260,
                     maxWidth: 360,
                     flexShrink: 0,
                   }}
@@ -1125,7 +1058,7 @@ export default function BasicConceptsPage() {
               >
                 <ArrowCardTravel
                   Svg={TutorialBotSpreadSvg}
-                  widthPct={isMobile ? 46 : 100}
+                  widthPct={isMobile ? 58 : 100}
                   svgStyle={themedStyle}
                   pulseInterval={4000}
                   onPulse={handlePulse}
@@ -1134,7 +1067,7 @@ export default function BasicConceptsPage() {
               </div>
               <div
                 style={{
-                  flex: '1 1 0px',
+                  flex: isMobile ? '0 0 auto' : '1 1 0px',
                   minWidth: 0,
                   maxWidth: 420,
                   width: isMobile ? '100%' : undefined,
@@ -1144,7 +1077,7 @@ export default function BasicConceptsPage() {
               >
                 <ArrowCardTravel
                   Svg={TribeTutorialSvg}
-                  widthPct={isMobile ? 92 : 100}
+                  widthPct={isMobile ? 90 : 100}
                   svgStyle={themedStyle}
                   pulseInterval={4000}
                   matchDrawnCards={isMobile}
@@ -1153,16 +1086,16 @@ export default function BasicConceptsPage() {
               <div
                 key={pulseCount}
                 style={{
-                  width: 60,
-                  height: 60,
+                  width: isMobile ? 42 : 60,
+                  height: isMobile ? 42 : 60,
                   color: 'var(--color-primary)',
                   animation: 'heartBeat 0.6s ease',
                   flexShrink: 0,
                 }}
               >
                 <HeartSvg
-                  width={60}
-                  height={60}
+                  width={isMobile ? 42 : 60}
+                  height={isMobile ? 42 : 60}
                   style={{ display: 'block', width: '100%', height: '100%' }}
                 />
               </div>
@@ -1226,7 +1159,7 @@ export default function BasicConceptsPage() {
             >
               <div
                 style={{
-                  flex: '1.1 1 0px',
+                  flex: isMobile ? '0 0 auto' : '1.1 1 0px',
                   minWidth: 0,
                   maxWidth: 520,
                   width: isMobile ? '100%' : undefined,
@@ -1246,7 +1179,7 @@ export default function BasicConceptsPage() {
               </div>
               <div
                 style={{
-                  flex: '0.9 1 0px',
+                  flex: isMobile ? '0 0 auto' : '0.9 1 0px',
                   minWidth: 0,
                   maxWidth: 440,
                   width: isMobile ? '100%' : undefined,

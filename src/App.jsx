@@ -9,9 +9,16 @@ import {
   clearCustomColorVars,
   resolveBaseColor,
 } from './utils/themeColor'
-import { useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { Toaster, ToastBar, toast } from 'react-hot-toast'
 import useIsMobile from './hooks/useIsMobile'
+import useAndroidBackButton from './hooks/useAndroidBackButton'
+import usePullToRefresh from './hooks/usePullToRefresh'
+import useCardDeckSwipe from './hooks/useCardDeckSwipe'
+import useMobileModalFullscreen from './hooks/useMobileModalFullscreen'
+import { RefreshCw } from 'lucide-react'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { StatusBar, Style } from '@capacitor/status-bar'
 import InitProfileGuard from './components/auth/InitProfileGuard'
 import { useTranslation } from 'react-i18next'
 import ScrollToTop from './components/common/ScrollToTop'
@@ -59,6 +66,9 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { initGA, trackPageView } from './utils/analytics'
 import { formatPageTitle } from './config/site'
 import { isDynamicTitleRoute, resolveStaticPageTitle } from './config/pageTitles'
+
+// Android yerel eklentisi (android/.../SystemBarsThemePlugin.java)
+const SystemBarsTheme = registerPlugin('SystemBarsTheme')
 
 const AdminApp = import.meta.env.VITE_IS_ADMIN_BUILD === 'true'
   ? lazy(() => import('./AdminApp'))
@@ -128,6 +138,10 @@ function SwipeableToast({ toast: t, enabled, children }) {
 export default function App() {
   const { t: translate, i18n } = useTranslation()
   const isMobile = useIsMobile()
+  useAndroidBackButton()
+  const { pullDistance, isRefreshing, isReady } = usePullToRefresh()
+  useCardDeckSwipe()
+  useMobileModalFullscreen()
   const { isDarkMode, isGreenMode, customColor } = useThemeStore()
   const { incomingInvitation, isInvitationModalOpen, openInvitationModal, closeInvitation } =
     useInvitationHub()
@@ -150,7 +164,10 @@ export default function App() {
     }
     if (hasFetchedOnce) {
       const userCapabilities = Number(mySettings?.userCapabilities ?? UserCapabilities.Default)
-      const isPremium = (userCapabilities & UserCapabilities.Premium) === UserCapabilities.Premium
+      const isPremium =
+        (userCapabilities &
+          (UserCapabilities.Premium | UserCapabilities.Admin | UserCapabilities.Developer)) !==
+        0
       useThemeStore.getState().validateThemePermission(isPremium)
     }
   }, [isLoggedIn, hasFetchedOnce, mySettings])
@@ -167,15 +184,26 @@ export default function App() {
     document.title = formatPageTitle(resolveStaticPageTitle(location.pathname, translate))
   }, [location.pathname, translate, i18n.language])
 
-  useEffect(() => {
+  // Tema sınıfları ve renk değişkenleri ilk boyamadan önce uygulanır;
+  // aksi halde ilk karede index.html'deki varsayılan yeşil görünür.
+  useLayoutEffect(() => {
     if (isDarkMode) {
       document.documentElement.classList.add('dark')
     } else {
       document.documentElement.classList.remove('dark')
     }
+
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setStyle({ style: isDarkMode ? Style.Dark : Style.Light }).catch(() => {})
+      if (Capacitor.getPlatform() === 'android') {
+        const background = isDarkMode ? '#09090b' : '#ffffff'
+        StatusBar.setBackgroundColor({ color: background }).catch(() => {})
+        SystemBarsTheme.apply({ dark: isDarkMode, color: background }).catch(() => {})
+      }
+    }
   }, [isDarkMode])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (customColor) {
       applyCustomColorVars(customColor, isDarkMode)
     } else {
@@ -189,18 +217,38 @@ export default function App() {
   <path d="M539.371 262C553.559 262 564.995 274.438 564.995 289.695V339.218C564.995 354.475 553.559 366.913 539.371 366.913C525.183 366.913 513.747 354.475 513.747 339.218V289.695C513.747 274.438 525.183 262 539.371 262Z" fill="${mainColor}" />
 </svg>`
     const encodedSvg = encodeURIComponent(svgString)
-    let link = document.querySelector("link[rel*='icon']")
-    if (!link) {
-      link = document.createElement('link')
-      link.rel = 'icon'
-      document.head.appendChild(link)
-    }
+    document.querySelectorAll("link[rel~='icon']").forEach((el) => el.remove())
+    const link = document.createElement('link')
+    link.rel = 'icon'
+    link.type = 'image/svg+xml'
     link.href = `data:image/svg+xml,${encodedSvg}`
+    document.head.appendChild(link)
   }, [isGreenMode, customColor, isDarkMode])
 
   return (
     <>
       <ScrollToTop />
+      {(pullDistance > 8 || isRefreshing) && (
+        <div
+          className={`pull-to-refresh-indicator${isRefreshing ? ' pull-to-refresh-indicator--refreshing' : ''}`}
+          aria-hidden="true"
+          style={{
+            transform: `translate(-50%, ${Math.max(0, pullDistance - 24)}px)`,
+            opacity: isRefreshing ? 1 : Math.min(1, pullDistance / 48),
+          }}
+        >
+          <RefreshCw
+            size={18}
+            strokeWidth={2.4}
+            className="pull-to-refresh-indicator__icon"
+            style={
+              isRefreshing
+                ? undefined
+                : { transform: `rotate(${Math.round(pullDistance * 4)}deg) scale(${isReady ? 1.08 : 0.94})` }
+            }
+          />
+        </div>
+      )}
       <Toaster
         position={isMobile ? 'top-center' : 'top-right'}
         toastOptions={{ duration: 10000 }}
@@ -357,7 +405,7 @@ export default function App() {
             <Route path="/active-debates" element={<ActiveDebatesPage />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
-            <Route path="/premium" element={<PremiumPage />} />
+            <Route path="/pro" element={<PremiumPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </InitProfileGuard>

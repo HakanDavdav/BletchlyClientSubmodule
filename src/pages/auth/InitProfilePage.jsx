@@ -10,7 +10,8 @@ import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import AvatarUpload from '../../components/common/AvatarUpload'
 import SelectionMarker from '../../components/common/SelectionMarker'
-import { TopicTypes } from '../../constants/TopicTypes'
+import { TopicSelectorPills } from '../../components/topic/TopicTag'
+import MentionEditor from '../../components/content/mention/MentionEditor'
 
 export default function InitProfilePage() {
   useDevLog('InitProfilePage', arguments[0] || {})
@@ -20,6 +21,7 @@ export default function InitProfilePage() {
 
   const [profileName, setProfileName] = useState('')
   const [bio, setBio] = useState('')
+  const [bioMentions, setBioMentions] = useState([])
   const [imageUrl, setImageUrl] = useState('')
   const [selectedTopics, setSelectedTopics] = useState([])
   const [socialEmailPreference, setSocialEmailPreference] = useState(true)
@@ -75,6 +77,7 @@ export default function InitProfilePage() {
       userId: actorId,
       profileName: profileName,
       bio: bio,
+      bioMentions: bioMentions,
       imageUrl: imageUrl,
       topicTypes: selectedTopics,
 
@@ -89,45 +92,20 @@ export default function InitProfilePage() {
   return (
     <div className="flex-col gap-4">
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 32,
-          paddingBottom: 24,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row page-header-row--lg">
         <div className="page-header-icon">
           <User size={22} color="#fff" />
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('auth.complete_profile')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t('auth.complete_profile_desc')}
-          </p>
+          <h1 className="page-header-title">{t('auth.complete_profile')}</h1>
+          <p className="page-header-subtitle">{t('auth.complete_profile_desc')}</p>
         </div>
       </div>
 
       <form noValidate onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         {/* Profile Name */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label">
             {t('auth.display_name')} <span style={{ color: 'var(--color-primary)' }}>*</span>
           </label>
           <div style={{ position: 'relative' }}>
@@ -160,81 +138,38 @@ export default function InitProfilePage() {
 
         {/* Bio */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label">
             {t('auth.bio')}
           </label>
           <div style={{ position: 'relative' }}>
-            <textarea
+            <MentionEditor
+              className="textarea--surface"
               placeholder={t('profile.bio_placeholder')}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              rows={4}
-              className="input textarea textarea--autogrow"
-              style={{
-                padding: '14px 16px',
-                borderRadius: 12,
-                background: 'var(--color-surface)',
-                minHeight: 120,
-                lineHeight: 1.5,
+              onChange={({ content, mentions }) => {
+                setBio(content)
+                setBioMentions(mentions)
               }}
+              style={{ minHeight: 120, lineHeight: 1.5 }}
             />
           </div>
         </div>
 
         {/* Topics */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              letterSpacing: '0.02em',
-              textTransform: 'uppercase',
-            }}
-          >
+          <label className="form-section-label">
             {t('profile.interests')}
           </label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
-            {TopicTypes.map(topic => {
-              const isSelected = selectedTopics.includes(topic.value);
-              const translationKey = (topic.key || topic.enumName).toLowerCase();
-              return (
-                <label key={topic.value} style={{
-                  display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer',
-                  padding: '8px 14px', borderRadius: 20, fontSize: 13, fontWeight: 500,
-                  background: isSelected ? 'var(--color-primary)' : 'var(--color-surface)',
-                  color: isSelected ? '#fff' : 'var(--color-text-secondary)',
-                  border: isSelected ? '1px solid var(--color-primary)' : '1px solid var(--color-border)',
-                  transition: 'all 0.2s ease',
-                  userSelect: 'none'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => toggleTopic(topic.value)}
-                    style={{ display: 'none' }}
-                  />
-                  {t(`topics.${translationKey}`)}
-                </label>
-              )
-            })}
-          </div>
+          <TopicSelectorPills
+            selectedTopics={selectedTopics}
+            onToggle={toggleTopic}
+            gap={10}
+            style={{ marginTop: 4 }}
+          />
         </div>
 
         {/* Email Notification Preference */}
         <div
+          className="mobile-band"
           style={{
             padding: '16px 20px',
             borderRadius: 14,
@@ -268,17 +203,10 @@ export default function InitProfilePage() {
         <button
           type="submit"
           disabled={initProfileMutation.isPending || initProfileMutation.isSuccess}
-          className="btn btn-primary"
+          className="btn btn-primary btn-form-submit"
           style={{
-            width: '100%',
-            padding: '13px 24px',
-            fontSize: 14,
-            fontWeight: 600,
-            gap: 8,
-            borderRadius: 12,
             opacity: (initProfileMutation.isPending || initProfileMutation.isSuccess) ? 0.7 : 1,
             cursor: (initProfileMutation.isPending || initProfileMutation.isSuccess) ? 'not-allowed' : 'pointer',
-            justifyContent: 'center',
             marginTop: 8,
           }}
         >

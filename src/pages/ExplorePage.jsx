@@ -7,7 +7,7 @@ import BackButton from '../components/common/BackButton'
 import { PageTopDockRow } from '../components/layout/PageTopDock'
 import FossilTogglePill from '../components/common/FossilTogglePill'
 import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
-import { TopicTag } from '../components/topic/TopicTag'
+import { TopicTag, TopicAreasStrip, TopicBrowseDropdown } from '../components/topic/TopicTag'
 import { tribeApi } from '../api/tribeApi'
 import { actorApi } from '../api/actorApi'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
@@ -461,55 +461,52 @@ export default function ExplorePage() {
   return (
     <div className="flex-col gap-4" style={{ paddingBottom: 60, width: '100%' }}>
       <PageTopDockRow
+        className="explore-top-dock-row"
         left={<BackButton style={{ marginBottom: 0 }} />}
         right={
-          <div className="hscroll-strip" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <button
-              className={`btn btn-sm ${mode === 'tribes' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setMode('tribes')}
-              style={{ borderRadius: 20, padding: '6px 14px' }}
-            >
-              {t('explore_page.tribes')}
-            </button>
-            <button
-              className={`btn btn-sm ${mode === 'persons' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setMode('persons')}
-              style={{ borderRadius: 20, padding: '6px 14px' }}
-            >
-              {t('explore_page.persons')}
-            </button>
-            <FossilTogglePill
-              count={fossilCount}
-              open={showFossils}
-              onToggle={() => setShowFossils((prev) => !prev)}
-              loading={showFossils && (activeIsLoading || activeIsExploreLoading)}
+          <div className="explore-top-controls">
+            <TopicBrowseDropdown
+              activeAreas={activeAreas}
+              onToggle={handleAreaToggle}
+              onClear={clearAreas}
+              allLabel={t('tribes_page.all_areas')}
+              variant="dock"
             />
+            <div className="hscroll-strip explore-mode-controls">
+              <button
+                className={`btn btn-sm ${mode === 'tribes' ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setMode('tribes')}
+                style={{ borderRadius: 20, padding: '6px 14px' }}
+              >
+                {t('explore_page.tribes')}
+              </button>
+              <button
+                className={`btn btn-sm ${mode === 'persons' ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setMode('persons')}
+                style={{ borderRadius: 20, padding: '6px 14px' }}
+              >
+                {t('explore_page.persons')}
+              </button>
+              <FossilTogglePill
+                count={fossilCount}
+                open={showFossils}
+                onToggle={() => setShowFossils((prev) => !prev)}
+                loading={showFossils && (activeIsLoading || activeIsExploreLoading)}
+              />
+            </div>
           </div>
         }
         style={{ marginBottom: 16 }}
       />
 
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 24,
-          paddingBottom: 14,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row page-header-row--compact">
         <div className="page-header-icon">
           <Compass size={22} color="#fff" />
         </div>
-        <div style={{ minWidth: 0 }}>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('tribes_page.explore_title')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+        <div className="page-header-body">
+          <h1 className="page-header-title">{t('tribes_page.explore_title')}</h1>
+          <p className="page-header-subtitle">
             {mode === 'persons'
               ? t('explore_page.persons_desc')
               : t('tribes_page.explore_desc')}
@@ -525,105 +522,17 @@ export default function ExplorePage() {
           borderBottom: '1px solid var(--color-border)',
         }}
       >
-        <div style={{ position: 'relative' }}>
-          <div
-            ref={areasStripRef}
-            className="hscroll-strip tribes-areas-strip"
-            onScroll={updateAreasArrows}
-            style={{
-              display: 'flex',
-              flexWrap: 'nowrap',
-              gap: 8,
-              overflowX: 'auto',
-            }}
-          >
-        <button
-          type="button"
-          onClick={clearAreas}
-          style={{
-            padding: '5px 14px',
-            borderRadius: 20,
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: activeAreas.length === 0 ? 'var(--color-primary)' : 'transparent',
-            color: activeAreas.length === 0 ? '#fff' : 'var(--color-text-secondary)',
-            border: `1px solid ${activeAreas.length === 0 ? 'var(--color-primary)' : 'var(--color-border)'}`,
-            transition: 'all 0.2s',
-          }}
-        >
-          {t('tribes_page.all_areas')}
-        </button>
-        {TopicTypes.map((topic) => {
-          const color = TopicColors[topic.value] || 'var(--color-primary)'
-          const isSelected = activeAreas.includes(topic.value)
-          return (
-            <button
-              key={topic.value}
-              data-topic-value={topic.value}
-              type="button"
-              onClick={() => handleAreaToggle(topic)}
-              style={{
-                padding: '5px 14px',
-                borderRadius: 20,
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: 'pointer',
-                background: isSelected ? color : `${color}18`,
-                color: isSelected ? '#fff' : color,
-                border: `1px solid ${isSelected ? color : `${color}55`}`,
-                transition: 'all 0.2s',
-              }}
-            >
-              {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-            </button>
-          )
-        })}
-          </div>
-
-          {areasArrows.canLeft && (
-            <>
-              <span className="tribes-areas-fade tribes-areas-fade--left" aria-hidden="true" />
-              <button
-                type="button"
-                className="tribes-areas-nav tribes-areas-nav--left"
-                onClick={() => scrollAreas(-1)}
-                aria-label={t('common.previous')}
-              >
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 10 10"
-                  aria-hidden="true"
-                  style={{ display: 'block', transform: 'rotate(90deg)' }}
-                >
-                  <path d="M1 2.2 L9 2.2 L5 8 Z" fill="currentColor" />
-                </svg>
-              </button>
-            </>
-          )}
-          {areasArrows.canRight && (
-            <>
-              <span className="tribes-areas-fade tribes-areas-fade--right" aria-hidden="true" />
-              <button
-                type="button"
-                className="tribes-areas-nav tribes-areas-nav--right"
-                onClick={() => scrollAreas(1)}
-                aria-label={t('common.next')}
-              >
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 10 10"
-                  aria-hidden="true"
-                  style={{ display: 'block', transform: 'rotate(-90deg)' }}
-                >
-                  <path d="M1 2.2 L9 2.2 L5 8 Z" fill="currentColor" />
-                </svg>
-              </button>
-            </>
-          )}
-        </div>
+        <TopicAreasStrip
+          activeAreas={activeAreas}
+          onToggle={handleAreaToggle}
+          onClear={clearAreas}
+          allLabel={t('tribes_page.all_areas')}
+          areasStripRef={areasStripRef}
+          areasArrows={areasArrows}
+          updateAreasArrows={updateAreasArrows}
+          scrollAreas={scrollAreas}
+          showBrowseButton={false}
+        />
       </div>
 
       {hasActiveFilter ? (

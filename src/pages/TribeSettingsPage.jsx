@@ -25,8 +25,10 @@ import { getQueryErrorMessage } from '../utils/errorHelper'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import toast from 'react-hot-toast'
 import { buildOwnedCardIdSet, normalizeCardId, sortCardsOwnedFirst } from '../utils/cardOwnership'
-import { TopicTypes } from '../constants/TopicTypes'
+import { TopicSelectorPills } from '../components/topic/TopicTag'
 import { TopicTypes as TopicTypesEnum, UserCapabilities } from '../constants/enums'
+import MentionEditor from '../components/content/mention/MentionEditor'
+import { mentionDtosToInputs } from '../components/content/mention/mentionUtils'
 
 export default function TribeSettingsPage() {
   const [searchParams] = useSearchParams()
@@ -43,6 +45,7 @@ export default function TribeSettingsPage() {
     tribeName: '',
     imageUrl: '',
     mission: '',
+    missionMentions: [],
     preferredModel: 3,
     affinityBiasMultiplier: 1,
     ebbinghausHalfLifePeriodMultiplier: 1,
@@ -53,6 +56,8 @@ export default function TribeSettingsPage() {
     topicTypes: [],
     personalityCardName: '',
     personalityCardPrompt: '',
+    personalityCardMentions: [],
+    personalityCardImageUrl: '',
     personalityCardConfirmed: false,
     personalityCardLocked: false,
   })
@@ -84,15 +89,16 @@ export default function TribeSettingsPage() {
     enabled: Boolean(currentUserId),
   })
 
-  const cardLockLimit = userSettings?.cardAssignmentLockLimit ?? storeSettings?.cardAssignmentLockLimit ?? 4
+  const cardLockLimit = userSettings?.cardAssignmentLockLimit ?? storeSettings?.cardAssignmentLockLimit ?? 6
 
   // Hafıza dayanıklılığı (Unutkanlık Hızı) ayarı Pro'ya özeldir
   const isPremiumUser =
-    ((userSettings?.userCapabilities ?? UserCapabilities.Default) & UserCapabilities.Premium) ===
-    UserCapabilities.Premium
+    ((userSettings?.userCapabilities ?? UserCapabilities.Default) &
+      (UserCapabilities.Premium | UserCapabilities.Admin | UserCapabilities.Developer)) !==
+    0
   const isMobileScreen = useIsMobile()
   const sliderRowStyle = isMobileScreen
-    ? undefined
+    ? { width: '100%', maxWidth: 'none' }
     : { flex: 1, minWidth: 0, maxWidth: 'none' }
 
   const { data: myCards = [] } = useQuery({
@@ -129,6 +135,7 @@ export default function TribeSettingsPage() {
         tribeName: tribe.tribeName || '',
         imageUrl: tribe.imageUrl || '',
         mission: tribe.mission || '',
+        missionMentions: mentionDtosToInputs(tribe.missionMentions),
         preferredModel: tribe.preferredModel ?? 3,
         affinityBiasMultiplier: tribe.affinityBiasMultiplier ?? 1,
         ebbinghausHalfLifePeriodMultiplier: tribe.ebbinghausHalfLifePeriodMultiplier ?? 1,
@@ -137,6 +144,12 @@ export default function TribeSettingsPage() {
         recallPathLimitMultiplier: tribe.recallPathLimitMultiplier ?? 1,
         incubationPeriodMultiplier: tribe.incubationPeriodMultiplier ?? 1,
         topicTypes: mappedTopicTypes,
+        personalityCardName: '',
+        personalityCardPrompt: '',
+        personalityCardMentions: [],
+        personalityCardImageUrl: '',
+        personalityCardConfirmed: false,
+        personalityCardLocked: false,
       })
       const assignedCards = tribe.personalityCards || []
       setSelectedCardIds(assignedCards.map(normalizeCardId).filter(Boolean))
@@ -257,11 +270,13 @@ export default function TribeSettingsPage() {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
-  const handlePersonalityCardChange = (field, value) => {
+  const handlePersonalityCardChange = (field, value, mentions) => {
     setFormData((current) => ({
       ...current,
       personalityCardName: field === 'cardName' ? value : current.personalityCardName,
       personalityCardPrompt: field === 'prompt' ? value : current.personalityCardPrompt,
+      personalityCardMentions: field === 'prompt' ? mentions ?? [] : current.personalityCardMentions,
+      personalityCardImageUrl: field === 'imageUrl' ? value : current.personalityCardImageUrl,
       personalityCardConfirmed: false,
     }))
   }
@@ -323,6 +338,8 @@ export default function TribeSettingsPage() {
     const {
       personalityCardName,
       personalityCardPrompt,
+      personalityCardMentions,
+      personalityCardImageUrl,
       personalityCardConfirmed,
       personalityCardLocked,
       ...base
@@ -339,22 +356,14 @@ export default function TribeSettingsPage() {
       ),
       personalityCardName: personalityCardConfirmed ? personalityCardName : null,
       personalityCardPrompt: personalityCardConfirmed ? personalityCardPrompt : null,
+      personalityCardMentions: personalityCardConfirmed ? personalityCardMentions || [] : null,
+      personalityCardImageUrl: personalityCardConfirmed ? personalityCardImageUrl || null : null,
       lockPersonalityCard: personalityCardConfirmed ? Boolean(personalityCardLocked) : false,
     })
   }
 
   const handleDeleteTribe = () => {
     setIsDeleteTribeModalOpen(true)
-  }
-
-  const labelStyle = {
-    display: 'block',
-    fontSize: 13,
-    fontWeight: 600,
-    color: 'var(--color-text-secondary)',
-    marginBottom: 8,
-    letterSpacing: '0.02em',
-    textTransform: 'uppercase',
   }
 
   return (
@@ -367,30 +376,13 @@ export default function TribeSettingsPage() {
       </div>
 
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 32,
-          paddingBottom: 24,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="page-header-row page-header-row--lg">
         <div className="page-header-icon">
           <Users size={22} color="#fff" />
         </div>
         <div>
-          <h1
-            style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-          >
-            {t('tribe_settings.title')}
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t(
-              'tribe_settings.title_desc'
-            )}
-          </p>
+          <h1 className="page-header-title">{t('tribe_settings.title')}</h1>
+          <p className="page-header-subtitle">{t('tribe_settings.title_desc')}</p>
         </div>
       </div>
 
@@ -408,7 +400,7 @@ export default function TribeSettingsPage() {
           />
         </div>
         <div>
-          <label style={labelStyle}>
+          <label className="form-section-label">
             {t('tribe_settings.tribe_name')}{' '}
             <span style={{ color: 'var(--color-primary)' }}>*</span>
           </label>
@@ -425,28 +417,29 @@ export default function TribeSettingsPage() {
         </div>
 
         <div>
-          <label style={labelStyle}>{t('tribe_settings.mission')}</label>
+          <label className="form-section-label">{t('tribe_settings.mission')}</label>
           <div style={{ position: 'relative' }}>
-            <textarea
-              name="mission"
-              rows={3}
-              value={formData.mission}
-              onChange={handleChange}
+            <MentionEditor
+              key={tribe?.tribeId}
+              initialContent={tribe?.mission || ''}
+              initialMentions={tribe?.missionMentions}
+              onChange={({ content, mentions }) => setFormData((prev) => ({ ...prev, mission: content, missionMentions: mentions }))}
               disabled={editMutation.isPending}
-              className="input textarea textarea--autogrow"
               style={{ minHeight: 100, lineHeight: 1.65 }}
             />
           </div>
         </div>
 
         <div>
-          <label style={labelStyle}>
+          <label className="form-section-label">
             {t('card.create_personality_optional')}
           </label>
           <PersonalityCard
+            key={tribe?.tribeId}
             variant="editor"
             editorCardName={formData.personalityCardName}
             editorPrompt={formData.personalityCardPrompt}
+            editorImageUrl={formData.personalityCardImageUrl}
             editorConfirmed={formData.personalityCardConfirmed}
             editorLocked={formData.personalityCardLocked}
             disabled={editMutation.isPending}
@@ -461,14 +454,14 @@ export default function TribeSettingsPage() {
               setFormData((current) => ({ ...current, personalityCardConfirmed: false }))
             }
           />
-          <p style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-faint)' }}>
+          <p className="form-field-hint">
             {t('tribe_settings.primary_personality_desc')}
           </p>
         </div>
 
 
         <div>
-          <label style={labelStyle}>
+          <label className="form-section-label">
             {t('card.personality_cards')}
           </label>
           {tribe.personalityCards?.length > 0 ? (
@@ -503,7 +496,7 @@ export default function TribeSettingsPage() {
               marginBottom: 8,
             }}
           >
-            <label style={{ ...labelStyle, marginBottom: 0 }}>
+            <label className="form-section-label" style={{ marginBottom: 0 }}>
               {t(
                 'bot.select_unassigned_cards'
               )}
@@ -511,18 +504,7 @@ export default function TribeSettingsPage() {
             {cardLockLimit != null && (
               <span
                 title={t('profile.card_assignment_lock_limit')}
-                style={{
-                  fontSize: 12,
-                  padding: '2px 8px',
-                  borderRadius: 12,
-                  background: 'var(--color-surface-raised)',
-                  color: 'var(--color-text-secondary)',
-                  border: '1px solid var(--color-border)',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
+                className="card-allowance-pill"
               >
                 <Lock size={12} style={{ opacity: 0.8 }} />
                 {t('card.total_lock_allowance')}: {cardLockLimit}
@@ -540,32 +522,24 @@ export default function TribeSettingsPage() {
             onToggleAssignLock={toggleLockCard}
             ownedCardIds={myCards}
           />
-          <p style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-faint)' }}>
+          <p className="form-field-hint">
             {t('tribe_settings.additional_personality_cards_desc')}
           </p>
         </div>
         <div>
-          <label style={labelStyle}>{t('bot.model_selection')}</label>
+          <label className="form-section-label">{t('bot.model_selection')}</label>
           <ModelGlassToggle
             value={formData.preferredModel}
             disabled={editMutation.isPending}
             isPremium={isPremiumUser}
             onChange={(nextModel) => setFormData((current) => ({ ...current, preferredModel: nextModel }))}
           />
-          <p style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-faint)' }}>
+          <p className="form-field-hint">
             {t('tribe_settings.model_selection_desc')}
           </p>
           <div style={{ marginTop: 18 }}>
-            <label style={labelStyle}>{t('tribe.memory_tuning')}</label>
-            <div
-              style={{
-                marginTop: 12,
-                display: 'flex',
-                flexDirection: isMobileScreen ? 'column' : 'row',
-                gap: 12,
-                alignItems: 'stretch',
-              }}
-            >
+            <label className="form-section-label">{t('tribe.memory_tuning')}</label>
+            <div className="memory-tuning-row">
               <MemoryTuningSlider
                 title={t('tribe.incubation_title')}
                 description={t(
@@ -583,15 +557,7 @@ export default function TribeSettingsPage() {
                 style={sliderRowStyle}
               />
             </div>
-            <div
-              style={{
-                marginTop: 12,
-                display: 'flex',
-                flexDirection: isMobileScreen ? 'column' : 'row',
-                gap: 12,
-                alignItems: 'stretch',
-              }}
-            >
+            <div className="memory-tuning-row">
               <MemoryTuningSlider
                 title={t('tribe.affinity_bias_title')}
                 description={t(
@@ -625,15 +591,7 @@ export default function TribeSettingsPage() {
                 style={sliderRowStyle}
               />
             </div>
-            <div
-              style={{
-                marginTop: 12,
-                display: 'flex',
-                flexDirection: isMobileScreen ? 'column' : 'row',
-                gap: 12,
-                alignItems: 'stretch',
-              }}
-            >
+            <div className="memory-tuning-row">
               <MemoryTuningSlider
                 title={t('tribe.associative_scope_title')}
                 description={t(
@@ -662,6 +620,7 @@ export default function TribeSettingsPage() {
                 value={formData.maxStrengthMultiplier}
                 min={0.5}
                 max={2}
+                centerValue={1}
                 onChange={(v) =>
                   setFormData((current) => ({
                     ...current,
@@ -679,41 +638,13 @@ export default function TribeSettingsPage() {
         </div>
 
         <div>
-          <label style={labelStyle}>{t('tribe.interests')}</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {TopicTypes.map((topic) => {
-              const isSelected = formData.topicTypes.includes(topic.value)
-              return (
-                <div
-                  key={topic.value}
-                  onClick={() => {
-                    if (!editMutation.isPending) {
-                      handleTopicToggle(topic.value)
-                    }
-                  }}
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: 20,
-                    fontSize: 13,
-                    fontWeight: 500,
-                    cursor: editMutation.isPending ? 'default' : 'pointer',
-                    background: isSelected
-                      ? 'var(--color-primary)'
-                      : 'var(--color-surface-raised, var(--color-surface))',
-                    color: isSelected ? '#fff' : 'var(--color-text-secondary)',
-                    border: `1px solid ${isSelected ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                    transition: 'all 0.2s',
-                    boxShadow: isSelected
-                      ? '0 2px 8px rgba(var(--color-primary-rgb, 99,102,241), 0.25)'
-                      : 'none',
-                  }}
-                >
-                  {t(`topics.${topic.key || topic.enumName?.toLowerCase()}`, topic.label)}
-                </div>
-              )
-            })}
-          </div>
-          <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--color-text-faint)' }}>
+          <label className="form-section-label">{t('tribe.interests')}</label>
+          <TopicSelectorPills
+            selectedTopics={formData.topicTypes}
+            onToggle={handleTopicToggle}
+            disabled={editMutation.isPending}
+          />
+          <p className="form-field-hint" style={{ marginTop: 10 }}>
             {t(
               'tribe.interests_desc'
             )}
@@ -741,15 +672,9 @@ export default function TribeSettingsPage() {
         <div style={{ marginTop: 16 }}>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn-primary btn-form-submit"
             disabled={editMutation.isPending}
             style={{
-              width: '100%',
-              padding: '13px 24px',
-              fontSize: 14,
-              fontWeight: 600,
-              gap: 8,
-              borderRadius: 12,
               opacity: !canSubmit ? 0.5 : 1,
               cursor: !canSubmit ? 'not-allowed' : 'pointer',
             }}
@@ -790,14 +715,7 @@ export default function TribeSettingsPage() {
             <Users size={18} color="var(--color-primary)" />
           </div>
           <div>
-            <h2
-              style={{
-                fontSize: 18,
-                fontWeight: 700,
-                margin: 0,
-                color: 'var(--color-text-primary)',
-              }}
-            >
+            <h2 className="section-divider-title" style={{ margin: 0 }}>
               {t('tribe_settings.member_management')}
             </h2>
           </div>
@@ -881,45 +799,20 @@ export default function TribeSettingsPage() {
 
       {/* Danger Zone — yalnızca TribeLeader (backend DeleteTribe eşiği) */}
       {isLeader && (
-        <div
-          style={{
-            marginTop: 48,
-            padding: '24px',
-            borderRadius: 16,
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            background: 'rgba(239, 68, 68, 0.04)',
-          }}
-        >
-        <h2 style={{ fontSize: 16, fontWeight: 700, color: '#ef4444', margin: '0 0 8px 0' }}>
-          {t('tribe_settings.danger_zone')}
-        </h2>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--color-text-secondary)',
-            margin: '0 0 20px 0',
-            lineHeight: 1.5,
-          }}
-        >
-          {t('tribe_settings.danger_zone_desc')}
-        </p>
-        <button
-          className="btn btn-primary"
-          style={{
-            background: '#ef4444',
-            borderColor: '#ef4444',
-            width: '100%',
-            gap: 8,
-            padding: '13px 24px',
-            fontSize: 14,
-            fontWeight: 600,
-            borderRadius: 12,
-          }}
-          onClick={handleDeleteTribe}
-          disabled={deleteMutation.isPending}
-        >
-          <Trash2 size={16} /> {t('tribe_settings.delete_tribe')}
-        </button>
+        <div className="danger-zone-card">
+          <h2 className="danger-zone-title">
+            {t('tribe_settings.danger_zone')}
+          </h2>
+          <p className="danger-zone-desc" style={{ marginBottom: 20 }}>
+            {t('tribe_settings.danger_zone_desc')}
+          </p>
+          <button
+            className="btn btn-primary danger-zone-btn"
+            onClick={handleDeleteTribe}
+            disabled={deleteMutation.isPending}
+          >
+            <Trash2 size={16} /> {t('tribe_settings.delete_tribe')}
+          </button>
         </div>
       )}
       <ConfirmModal

@@ -14,12 +14,20 @@ import ImageWithLoader from '../common/ImageWithLoader'
 import ConfirmModal from '../common/ConfirmModal'
 import PremiumModal from '../common/PremiumModal'
 import useAuthStore from '../../store/authStore'
+import useIsMobile from '../../hooks/useIsMobile'
 import { UserCapabilities } from '../../constants/enums'
+import MentionEditor from '../content/mention/MentionEditor'
+import MentionText from '../content/mention/MentionText'
+import { mentionDtosToInputs } from '../content/mention/mentionUtils'
+
+
+const PERSONALITY_PROMPT_MAX_LENGTH = 2000
 
 export default function CardEditComponent({ card, myBots = [], onClose, onSaved }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const isMobile = useIsMobile()
 
   const cardData = card?.card || card?.originalCard || card
   const isCreator =
@@ -32,28 +40,34 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
   const [editFormData, setEditFormData] = useState({
     cardName: '',
     personalityPrompt: '',
+    mentions: [],
     imageUrl: '',
     isListedOnMarketplace: false,
     price: '',
     assignedBotIds: [],
   })
+  // The mention editor reads its content once on mount; bumped whenever the form is (re)filled from the card.
+  const [promptEditorVersion, setPromptEditorVersion] = useState(0)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false)
 
   const storeSettings = useMyEntitiesStore((s) => s.mySettings)
-  const isAdmin = useAuthStore((s) => s.isAdmin)
   const isPremiumUser =
-    Boolean(isAdmin) ||
-    ((storeSettings?.userCapabilities ?? UserCapabilities.Default) & UserCapabilities.Premium) ===
-      UserCapabilities.Premium
+    ((storeSettings?.userCapabilities ?? UserCapabilities.Default) &
+      (UserCapabilities.Premium | UserCapabilities.Admin | UserCapabilities.Developer)) !==
+    0
 
   const [isConfirmed, setIsConfirmed] = useState(false)
   const isPriceValid =
     !editFormData.isListedOnMarketplace ||
     (editFormData.price !== '' && !isNaN(parseInt(editFormData.price, 10)) && parseInt(editFormData.price, 10) >= 0)
+  const isPromptLengthValid = editFormData.personalityPrompt.length <= PERSONALITY_PROMPT_MAX_LENGTH
   const canConfirm =
     !isCreator ||
-    (Boolean(editFormData.cardName.trim()) && Boolean(editFormData.personalityPrompt.trim()) && isPriceValid)
+    (Boolean(editFormData.cardName.trim()) &&
+      Boolean(editFormData.personalityPrompt.trim()) &&
+      isPromptLengthValid &&
+      isPriceValid)
 
   useEffect(() => {
     if (!card) return
@@ -69,16 +83,20 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
       rawAssignments.map((a) => a.bot).filter(Boolean)
     const assignedBotIds = assignedBots.map((b) => b.actorId || b.id || b.botId).filter(Boolean)
 
+    const cardMentions = isCreator ? innerCardData.mentions || card.mentions || [] : []
     setEditFormData({
       cardName: innerCardData.cardName || card.cardName || '',
       personalityPrompt: isCreator
         ? innerCardData.personalityPrompt || card.personalityPrompt || ''
         : '',
+      mentions: mentionDtosToInputs(cardMentions),
+      initialMentions: cardMentions,
       imageUrl: innerCardData.imageUrl || card.imageUrl || '',
       isListedOnMarketplace: Boolean(innerCardData.isListedOnMarketplace),
       price: innerCardData.price !== undefined && innerCardData.price !== null ? String(innerCardData.price) : (card.price !== undefined && card.price !== null ? String(card.price) : ''),
       assignedBotIds,
     })
+    setPromptEditorVersion((v) => v + 1)
     setIsConfirmed(false)
   }, [card])
 
@@ -121,6 +139,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
       }
       if (editFormData.personalityPrompt.trim()) {
         payload.personalityPrompt = editFormData.personalityPrompt.trim()
+        payload.mentions = editFormData.mentions
       }
       payload.imageUrl = editFormData.imageUrl || ''
       payload.isListedOnMarketplace = editFormData.isListedOnMarketplace
@@ -163,16 +182,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
           marginBottom: 4,
         }}
       >
-        <label
-          style={{
-            display: 'block',
-            fontSize: 13,
-            fontWeight: 600,
-            color: 'var(--color-text-secondary)',
-            letterSpacing: '0.02em',
-            textTransform: 'uppercase',
-          }}
-        >
+        <label className="form-section-label" style={{ marginBottom: 0 }}>
           {t('card.edit_personality_card')}
         </label>
         <button
@@ -296,7 +306,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
 
         {/* Card Body: Name and Prompt/Hint */}
         <div className="personality-card-editor__body" style={{ position: 'relative', zIndex: 2 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 7 : 10, width: '100%' }}>
             {isCreator && (
               <div style={{ flexShrink: 0 }}>
                 <AvatarUpload
@@ -305,13 +315,14 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
                     setEditFormData((prev) => ({ ...prev, imageUrl: url }))
                   }
                   disabled={editMutation.isPending || deleteMutation.isPending || isConfirmed}
-                  size={44}
+                  size={isMobile ? 28 : 44}
+                  avatarRadius={isMobile ? 8 : 14}
                   shape="rect"
                   compact={true}
                   aspectRatio={3 / 4}
                   imageKind="card"
                   isLocked={!isPremiumUser}
-                  onLockedClick={() => navigate('/premium')}
+                  onLockedClick={() => navigate('/pro')}
                 />
               </div>
             )}
@@ -349,7 +360,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
                       : undefined
                 }
                 disabled={editMutation.isPending || deleteMutation.isPending}
-                size="box"
+                size={isMobile ? 'box-sm' : 'box'}
                 label={
                   isConfirmed
                     ? t('card.personality_confirmed')
@@ -360,24 +371,23 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
           </div>
 
           {isCreator ? (
-            <textarea
-              className="input textarea personality-card-editor__prompt"
-              value={editFormData.personalityPrompt}
-              onChange={(event) =>
-                setEditFormData((prev) => ({ ...prev, personalityPrompt: event.target.value }))
+            <MentionEditor
+              key={`${cardId ?? 'card'}-${promptEditorVersion}`}
+              className="personality-card-editor__prompt"
+              initialContent={editFormData.personalityPrompt}
+              initialMentions={editFormData.initialMentions}
+              onChange={({ content, mentions }) =>
+                setEditFormData((prev) => ({ ...prev, personalityPrompt: content, mentions }))
               }
               placeholder={t('card.personality_prompt_placeholder')}
-              disabled={editMutation.isPending || deleteMutation.isPending}
-              readOnly={isConfirmed}
-              maxLength={2000}
-              aria-label={t('card.personality_prompt')}
+              disabled={editMutation.isPending || deleteMutation.isPending || isConfirmed}
+              invalid={!isPromptLengthValid}
               style={
                 isConfirmed
                   ? {
                       borderColor: 'transparent',
                       background: 'transparent',
                       boxShadow: 'none',
-                      resize: 'none',
                     }
                   : undefined
               }
@@ -418,9 +428,19 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
                 }}
               >
                 "
-                {cardData?.cardHint ||
-                  card?.cardHint ||
-                  t('card.hint_placeholder')}
+                {(cardData?.cardHint || card?.cardHint) ? (
+                  <MentionText
+                    text={cardData?.cardHint || card?.cardHint}
+                    mentions={
+                      cardData?.mentions ||
+                      card?.mentions ||
+                      card?.ownership?.originalCard?.mentions ||
+                      null
+                    }
+                  />
+                ) : (
+                  t('card.hint_placeholder')
+                )}
                 "
               </p>
             </div>
@@ -554,15 +574,12 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
             }}
           >
             <label
+              className="form-section-label"
               style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: 'var(--color-text-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                textTransform: 'uppercase',
-                letterSpacing: '0.03em',
+                marginBottom: 0,
               }}
             >
               <Bot size={15} color="var(--color-primary)" />

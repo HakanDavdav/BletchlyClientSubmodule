@@ -27,10 +27,12 @@ export default function PersonalityCardPage() {
 
   const [isCreating, setIsCreating] = useState(false)
   const [editingCard, setEditingCard] = useState(null)
+  const [editorMentionDtos, setEditorMentionDtos] = useState([])
   const lastHandledKeyRef = useRef(null)
   const [formData, setFormData] = useState({
     cardName: '',
     personalityPrompt: '',
+    mentions: [],
     imageUrl: '',
     tags: [],
     personalityCardConfirmed: false,
@@ -105,9 +107,11 @@ export default function PersonalityCardPage() {
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
       useMyEntitiesStore.getState().fetchMyCards()
       setIsCreating(false)
+      setEditorMentionDtos([])
       setFormData({
         cardName: '',
         personalityPrompt: '',
+        mentions: [],
         imageUrl: '',
         tags: [],
         personalityCardConfirmed: false,
@@ -115,11 +119,15 @@ export default function PersonalityCardPage() {
     },
   })
 
-  const handlePersonalityCardChange = (field, value) => {
+  const handlePersonalityCardChange = (field, value, mentions, mentionDtos) => {
+    if (field === 'prompt') {
+      setEditorMentionDtos(mentionDtos ?? [])
+    }
     setFormData((current) => ({
       ...current,
       cardName: field === 'cardName' ? value : current.cardName,
       personalityPrompt: field === 'prompt' ? value : current.personalityPrompt,
+      mentions: field === 'prompt' ? mentions ?? [] : current.mentions,
       imageUrl: field === 'imageUrl' ? value : current.imageUrl,
       personalityCardConfirmed: false,
     }))
@@ -189,44 +197,18 @@ export default function PersonalityCardPage() {
         style={{ marginBottom: 16 }}
       />
 
-      <div
-        className="card-page-header"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          marginBottom: 32,
-          paddingBottom: 24,
-          borderBottom: '1px solid var(--color-border)',
-        }}
-      >
+      <div className="card-page-header page-header-row page-header-row--lg">
         <div className="page-header-icon page-header-icon--card">
           <BotFlashCardsIcon size={30} color="#fff" />
         </div>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1
-              style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}
-            >
-              {t('card.my_cards')}
-            </h1>
-            <span
-              style={{
-                fontSize: 12,
-                padding: '2px 8px',
-                borderRadius: 12,
-                background: 'var(--color-surface-raised)',
-                color: 'var(--color-text-secondary)',
-                border: '1px solid var(--color-border)',
-                fontWeight: 600,
-              }}
-            >
+        <div className="page-header-body">
+          <div className="page-header-title-row">
+            <h1 className="page-header-title">{t('card.my_cards')}</h1>
+            <span className="page-header-quota-pill">
               {myCards.length} / {cardOwnershipLimit}
             </span>
           </div>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {t('card.my_cards_desc')}
-          </p>
+          <p className="page-header-subtitle">{t('card.my_cards_desc')}</p>
         </div>
         <HowItWorksHelp
           title={t('card.how_it_works_title')}
@@ -264,6 +246,7 @@ export default function PersonalityCardPage() {
               variant="editor"
               editorCardName={formData.cardName}
               editorPrompt={formData.personalityPrompt}
+              editorMentions={editorMentionDtos}
               editorImageUrl={formData.imageUrl}
               editorConfirmed={formData.personalityCardConfirmed}
               disabled={createMutation.isPending}
@@ -293,16 +276,7 @@ export default function PersonalityCardPage() {
       {/* Slots Section */}
       <div style={{ marginBottom: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div>
-          <h3
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary)',
-              marginBottom: 8,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <h3 className="section-divider-title">
             {t('card.ownership_slots')} ({myCards.length} / {cardOwnershipLimit} {t('card.slots_label')})
           </h3>
           <CardSlots

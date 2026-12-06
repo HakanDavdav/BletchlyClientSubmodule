@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import useDrawerSwipe from '../../hooks/useDrawerSwipe'
 import TopBar from './TopBar'
 import LeftPanel from './LeftPanel'
@@ -14,6 +15,10 @@ import useDevLog from '../../utils/useDevLog'
 import { useQuery } from '@tanstack/react-query'
 import { searchApi } from '../../api/searchApi'
 import { isChatDeckEligible } from '../../utils/chatDeck'
+import useIsMobile from '../../hooks/useIsMobile'
+import useIsStandaloneApp from '../../hooks/useIsStandaloneApp'
+import { resolveMobilePageHeader } from '../../config/mobilePageHeaders'
+import { useMobileHeaderStore } from '../../store/mobileHeaderStore'
 
 /**
  * MainLayout — 3 kolonlu ana iskelet.
@@ -33,11 +38,18 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
     location.pathname.startsWith('/card-hierarchy') ||
     location.pathname.startsWith('/explore') ||
     location.pathname.startsWith('/how-it-works') ||
-    location.pathname.startsWith('/premium')
+    location.pathname === '/pro' ||
+    location.pathname.startsWith('/pro/')
   const drawerRef = useRef(null)
   const drawerOverlayRef = useRef(null)
   const drawerHandleRef = useRef(null)
+  const drawerTabBtnRef = useRef(null)
   const closeAnimRef = useRef(false)
+
+  const isMobile = useIsMobile()
+  const isStandaloneApp = useIsStandaloneApp()
+  const customHeader = useMobileHeaderStore((s) => s.customHeader)
+  const hasMobileTitleRow = isMobile && Boolean(customHeader || resolveMobilePageHeader(location.pathname, t))
 
   const { data: seasonStatus } = useQuery({
     queryKey: ['seasonStatus'],
@@ -78,28 +90,35 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
     }, 210)
   }, [closeDrawers])
 
-  // Sol kenardan sağa sürükle → aç; drawer üzerinde sola sürükle → kapat
+  // App/standalone modunda sol kenardan sağa sürükle → aç (tarayıcıda geri jestiyle
+  // çakışmaması için kapalıdır; tıklamayla açılır). Açıkken sola sürükle → kapat.
   useDrawerSwipe({
     drawerRef,
     overlayRef: drawerOverlayRef,
     isOpen: isLeftDrawerOpen,
     onOpen: openLeftDrawer,
     onClose: closeDrawers,
+    enableOpenSwipe: isStandaloneApp,
     edgeWidth: 72,
     openThreshold: 40,
   })
 
-  // Tutamaç, drawer'ın sağ kenarını (dış sınır) ve boyunu gerçek zamanlı takip
-  // eder: açılış animasyonu ve kapatma sürüklemesi sırasında her karede
-  // konumlanır; boyu drawer soldan dışarı kaydıkça kısalır (progress ile).
+  // Tutamaç ve (tarayıcı modunda) alt bar karesel drawer butonu, drawer'ın sağ
+  // dış sınırını gerçek zamanlı takip eder: açılış animasyonu ve kapatma sürüklemesi
+  // sırasında her karede konumlanır.
   useEffect(() => {
     const handle = drawerHandleRef.current
+    const tabBtn = drawerTabBtnRef.current
     if (!isLeftDrawerOpen) {
       if (handle) {
         handle.style.transform = ''
         handle.style.top = ''
         handle.style.bottom = ''
         handle.style.transition = ''
+      }
+      if (tabBtn) {
+        tabBtn.style.transform = ''
+        tabBtn.style.width = ''
       }
       return undefined
     }
@@ -112,22 +131,38 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
     let rafId
     const tick = () => {
       const h = drawerHandleRef.current
+      const btn = drawerTabBtnRef.current
       const drawer = drawerRef.current
-      if (h && drawer) {
+      if (drawer) {
         const rect = drawer.getBoundingClientRect()
         const width = rect.width || 1
         const progress = Math.min(1, Math.max(0, -rect.left / width))
-        h.style.transform = `translateX(${Math.round(rect.right)}px)`
-        // Tamamen açıkken üst sınır drawer'ın "letchly" satırının altı (44px);
-        // kapalıyken topbar'ın altı (closedTop). Aradaki geçiş yumuşak.
-        h.style.top = `${Math.round(44 + progress * (closedTop - 44))}px`
-        h.style.bottom = `${Math.round(progress * closedBottom)}px`
-        // Sürükleme/animasyon sırasında top/bottom'u anlık izle (CSS geçişini
-        // devre dışı bırak); duru hâlde CSS geçişi kalsın ki X ile kapanış yumuşak olsun
-        const animating = drawer.style.transform !== '' || drawer.getAnimations().length > 0
-        h.style.transition = animating
-          ? 'opacity var(--transition-fast), color var(--transition-fast)'
-          : ''
+        const openProgress = 1 - progress
+        const rightX = Math.max(0, Math.round(rect.right))
+
+        if (h) {
+          h.style.transform = `translateX(${rightX}px)`
+          // Tamamen açıkken üst sınır drawer'ın "letchly" satırının altı (44px);
+          // kapalıyken topbar'ın altı (closedTop). Aradaki geçiş yumuşak.
+          h.style.top = `${Math.round(44 + progress * (closedTop - 44))}px`
+          // Tarayıcı modunda altta 56px karesel buton kaydığı için dikey ray
+          // onun üst sınırında (closedBottom) kalır; standalone'da tabana kadar iner.
+          h.style.bottom = isStandaloneApp
+            ? `${Math.round(progress * closedBottom)}px`
+            : `${Math.round(closedBottom)}px`
+          const animating = drawer.style.transform !== '' || drawer.getAnimations().length > 0
+          h.style.transition = animating
+            ? 'opacity var(--transition-fast), color var(--transition-fast)'
+            : ''
+        }
+
+        if (btn && !isStandaloneApp) {
+          const closedWidth = window.innerWidth * 0.2
+          const openWidth = Math.max(56, window.innerWidth - Math.round(width))
+          const currentWidth = Math.round(closedWidth + openProgress * (openWidth - closedWidth))
+          btn.style.transform = `translateX(${rightX}px)`
+          btn.style.width = `${currentWidth}px`
+        }
       }
       rafId = requestAnimationFrame(tick)
     }
@@ -147,8 +182,13 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
           if (drawerHandleRef.current) drawerHandleRef.current.style.zIndex = ''
         }, 320)
       }
+      const btn = drawerTabBtnRef.current
+      if (btn) {
+        btn.style.transform = ''
+        btn.style.width = ''
+      }
     }
-  }, [isLeftDrawerOpen])
+  }, [isLeftDrawerOpen, isStandaloneApp])
 
   // Rota değiştiğinde mobil drawer'ları kapat (aynı pathname'e query-only
   // yönlendirmelerde de kapanması için tam location nesnesi izlenir).
@@ -158,7 +198,7 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
   }, [location, animateClose])
 
   return (
-    <div className="layout-root">
+    <div className={`layout-root${hasMobileTitleRow ? ' has-topbar-row-3' : ''}`}>
       <TopBar pendingInvitation={pendingInvitation} onOpenInvitation={onOpenInvitation} />
 
       <div className="layout-body">
@@ -166,9 +206,13 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
           className={isWidePage ? 'layout-hierarchy' : undefined}
           style={{
             display: 'flex',
-            width: isWidePage ? 'calc(100% - max(0px, calc((100% - 1520px) / 2)))' : '100%',
-            maxWidth: isWidePage ? 'none' : '1520px',
-            marginLeft: isWidePage ? 'max(0px, calc((100% - 1520px) / 2))' : 'auto',
+            width: isWidePage
+              ? 'calc(100% - max(0px, calc((100% - var(--layout-max-width, 1520px)) / 2)))'
+              : '100%',
+            maxWidth: isWidePage ? 'none' : 'var(--layout-max-width, 1520px)',
+            marginLeft: isWidePage
+              ? 'max(0px, calc((100% - var(--layout-max-width, 1520px)) / 2))'
+              : 'auto',
             marginRight: isWidePage ? 0 : 'auto',
             padding: isWidePage ? '0 8px 0 16px' : '0 16px',
           }}
@@ -176,12 +220,12 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
           {/* Sol Panel (Desktop) */}
           <LeftPanel />
 
-          {/* Sol kenar tutamacı: tıklanınca veya sağa sürüklenince mobil drawer
+          {/* Sol kenar tutamacı: tıklanınca (standalone'da ayrıca sürüklenince) mobil drawer
               açılır; drawer açıkken de sol bloğun sağ kenarında kalır */}
           <button
             type="button"
             ref={drawerHandleRef}
-            className={`mobile-drawer-handle${isLeftDrawerOpen ? ' is-open' : ''}`}
+            className={`mobile-drawer-handle${isLeftDrawerOpen ? ' is-open' : ''}${!isStandaloneApp ? ' is-browser-mode' : ''}${hasMobileTitleRow ? ' has-topbar-row-3' : ''}`}
             onClick={isLeftDrawerOpen ? animateClose : openLeftDrawer}
             aria-label={
               isLeftDrawerOpen ? t('common.close') : t('common.open_menu')
@@ -190,6 +234,26 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
           >
             <span className="mobile-drawer-handle__caret" aria-hidden="true">▼</span>
           </button>
+
+          {/* Tarayıcı modunda bottom bar en solundaki dinamik karesel drawer butonu:
+              drawer açılıp kapanırken sağ alt dış kenara bitişik kayar */}
+          {!isStandaloneApp && (
+            <button
+              type="button"
+              ref={drawerTabBtnRef}
+              className={`mobile-drawer-tab-btn${isLeftDrawerOpen ? ' is-open' : ''}`}
+              onClick={isLeftDrawerOpen ? animateClose : openLeftDrawer}
+              aria-label={isLeftDrawerOpen ? t('common.close') : t('common.open_menu')}
+              aria-expanded={isLeftDrawerOpen}
+              title={isLeftDrawerOpen ? t('common.close') : t('common.open_menu')}
+            >
+              {isLeftDrawerOpen ? (
+                <PanelLeftClose size={21} strokeWidth={2.2} />
+              ) : (
+                <PanelLeftOpen size={21} strokeWidth={2.0} />
+              )}
+            </button>
+          )}
 
           {/* Mobil Sol Drawer */}
           {isLeftDrawerOpen && (
@@ -200,7 +264,12 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
                 style={{ zIndex: 100 }}
                 ref={drawerOverlayRef}
               />
-              <div className="layout-left-drawer" role="dialog" aria-modal="true" ref={drawerRef}>
+              <div
+                className={`layout-left-drawer${!isStandaloneApp ? ' is-browser-mode' : ''}`}
+                role="dialog"
+                aria-modal="true"
+                ref={drawerRef}
+              >
                 <div className="layout-left-drawer__bar">
                   <button
                     type="button"

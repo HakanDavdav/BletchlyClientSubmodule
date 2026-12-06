@@ -1,11 +1,14 @@
 import './utils/browserLogger'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Capacitor } from '@capacitor/core'
 import { QueryClient, QueryClientProvider, MutationCache, QueryCache } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import App from './App.jsx'
+import { hydrateInitialApiCacheFromServer } from './api/axios'
 import './index.css'
 import './components/layout/layout.css'
+import './styles/mobile-full-bleed.css'
 import i18n from './i18n'
 
 // Toast hata mesajlarına traceId entegrasyonu
@@ -142,12 +145,22 @@ window.addEventListener('auth:unauthorized', () => {
   })
 })
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
-  </StrictMode>
-)
+const renderApp = () => {
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </StrictMode>
+  )
+}
+
+if (Capacitor.isNativePlatform()) {
+  hydrateInitialApiCacheFromServer(window.location.pathname, window.location.search)
+    .catch(() => {})
+    .finally(renderApp)
+} else {
+  renderApp()
+}

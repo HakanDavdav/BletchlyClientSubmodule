@@ -300,7 +300,7 @@
 
 /* Subtle border color hints for Proponent and Opponent */
 .chat-message-block.msg-proponent {
-  border-left: 3px solid #3b82f6; /* Blue for Proponent */
+  border-left: 3px solid var(--color-primary); /* Site theme color for Proponent */
 }
 
 .chat-message-block.msg-opponent {
@@ -959,6 +959,14 @@
     min-height: 40px !important;
     font-size: 1.05rem !important;
     border-radius: 10px !important;
+  }
+}
+
+/* Mobilde bot kalabalığı arenanın üstüne yalnızca ~10px taşar; masaüstü
+   için ayrılan 30px pay önerge ile arena arasında gereksiz boşluk bırakır */
+@media (max-width: 900px) {
+  .debate-arena-wrap {
+    margin-top: 12px;
   }
 }
 

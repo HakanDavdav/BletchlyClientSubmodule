@@ -1,4 +1,5 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import toast from 'react-hot-toast'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { identityApi } from '../../api/identityApi'
 import useAuthStore from '../../store/authStore'
@@ -7,13 +8,19 @@ import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal'
 import useDevLog from '../../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import { signInWithPopup } from 'firebase/auth'
+import { ShieldCheck } from 'lucide-react'
 import { auth, googleProvider, microsoftProvider } from '../../config/firebase'
 import { trackLogin } from '../../utils/analytics'
+import { triggerConfetti } from '../../utils/confetti'
 
 import Logo from '../../components/common/icons/Logo'
 import SelectionMarker from '../../components/common/SelectionMarker'
 import PasswordInput from '../../components/common/PasswordInput'
+import ModalPortal from '../../components/common/ModalPortal'
 import AuthWelcomeBackground from '../../components/auth/AuthWelcomeBackground'
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons'
+
+const TWO_FACTOR_SECONDS = 180
 
 export default function LoginPage() {
   useDevLog('LoginPage', arguments[0] || {})
@@ -31,21 +38,61 @@ export default function LoginPage() {
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false)
   const [twoFactorToken, setTwoFactorToken] = useState('')
   const [tempUserId, setTempUserId] = useState(null)
+  const [twoFactorCountdown, setTwoFactorCountdown] = useState(TWO_FACTOR_SECONDS)
+  const twoFactorEndTimeRef = useRef(null)
   const { t } = useTranslation()
   const providerRef = useRef('google')
+
+  useEffect(() => {
+    if (!requiresTwoFactor) {
+      twoFactorEndTimeRef.current = null
+      setTwoFactorCountdown(TWO_FACTOR_SECONDS)
+      return
+    }
+
+    if (!twoFactorEndTimeRef.current) {
+      twoFactorEndTimeRef.current = Date.now() + TWO_FACTOR_SECONDS * 1000
+    }
+
+    const updateTimer = () => {
+      if (!twoFactorEndTimeRef.current) return
+      const remaining = Math.max(0, Math.ceil((twoFactorEndTimeRef.current - Date.now()) / 1000))
+      setTwoFactorCountdown(remaining)
+    }
+
+    updateTimer()
+    const timer = setInterval(updateTimer, 1000)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') updateTimer()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [requiresTwoFactor])
 
   const loginMutation = useMutation({
     mutationFn: (data) => identityApi.login(data),
     meta: { showErrorToast: true },
     onSuccess: (res) => {
-      // Backend'den "RequiresTwoFactor" gelirse state değiştir (backend implementasyonuna bağlı)
-      const actorId = res.data?.data?.actorId
-      const isProfileCreated = res.data?.data?.isProfileCreated
-      const isAdmin = res.data?.data?.isAdmin
+      const data = res.data?.data
+
+      if (data?.requiresTwoFactor) {
+        setRequiresTwoFactor(true)
+        setTempUserId(data.userId)
+        return
+      }
+
+      const actorId = data?.actorId
+      const isProfileCreated = data?.isProfileCreated
+      const isAdmin = data?.isAdmin
+      const isDeveloper = data?.isDeveloper
 
       if (actorId) {
          trackLogin('password')
-         setAuth(actorId, isProfileCreated, false, isAdmin)
+         setAuth(actorId, isProfileCreated, false, isAdmin, isDeveloper)
          queryClient.invalidateQueries()
          if (isAdmin && import.meta.env.VITE_IS_ADMIN_BUILD === 'true') {
            navigate('/admin/panel')
@@ -54,10 +101,6 @@ export default function LoginPage() {
          } else {
            navigate('/init-profile')
          }
-      } else {
-         // 2FA senaryosu
-         setRequiresTwoFactor(true)
-         // Not: tempUserId'yi response'dan almak gerekebilir
       }
     }
   })
@@ -69,10 +112,12 @@ export default function LoginPage() {
       const actorId = res.data?.data?.actorId
       const isProfileCreated = res.data?.data?.isProfileCreated
       const isAdmin = res.data?.data?.isAdmin
+      const isDeveloper = res.data?.data?.isDeveloper
 
       if (actorId) {
          trackLogin('two_factor')
-         setAuth(actorId, isProfileCreated, false, isAdmin)
+         triggerConfetti()
+         setAuth(actorId, isProfileCreated, false, isAdmin, isDeveloper)
          queryClient.invalidateQueries()
          if (isAdmin && import.meta.env.VITE_IS_ADMIN_BUILD === 'true') {
            navigate('/admin/panel')
@@ -92,10 +137,11 @@ export default function LoginPage() {
       const actorId = res.data?.data?.actorId
       const isProfileCreated = res.data?.data?.isProfileCreated
       const isAdmin = res.data?.data?.isAdmin
+      const isDeveloper = res.data?.data?.isDeveloper
 
       if (actorId) {
          trackLogin(providerRef.current)
-         setAuth(actorId, isProfileCreated, true, isAdmin)
+         setAuth(actorId, isProfileCreated, true, isAdmin, isDeveloper)
          queryClient.invalidateQueries()
          if (isAdmin && import.meta.env.VITE_IS_ADMIN_BUILD === 'true') {
            navigate('/admin/panel')
@@ -116,6 +162,21 @@ export default function LoginPage() {
       firebaseLoginMutation.mutate({ idToken })
     } catch (err) {
       console.error(err)
+      const toastStyle = {
+        borderRadius: '10px',
+        background: 'var(--color-surface)',
+        color: 'var(--color-text)',
+        border: '1px solid var(--color-border)',
+      }
+      if (err.code === 'auth/popup-closed-by-user') {
+        toast.error(t('auth.popup_closed'), { style: toastStyle })
+      } else if (err.code === 'auth/popup-blocked') {
+        toast.error(t('auth.popup_blocked'), { style: toastStyle })
+      } else if (err.code === 'auth/account-exists-with-different-credential') {
+        toast.error(t('auth.account_exists_different_credential'), { style: toastStyle })
+      } else {
+        toast.error(err.message || t('auth.login_failed'), { style: toastStyle })
+      }
     }
   }
 
@@ -143,43 +204,22 @@ export default function LoginPage() {
       return
     }
 
-    twoFactorMutation.mutate({ userId: tempUserId, twoFactorToken, provider: 'Email' })
+    twoFactorMutation.mutate({ userId: tempUserId, token: twoFactorToken, provider: 'Email' })
   }
 
-  if (requiresTwoFactor) {
-    return (
-      <AuthWelcomeBackground>
-        <div className="card-surface" style={{ maxWidth: 400, margin: '60px auto', padding: 32 }}>
-          <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 8, textAlign: 'center' }}>{t('auth.two_factor')}</h2>
-          <p className="text-muted" style={{ textAlign: 'center', marginBottom: 24 }}>
-            {t('auth.two_factor_desc')}
-          </p>
-
-          <form noValidate onSubmit={handleTwoFactorSubmit} className="flex-col gap-4">
-            <div className="form-group">
-              <label className="form-label">{t('auth.two_factor_code')}</label>
-              <input 
-                className={`input ${hasSubmitted && !twoFactorToken.trim() ? 'error' : ''}`}
-                type="text" 
-                value={twoFactorToken}
-                onChange={(e) => setTwoFactorToken(e.target.value)}
-                required 
-                maxLength={6}
-                style={{ textAlign: 'center', fontSize: 24, letterSpacing: 4 }}
-              />
-            </div>
-            <button 
-              type="submit" 
-              className="btn btn-primary w-full"
-              disabled={twoFactorMutation.isPending}
-            >
-              {twoFactorMutation.isPending ? t('auth.verifying') : t('auth.verify')}
-            </button>
-          </form>
-        </div>
-      </AuthWelcomeBackground>
-    )
+  const handleBackToLogin = () => {
+    twoFactorEndTimeRef.current = null
+    setRequiresTwoFactor(false)
+    setTwoFactorToken('')
+    setTempUserId(null)
+    setTwoFactorCountdown(TWO_FACTOR_SECONDS)
+    setHasSubmitted(false)
   }
+
+  const formatTime = (s) =>
+    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  const twoFactorProgressPct = (twoFactorCountdown / TWO_FACTOR_SECONDS) * 100
+  const isTwoFactorLowTime = twoFactorCountdown <= 60
 
   return (
     <>
@@ -257,39 +297,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
-          <button 
-            className="btn w-full" 
-            style={{ background: '#fff', color: '#757575', border: '1px solid #ddd', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            type="button"
-            disabled={firebaseLoginMutation.isPending}
-            onClick={() => handleProviderLogin(googleProvider, 'google')}
-          >
-            <svg width="18" height="18" viewBox="0 0 48 48" style={{ marginRight: 8 }}>
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-              <path fill="none" d="M0 0h48v48H0z"/>
-            </svg>
-            Google
-          </button>
-          <button 
-            className="btn w-full" 
-            style={{ background: '#2F2F2F', color: '#fff', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            type="button"
-            disabled={firebaseLoginMutation.isPending}
-            onClick={() => handleProviderLogin(microsoftProvider, 'microsoft')}
-          >
-            <svg width="18" height="18" viewBox="0 0 21 21" style={{ marginRight: 8 }}>
-              <path fill="#f25022" d="M1 1h9v9H1z"/>
-              <path fill="#00a4ef" d="M1 11h9v9H1z"/>
-              <path fill="#7fba00" d="M11 1h9v9h-9z"/>
-              <path fill="#ffb900" d="M11 11h9v9h-9z"/>
-            </svg>
-            Microsoft
-          </button>
-        </div>
+        <OAuthProviderButtons
+          disabled={firebaseLoginMutation.isPending}
+          onGoogleClick={() => handleProviderLogin(googleProvider, 'google')}
+          onMicrosoftClick={() => handleProviderLogin(microsoftProvider, 'microsoft')}
+        />
 
         <div style={{ marginTop: 24, textAlign: 'center', fontSize: 13, color: 'var(--color-text-secondary)' }}>
           {t('auth.no_account')} <button className="btn btn-ghost" style={{ padding: 0, color: 'var(--color-primary)' }} onClick={() => navigate('/register')}>{t('common.register')}</button>
@@ -298,6 +310,89 @@ export default function LoginPage() {
       </AuthWelcomeBackground>
 
       <ForgotPasswordModal isOpen={isForgotOpen} onClose={() => setIsForgotOpen(false)} />
+
+      {requiresTwoFactor && (
+        <ModalPortal>
+          <div
+            className="modal-overlay"
+            style={{ zIndex: 1000 }}
+            onClick={(e) => {
+              if (e.target.classList.contains('modal-overlay')) handleBackToLogin()
+            }}
+          >
+            <div className="modal-box auth-modal-box">
+              <div className="auth-modal-icon-badge">
+                <ShieldCheck size={26} color="var(--color-primary)" strokeWidth={2} />
+              </div>
+
+              <h2 className="auth-modal-title">
+                {t('auth.two_factor')}
+              </h2>
+              <p className="auth-modal-desc">
+                {t('auth.two_factor_desc')}
+              </p>
+
+              <form noValidate onSubmit={handleTwoFactorSubmit}>
+                <div className="form-group auth-modal-field">
+                  <label className="auth-modal-label">
+                    {t('auth.two_factor_code')}
+                  </label>
+                  <input
+                    className={`input w-full auth-modal-input ${hasSubmitted && !twoFactorToken.trim() ? 'error' : ''}`}
+                    type="text"
+                    value={twoFactorToken}
+                    onChange={(e) => setTwoFactorToken(e.target.value)}
+                    required
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    style={{ textAlign: 'center', fontSize: 20, letterSpacing: 4 }}
+                  />
+                </div>
+
+                <div style={{ marginTop: 16 }}>
+                  <div className="auth-modal-progress-track">
+                    <div style={{
+                      height: '100%',
+                      width: `${twoFactorProgressPct}%`,
+                      borderRadius: 99,
+                      background: isTwoFactorLowTime ? 'var(--color-error)' : 'var(--color-primary)',
+                      transition: 'width 1s linear, background 0.3s',
+                    }} />
+                  </div>
+                  <p style={{
+                    fontSize: 12, margin: 0,
+                    color: isTwoFactorLowTime ? 'var(--color-error)' : 'var(--color-text-muted)',
+                    fontWeight: isTwoFactorLowTime ? 600 : 400,
+                    transition: 'color 0.3s',
+                  }}>
+                    {t('auth.code_expiry')}: <strong>{formatTime(twoFactorCountdown)}</strong>
+                  </p>
+                </div>
+
+                <div className="auth-modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={handleBackToLogin}
+                    disabled={twoFactorMutation.isPending}
+                    style={{ minWidth: 90 }}
+                  >
+                    {t('common.back')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={twoFactorMutation.isPending}
+                    style={{ minWidth: 120 }}
+                  >
+                    {twoFactorMutation.isPending ? t('auth.verifying') : t('auth.verify')}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </>
   )
 }

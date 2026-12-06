@@ -4,18 +4,71 @@ import { useQuery } from '@tanstack/react-query'
 import useThemeStore from '../store/themeStore'
 import { deriveAccentPalette } from '../utils/themeColor'
 import ForceGraph3D from 'react-force-graph-3d'
+import ForceGraph2D from 'react-force-graph-2d'
 import * as THREE from 'three'
+import {
+  clearStandardLabelCaches,
+  draw2DIdentityRings,
+  draw2DLink,
+  draw2DLinkLabels,
+  draw2DNode,
+  get2DNodeRadius,
+  getStandardLinkLabelCanvas,
+  getStandardNodeLabelCanvas,
+  paint2DLinkPointerArea,
+  paint2DNodePointerArea,
+} from '../components/memory/memoryMap2DRenderer'
 import { actorApi } from '../api/actorApi'
 import { tribeApi } from '../api/tribeApi'
-import { ArrowLeft, ArrowRight, Loader2, Brain, Focus, Search, X, Tag, Lock, Unlock, Filter, Move, Type, Timer, BookOpen, CalendarFold } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Brain, Focus, Search, X, Tag, Lock, Unlock, Filter, Move, Type, BookOpen, CalendarFold, Zap } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import i18n from '../i18n'
 import { getMemoryEmblems } from '../components/common/MemoryEmblems'
+import MemoryTraitsDropdown from '../components/common/MemoryTraitsDropdown'
 import { formatMultiplier } from '../components/common/MemoryTuningSlider'
 import { formatDateTime } from '../utils/formatDate'
 import { RotateCcwClock } from '../components/common/icons'
+import ModalPortal from '../components/common/ModalPortal'
+import { SearchClearButton } from '../components/common/SearchInput'
+import MentionText from '../components/content/mention/MentionText'
+import ActorMinimalCard from '../components/actor/ActorMinimalCard'
+import TribeMinimalCard from '../components/tribe/TribeMinimalCard'
+import { MentionTargetType } from '../constants/enums'
+import { resolveBackendUrl } from '../utils/apiUrl'
+
+function buildNodeMentions(node, resolvedEntities) {
+  if (!node?.localIdMap || typeof node.localIdMap !== 'string') return []
+  try {
+    const parsed = JSON.parse(node.localIdMap)
+    if (!parsed || typeof parsed !== 'object') return []
+    const actors = resolvedEntities?.actor || {}
+    const tribes = resolvedEntities?.tribe || {}
+    const posts = resolvedEntities?.post || {}
+    const entries = resolvedEntities?.entry || {}
+    return Object.entries(parsed).map(([k, entry]) => {
+      const localKey = Number(k)
+      const rawType = entry?.Type ?? entry?.type
+      const normalizedType = typeof rawType === 'string' ? rawType.toLowerCase() : rawType
+      const id = String(entry?.Id ?? entry?.id ?? '').toLowerCase()
+      if (normalizedType === 'tribe' || normalizedType === MentionTargetType.Tribe) {
+        return { targetType: MentionTargetType.Tribe, localKey, tribe: tribes[id] || null }
+      }
+      if (normalizedType === 'content' || normalizedType === MentionTargetType.Content) {
+        return {
+          targetType: MentionTargetType.Content,
+          localKey,
+          post: posts[id] || null,
+          entry: entries[id] || null,
+        }
+      }
+      return { targetType: MentionTargetType.Actor, localKey, actor: actors[id] || null }
+    })
+  } catch {
+    return []
+  }
+}
 
 export function getNodeLabelText(label, isRoot = false, isTribeContext = false) {
   if (isRoot) {
@@ -99,8 +152,8 @@ const NEURON_COLORS = {
 // Katman 3 (Dış Metamorfoz / Genesis Shell): Erken geçmiş/köken versiyonlar (v1, v2...)
 // Katman 0 (Dış Uzay / External): Tribe, Person, Thought kavramsal düğümleri
 const BAG_RADIUS = 128 // Katman 1 (İç Çekirdek) taban yarıçapı
-const BAG_RADIUS_MAX = 180 // Core sayısı arttıkça iç torbanın büyüyebileceği üst sınır
-const BAG_RADIUS_CORE_STEP = 3 // Taban üstü her core düğümü için ek yarıçap
+const BAG_RADIUS_MAX = 240 // Core sayısı arttıkça iç torbanın büyüyebileceği üst sınır
+const BAG_RADIUS_CORE_STEP = 4 // Taban üstü her core düğümü için ek yarıçap
 const BAG_RADIUS_FREE_CORES = 6 // Bu sayıya kadar core, taban yarıçapı kullanır
 const CORE_ORBIT_RADIUS = 74 // Core düğümlerinin kök etrafındaki yörünge yarıçapı (taban)
 const CORE_ORBIT_RATIO = CORE_ORBIT_RADIUS / BAG_RADIUS
@@ -126,15 +179,33 @@ const SPACING_PRESETS = [
 const SPACING_OPTIONS = ['auto', ...SPACING_PRESETS.map((p) => p.key)]
 
 // Otomatik aralık: node sayısına göre 4 moddan birini arka planda seç.
+// Eşikler geniş tarafa çekildi; auto artık tipik haritalarda (<=350 node) xwide,
+// orta yoğunlukta wide, yüksek yoğunlukta normal/compact seçer.
 function autoSpacingKey(nodeCount) {
-  if (nodeCount <= 60) return 'xwide'
-  if (nodeCount <= 150) return 'wide'
-  if (nodeCount <= 300) return 'normal'
+  if (nodeCount <= 350) return 'xwide'
+  if (nodeCount <= 700) return 'wide'
+  if (nodeCount <= 1200) return 'normal'
   return 'compact'
 }
 
 // Bağlantı etiketleri ilk girişte: düşük düğüm sayısında açık, yüksekte kapalı.
 const LINK_LABEL_AUTO_HIDE_NODE_COUNT = 100
+
+// ForceGraph2D / ForceGraph3D sabit erişim callback'leri (re-render'da referans değişimini önler)
+const RETURN_REPLACE = () => 'replace'
+const RETURN_EMPTY_STRING = () => ''
+
+// Dış (Katman 0) düğümler için üst sınır yarıçapı:
+// 3D'de hacim R^3 ölçeklenirken 2D'de alan R^2 ölçeklenir; 600+ düğümlü 2D ağlarda
+// düğümlerin dış çepere yığılmaması için alana orantılı geniş halka yarıçapı verilir.
+function computeOuterOrbitMax(l0Min, outerCount, is2D = false) {
+  const n = Math.max(1, outerCount || 0)
+  if (!is2D) {
+    return l0Min + Math.max(160, Math.sqrt(n) * 26)
+  }
+  const innerR = l0Min + 24
+  return Math.max(l0Min + 180, Math.round(Math.sqrt(innerR * innerR + n * 3200)))
+}
 
 // Seçili ayarı (auto veya sabit mod) somut bir ön ayara çöz.
 function resolveSpacingPreset(setting, nodeCount) {
@@ -155,23 +226,217 @@ function computeCoreOrbitRadius(bagRadius) {
 
 // Katman 2 (Orta Metamorfoz Torbası) yarıçapı — İç orb ile dengeli ara katman (~172)
 function computeMiddleBagRadius(innerBagRadius, layer2Count = 0) {
-  const extra = Math.min(18, Math.max(0, layer2Count - 6) * 1.5)
+  const extra = Math.min(48, Math.max(0, layer2Count - 6) * 2.5)
   const base = Math.round(innerBagRadius * MIDDLE_BAG_RATIO)
-  return Math.min(215, Math.round(base + extra))
+  return Math.min(380, Math.round(base + extra))
 }
 
 // Katman 3 (Dış Metamorfoz / Genesis Torbası) yarıçapı — Orta orbdan daima dengeli mesafede (en az 48 pay) (~222)
 function computeOuterBagRadius(innerBagRadius, middleBagRadius, layer3Count = 0) {
   const midRadius = middleBagRadius || computeMiddleBagRadius(innerBagRadius)
-  const extra = Math.min(22, Math.max(0, layer3Count - 6) * 1.8)
+  const extra = Math.min(64, Math.max(0, layer3Count - 6) * 3.5)
   const base = Math.round(innerBagRadius * OUTER_BAG_RATIO)
   const minFromMiddle = midRadius + 48
-  return Math.min(295, Math.round(Math.max(base, minFromMiddle) + extra))
+  return Math.min(520, Math.round(Math.max(base, minFromMiddle) + extra))
 }
 
 // Dış (kavramsal) düğümlerin en dış torbanın da dışında kalması için minimum yarıçap
-function computeOuterOrbitMin(outerBagRadius) {
-  return Math.max(265, outerBagRadius + 40)
+function computeOuterOrbitMin(outerBagRadius, orbScale = 1) {
+  return Math.max(265 * orbScale, outerBagRadius + 40)
+}
+
+// Katman sayılarına ve seçili aralık moduna göre 3 katmanlı orb yarıçaplarını üret.
+// İç/orta katman coreOrbitScale, dış katman outerOrbitScale ile büyür; böylece
+// "Ekstra Geniş" seçildiğinde sadece fizik kuvvetleri değil orbun kendisi de genişler.
+function computeOrbRadii(layer1Count, layer2Count, layer3Count, preset = SPACING_PRESETS[1]) {
+  const coreScale = preset?.coreOrbitScale ?? 1
+  const outerScale = preset?.outerOrbitScale ?? 1
+
+  const innerBase = computeBagRadius(layer1Count)
+  const middleBase = computeMiddleBagRadius(innerBase, layer2Count)
+  const outerBase = computeOuterBagRadius(innerBase, middleBase, layer3Count)
+
+  const innerBagRadius = Math.round(innerBase * coreScale)
+  const middleBagRadius = Math.max(innerBagRadius + 36, Math.round(middleBase * coreScale))
+  const outerBagRadius = Math.max(middleBagRadius + 48, Math.round(outerBase * outerScale))
+
+  const coreOrbitRadius = computeCoreOrbitRadius(innerBagRadius)
+  const layer2OrbitRadius = Math.round((innerBagRadius + middleBagRadius) / 2)
+  const layer3OrbitRadius = Math.round((middleBagRadius + outerBagRadius) / 2)
+  const outerOrbitMin = computeOuterOrbitMin(outerBagRadius, outerScale)
+
+  return {
+    innerBagRadius,
+    middleBagRadius,
+    outerBagRadius,
+    coreOrbitRadius,
+    layer2OrbitRadius,
+    layer3OrbitRadius,
+    outerOrbitMin,
+  }
+}
+
+// Kabuk içinde düğümleri tek bir yarıçapa değil, kabuk kalınlığına dağıtmak için
+// deterministik altın oran dizilimi (0..1 arası).
+const SHELL_SPREAD_GOLDEN = 0.6180339887498949
+function orbShellSpreadFraction(index, offset = 0) {
+  const value = (index + 1) * SHELL_SPREAD_GOLDEN + offset
+  return value - Math.floor(value)
+}
+
+// Mevcut düğümlere orb yarıçaplarını uygula ve varsa 3D küre görsellerini ölçekle.
+function applyOrbRadii(nodes, preset = SPACING_PRESETS[1], is2D = false) {
+  if (!nodes || nodes.length === 0) return null
+  const root = nodes.find((n) => n.isRoot)
+  if (!root) return null
+
+  const layer1Count = nodes.filter((n) => n.orbLayer === 1 && !n.isRoot).length
+  const layer2Count = nodes.filter((n) => n.orbLayer === 2).length
+  const layer3Count = nodes.filter((n) => n.orbLayer === 3).length
+
+  const radii = computeOrbRadii(layer1Count, layer2Count, layer3Count, preset)
+
+  root.bagRadius = radii.innerBagRadius
+  root.innerBagRadius = radii.innerBagRadius
+  root.middleBagRadius = radii.middleBagRadius
+  root.outerBagRadius = radii.outerBagRadius
+  root.coreOrbitRadius = radii.coreOrbitRadius
+  root.layer2OrbitRadius = radii.layer2OrbitRadius
+  root.layer3OrbitRadius = radii.layer3OrbitRadius
+  root.historicalOrbitRadius = radii.layer2OrbitRadius
+  root.outerOrbitMin = radii.outerOrbitMin
+
+  // Katman 1/2/3 düğümlerini 3D'de Fibonacci küresine, 2D'de eşmerkezli çemberlere dağıt.
+  const l2Min = radii.innerBagRadius + 8
+  const l2Max = radii.middleBagRadius - 10
+  const l3Min = radii.middleBagRadius + 10
+  const l3Max = radii.outerBagRadius - HISTORICAL_NODE_MARGIN
+  const l1Total = Math.max(1, layer1Count)
+  const l2Total = Math.max(1, layer2Count)
+  const l3Total = Math.max(1, layer3Count)
+  const outerLeaders = nodes.filter((n) => n.orbLayer === 0 && !n.isRoot && !n.isDuplicateFollower)
+  const outerTotal = Math.max(1, outerLeaders.length)
+  const l0Min2D = radii.outerBagRadius + 28
+  const l0Max2D = computeOuterOrbitMax(radii.outerBagRadius + 20, outerLeaders.length, true) - 24
+  const rMin2 = l0Min2D * l0Min2D
+  const rMax2 = Math.max(rMin2 + 100, l0Max2D * l0Max2D)
+  let l1Index = 0
+  let l2Index = 0
+  let l3Index = 0
+  let outerIndex = 0
+  for (const node of nodes) {
+    let index = 0
+    let total = 1
+    let targetRadius = 0
+    let angleOffset = 0
+
+    if (node.orbLayer === 2) {
+      index = l2Index++
+      total = l2Total
+      targetRadius = l2Min + orbShellSpreadFraction(index) * Math.max(0, l2Max - l2Min)
+      angleOffset = 0.52
+    } else if (node.orbLayer === 3) {
+      index = l3Index++
+      total = l3Total
+      targetRadius =
+        l3Min + orbShellSpreadFraction(index, 0.37) * Math.max(0, l3Max - l3Min)
+      angleOffset = 1.05
+    } else if (node.orbLayer === 1 && !node.isRoot) {
+      index = l1Index++
+      total = l1Total
+      targetRadius = radii.coreOrbitRadius
+      angleOffset = -Math.PI / 2
+    }
+
+    if (targetRadius > 0) {
+      node.orbTargetRadius = targetRadius
+      if (is2D) {
+        const angle = (2 * Math.PI * index) / total + angleOffset
+        node.orbDirX = Math.cos(angle)
+        node.orbDirY = Math.sin(angle)
+        node.orbDirZ = 0
+      } else {
+        const phi = Math.acos(1 - (2 * (index + 0.5)) / total)
+        const theta = Math.PI * (1 + Math.sqrt(5)) * (index + 0.5)
+        node.orbDirX = Math.sin(phi) * Math.cos(theta)
+        node.orbDirY = Math.cos(phi)
+        node.orbDirZ = Math.sin(phi) * Math.sin(theta)
+      }
+      const rx = root.x || 0
+      const ry = root.y || 0
+      const rz = is2D ? 0 : root.z || 0
+      node.x = rx + node.orbDirX * targetRadius
+      node.y = ry + node.orbDirY * targetRadius
+      node.z = is2D ? 0 : rz + node.orbDirZ * targetRadius
+      node.vx = 0
+      node.vy = 0
+      node.vz = 0
+    } else {
+      delete node.orbTargetRadius
+      delete node.orbDirX
+      delete node.orbDirY
+      delete node.orbDirZ
+      if (is2D && !node.isRoot && !node.isDuplicateFollower) {
+        // 2D Altın Açı Phyllotaxis dağılımı: 600+ düğümü dış çepere yığmadan tüm alana homojen yayar
+        const idx = outerIndex++
+        const frac = (idx + 0.5) / outerTotal
+        const r = Math.sqrt(rMin2 + frac * (rMax2 - rMin2))
+        const angle = idx * 2.399963229728653
+        node.outer2DTargetRadius = r
+        node.x = (root.x || 0) + Math.cos(angle) * r
+        node.y = (root.y || 0) + Math.sin(angle) * r
+        node.z = 0
+        node.vx = 0
+        node.vy = 0
+        node.vz = 0
+      } else if (
+        !is2D &&
+        !node.isRoot &&
+        !node.isDuplicateFollower &&
+        (!Number.isFinite(node.z) || Math.abs(node.z) < 0.001)
+      ) {
+        // 2D'den 3D'ye dönüşte dış düğümleri z=0 düzleminden tekrar 3D Fibonacci küresine yay
+        delete node.outer2DTargetRadius
+        const idx = outerIndex++
+        const phi = Math.acos(1 - (2 * (idx + 0.5)) / outerTotal)
+        const theta = Math.PI * (1 + Math.sqrt(5)) * (idx + 0.5)
+        const r = radii.outerOrbitMin + (idx % 3) * OUTER_ORBIT_STEP
+        node.x = (root.x || 0) + r * Math.sin(phi) * Math.cos(theta)
+        node.y = (root.y || 0) + r * Math.sin(phi) * Math.sin(theta)
+        node.z = (root.z || 0) + r * Math.cos(phi)
+        node.vx = 0
+        node.vy = 0
+        node.vz = 0
+      } else if (!is2D) {
+        delete node.outer2DTargetRadius
+      }
+    }
+  }
+
+  // Takipçi ikiz/üçüz düğümleri yeni lider koordinatlarıyla anında senkronla
+  for (const node of nodes) {
+    if (node.isDuplicateFollower && node.duplicateLeader) {
+      const leader = node.duplicateLeader
+      const off = node.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
+      node.x = (leader.x || 0) + off.x
+      node.y = (leader.y || 0) + off.y
+      node.z = is2D ? 0 : (leader.z || 0) + off.z
+      node.vx = 0
+      node.vy = 0
+      node.vz = 0
+    }
+  }
+
+  if (Array.isArray(root.__bagMeshes)) {
+    for (const mesh of root.__bagMeshes) {
+      const key = mesh?.userData?.bagRadiusKey
+      const baseRadius = mesh?.userData?.baseRadius
+      if (!key || !(baseRadius > 0)) continue
+      mesh.scale.setScalar(radii[key] / baseRadius)
+    }
+  }
+
+  return radii
 }
 
 // Düğümün 3 katmanlı metamorfoz torbasındaki ait olduğu katmanı belirler (1, 2, 3 veya 0)
@@ -244,7 +509,7 @@ function getDuplicateRigidOffset(index, total) {
 // Takipçi düğümler fizik itme/çekme hesaplamalarına ayrı girmez; liderin konumuna rijit sabitlenir.
 // İkiz düğümler tek bir rijit gövde gibi hesaplanır:
 // Takipçi düğümler fizik itme/çekme hesaplamalarına ayrı girmez; liderin konumuna rijit sabitlenir.
-function installRigidDuplicateConstraint(fg, nodes) {
+function installRigidDuplicateConstraint(fg, nodes, is2D = false) {
   if (!fg || typeof fg.d3Force !== 'function') return
   fg.d3Force('rigidDuplicates', () => {
     if (!nodes || nodes.length < 2) return
@@ -257,7 +522,7 @@ function installRigidDuplicateConstraint(fg, nodes) {
           // Takipçiye etki eden bağ ivmesini liderin ivmesine aktar
           leader.vx = (leader.vx || 0) + ((node.vx || 0) - (leader.vx || 0)) * 0.4
           leader.vy = (leader.vy || 0) + ((node.vy || 0) - (leader.vy || 0)) * 0.4
-          leader.vz = (leader.vz || 0) + ((node.vz || 0) - (leader.vz || 0)) * 0.4
+          if (!is2D) leader.vz = (leader.vz || 0) + ((node.vz || 0) - (leader.vz || 0)) * 0.4
         } else {
           leader.vx = 0
           leader.vy = 0
@@ -266,19 +531,21 @@ function installRigidDuplicateConstraint(fg, nodes) {
         // Takipçinin koordinatlarını ve hızını lidere göre rijit sabitle
         node.x = (leader.x || 0) + off.x
         node.y = (leader.y || 0) + off.y
-        node.z = (leader.z || 0) + off.z
+        node.z = is2D ? 0 : (leader.z || 0) + off.z
         node.vx = leader.vx || 0
         node.vy = leader.vy || 0
-        node.vz = leader.vz || 0
+        node.vz = is2D ? 0 : leader.vz || 0
       }
     }
   })
 }
 
 // Fizik kuvvetlerini seçili aralık moduna göre uygula (bağ mesafesi + itme).
-function applySpacingForces(fg, preset, nodes) {
+function applySpacingForces(fg, preset, nodes, is2D = false) {
   if (!fg || typeof fg.d3Force !== 'function') return
   const p = preset || SPACING_PRESETS[1]
+  // Kök (0,0,0)'da pinli olduğu için forceCenter tüm ağı kaydırmasın.
+  fg.d3Force('center', null)
   const lf = fg.d3Force('link')
   if (lf) {
     lf.distance((link) => {
@@ -291,19 +558,46 @@ function applySpacingForces(fg, preset, nodes) {
       const layer2Orbit = root?.layer2OrbitRadius ?? Math.round((innerBagRadius + middleBagRadius) / 2)
       const layer3Orbit = root?.layer3OrbitRadius ?? Math.round((middleBagRadius + outerBagRadius) / 2)
 
+      const s = typeof link.source === 'object' ? link.source : null
+      const t = typeof link.target === 'object' ? link.target : null
+      const sLayer = s?.orbLayer ?? 0
+      const tLayer = t?.orbLayer ?? 0
+      const hasRoot = Boolean(s?.isRoot || t?.isRoot)
+      const shellTarget = s?.isRoot
+        ? t?.orbTargetRadius
+        : t?.isRoot
+          ? s?.orbTargetRadius
+          : s?.orbTargetRadius && t?.orbTargetRadius
+            ? (s.orbTargetRadius + t.orbTargetRadius) / 2
+            : (s?.orbTargetRadius ?? t?.orbTargetRadius)
+
+      // Orb içi düğümler arası (root yok): kısa yaylarla birbirlerini tek bir
+      // köşeye çekmesinler; mesafe kabuk çapına yakın tutulur, güç zayıflatılır.
+      if (!hasRoot && sLayer >= 1 && tLayer >= 1) {
+        const target = Math.max(
+          s?.orbTargetRadius || layer2Orbit,
+          t?.orbTargetRadius || layer2Orbit
+        )
+        return target * 0.9
+      }
+      // Orb içi <-> dış kavramsal düğüm: dış düğüm historical'ı orb dışına çekmesin.
+      if (!hasRoot && ((sLayer >= 1 && tLayer === 0) || (tLayer >= 1 && sLayer === 0))) {
+        return root?.outerOrbitMin ?? outerBagRadius + 40
+      }
+
       if (link.isCoreLink) {
         // Katman 1 (Aktif core): Persona core'ları çeker, mesafe iç orbun içinde kalır
-        return Math.min(coreOrbit * p.coreOrbitScale, innerBagRadius - CORE_NODE_MARGIN)
+        return Math.min(coreOrbit, innerBagRadius - CORE_NODE_MARGIN)
       }
       if (link.isLayer2Link) {
         // Katman 2 (Orta metamorfoz katmanı)
-        return Math.min(layer2Orbit * p.coreOrbitScale, middleBagRadius - 10)
+        return Math.min(shellTarget ?? layer2Orbit, middleBagRadius - 10)
       }
       if (link.isLayer3Link || link.isHistoricalLink) {
         // Katman 3 (Dış metamorfoz katmanı)
-        return Math.min(layer3Orbit * p.coreOrbitScale, outerBagRadius - 12)
+        return Math.min(shellTarget ?? layer3Orbit, outerBagRadius - 12)
       }
-      if (link.isBagLink) return (root?.outerOrbitMin ?? (outerBagRadius + 40)) * p.outerOrbitScale
+      if (link.isBagLink) return root?.outerOrbitMin ?? outerBagRadius + 40
       return 40 * p.linkScale
     }).strength((link) => {
       const s = typeof link.source === 'object' ? link.source : null
@@ -316,27 +610,91 @@ function applySpacingForces(fg, preset, nodes) {
       ) {
         return 0
       }
+
+      const sLayer = s?.orbLayer ?? 0
+      const tLayer = t?.orbLayer ?? 0
+      const hasRoot = Boolean(s?.isRoot || t?.isRoot)
+      const parallel = Math.max(1, Number(link.parallelCount) || 1)
+
+      // Orb içi bağlar: çok zayıf ve paralel kenar sayısına bölünmüş.
+      // Böylece HAS_CORE / EVOLVED_INTO / EMBODIES gibi çoklu bağlar
+      // historical nodeları tek bir noktaya çekemez.
+      if (!hasRoot && sLayer >= 1 && tLayer >= 1) return 0.012 / parallel
+      // Orb içi <-> dış kavramsal bağlar sadece görsel; fiziksel olarak
+      // historical nodeları orb dışına çekmesinler.
+      if (!hasRoot && ((sLayer >= 1 && tLayer === 0) || (tLayer >= 1 && sLayer === 0))) {
+        return 0
+      }
+
       return link.isCoreLink ? 0.9 : link.isLayer2Link ? 0.8 : link.isLayer3Link || link.isHistoricalLink ? 0.72 : 0.3
     })
   }
   const cf = fg.d3Force('charge')
-  // Katmanlara göre radyal itme gradyanı: Katman 1 (-140), Katman 2 (-200), Katman 3 (-260), Dış kavramsal (-900)
-  if (cf)
+  // Orb içi düğümler (Katman 1/2/3) global charge'a KATILMAZ; aksi halde dışarıdaki
+  // ~90 GeneralThought/Actor düğümünün asimetrik itmesi tüm orb içeriğini tek bir
+  // yarım küreye sıkıştırır. 2D'de büyük ağlarda yerel itme (distanceMax=220) kullanılır
+  // ki 600+ düğüm dış duvara yığılmak yerine 2D düzleme dengeli yayılsın.
+  if (cf) {
+    const outerCount = (nodes || []).filter(
+      (n) => n.orbLayer === 0 && !n.isRoot && !n.isDuplicateFollower
+    ).length
+    if (typeof cf.distanceMax === 'function') {
+      cf.distanceMax(is2D && outerCount > 30 ? 220 : Infinity)
+    }
+    const outerCharge2D =
+      outerCount > 30
+        ? Math.max(-240, -520 * Math.sqrt(30 / outerCount)) * p.chargeScale
+        : -520 * p.chargeScale
     cf.strength((n) => {
-      if (n.isDuplicateFollower) return 0
-      const base = n.isRoot
-        ? 0
-        : n.orbLayer === 1
-          ? -140
-          : n.orbLayer === 2
-            ? -200
-            : n.orbLayer === 3
-              ? -260
-              : -900
-      return base * p.chargeScale
+      if (n.isDuplicateFollower || n.isRoot) return 0
+      if (n.orbLayer >= 1 && n.orbLayer <= 3) return 0
+      return is2D ? outerCharge2D : -900 * p.chargeScale
     })
-  install3LayerOrbContainmentForce(fg, nodes)
-  installRigidDuplicateConstraint(fg, nodes)
+  }
+  install3LayerOrbContainmentForce(fg, nodes, is2D)
+  installRigidDuplicateConstraint(fg, nodes, is2D)
+}
+
+// Orb içi düğümleri Fibonacci/çember hedef noktalarına oturt (simülasyon durduğunda).
+function snapOrbNodesToTargets(nodes, is2D = false) {
+  if (!nodes || nodes.length === 0) return
+  const root = nodes.find((n) => n.isRoot)
+  if (!root) return
+  const rx = root.x || 0
+  const ry = root.y || 0
+  const rz = is2D ? 0 : root.z || 0
+  for (const n of nodes) {
+    if (n.isRoot || n.isDuplicateFollower) continue
+    if (
+      n.orbLayer >= 1 &&
+      n.orbLayer <= 3 &&
+      n.orbTargetRadius > 0 &&
+      n.orbDirX != null
+    ) {
+      n.x = rx + n.orbDirX * n.orbTargetRadius
+      n.y = ry + n.orbDirY * n.orbTargetRadius
+      n.z = is2D ? 0 : rz + n.orbDirZ * n.orbTargetRadius
+      n.vx = 0
+      n.vy = 0
+      n.vz = 0
+      if (n.fx != null) {
+        n.fx = n.x
+        n.fy = n.y
+        if (!is2D) n.fz = n.z
+      }
+    }
+  }
+}
+
+// Fizik bittiğinde gizlenmiş node/link nesnelerini tekrar görünür yap.
+function setGraphObjectsVisible(fg, visible) {
+  if (!fg || typeof fg.scene !== 'function') return
+  const scene = fg.scene()
+  if (!scene || typeof scene.traverse !== 'function') return
+  scene.traverse((obj) => {
+    const ud = obj.userData
+    if (ud?.isNodeObject || ud?.isLinkObject) obj.visible = visible
+  })
 }
 
 // Düğümleri ait oldukları küre ve kabuk sınırlarına kelepçele (clamping)
@@ -344,7 +702,7 @@ function applySpacingForces(fg, preset, nodes) {
 // Katman 2 (Orta Metamorfoz Orb - R2): R1 + 10 <= d <= R2 - 14
 // Katman 3 (Dış Metamorfoz / Genesis Orb - R3): R2 + 12 <= d <= R3 - HISTORICAL_NODE_MARGIN
 // Katman 0 (Dış Kavramsal Düğümler: Tribe, Person, Thought): d >= R3 + 24
-function clampNodesToOrbBoundaries(nodes, rootNode) {
+function clampNodesToOrbBoundaries(nodes, rootNode, is2D = false) {
   if (!nodes || nodes.length === 0) return
   const root = rootNode || nodes.find((n) => n.isRoot)
   if (!root) return
@@ -359,10 +717,14 @@ function clampNodesToOrbBoundaries(nodes, rootNode) {
   const l3Min = R2 + 10
   const l3Max = R3 - HISTORICAL_NODE_MARGIN
   const l0Min = R3 + 20
+  const outerCount = nodes.filter(
+    (n) => n.orbLayer === 0 && !n.isRoot && !n.isDuplicateFollower
+  ).length
+  const l0Max = computeOuterOrbitMax(l0Min, outerCount, is2D)
 
   const rx = root.x || 0
   const ry = root.y || 0
-  const rz = root.z || 0
+  const rz = is2D ? 0 : root.z || 0
 
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i]
@@ -371,66 +733,35 @@ function clampNodesToOrbBoundaries(nodes, rootNode) {
 
     const dx = (n.x || 0) - rx
     const dy = (n.y || 0) - ry
-    const dz = (n.z || 0) - rz
-    const d = Math.hypot(dx, dy, dz)
+    const dz = is2D ? 0 : (n.z || 0) - rz
+    const d = is2D ? Math.hypot(dx, dy) : Math.hypot(dx, dy, dz)
     if (d < 0.001) continue
 
+    const applyClamp = (targetDist, damp) => {
+      const s = targetDist / d
+      n.x = rx + dx * s
+      n.y = ry + dy * s
+      n.z = is2D ? 0 : rz + dz * s
+      n.vx = (n.vx || 0) * damp
+      n.vy = (n.vy || 0) * damp
+      n.vz = is2D ? 0 : (n.vz || 0) * damp
+    }
+
     if (layer === 1) {
-      if (d > l1Max) {
-        const s = l1Max / d
-        n.x = rx + dx * s
-        n.y = ry + dy * s
-        n.z = rz + dz * s
-        n.vx = (n.vx || 0) * 0.2
-        n.vy = (n.vy || 0) * 0.2
-        n.vz = (n.vz || 0) * 0.2
-      }
+      if (d > l1Max) applyClamp(l1Max, 0.2)
     } else if (layer === 2) {
-      if (d < l2Min) {
-        const s = l2Min / d
-        n.x = rx + dx * s
-        n.y = ry + dy * s
-        n.z = rz + dz * s
-        n.vx = (n.vx || 0) * 0.2
-        n.vy = (n.vy || 0) * 0.2
-        n.vz = (n.vz || 0) * 0.2
-      } else if (d > l2Max) {
-        const s = l2Max / d
-        n.x = rx + dx * s
-        n.y = ry + dy * s
-        n.z = rz + dz * s
-        n.vx = (n.vx || 0) * 0.2
-        n.vy = (n.vy || 0) * 0.2
-        n.vz = (n.vz || 0) * 0.2
-      }
+      if (d < l2Min) applyClamp(l2Min, 0.2)
+      else if (d > l2Max) applyClamp(l2Max, 0.2)
     } else if (layer === 3) {
-      if (d < l3Min) {
-        const s = l3Min / d
-        n.x = rx + dx * s
-        n.y = ry + dy * s
-        n.z = rz + dz * s
-        n.vx = (n.vx || 0) * 0.2
-        n.vy = (n.vy || 0) * 0.2
-        n.vz = (n.vz || 0) * 0.2
-      } else if (d > l3Max) {
-        const s = l3Max / d
-        n.x = rx + dx * s
-        n.y = ry + dy * s
-        n.z = rz + dz * s
-        n.vx = (n.vx || 0) * 0.2
-        n.vy = (n.vy || 0) * 0.2
-        n.vz = (n.vz || 0) * 0.2
-      }
+      if (d < l3Min) applyClamp(l3Min, 0.2)
+      else if (d > l3Max) applyClamp(l3Max, 0.2)
     } else if (layer === 0) {
-      if (d < l0Min) {
-        const s = l0Min / d
-        n.x = rx + dx * s
-        n.y = ry + dy * s
-        n.z = rz + dz * s
-        n.vx = (n.vx || 0) * 0.2
-        n.vy = (n.vy || 0) * 0.2
-        n.vz = (n.vz || 0) * 0.2
-      }
+      if (d < l0Min) applyClamp(l0Min, 0.2)
+      else if (d > l0Max) applyClamp(l0Max, 0.5)
+    }
+    if (is2D) {
+      n.z = 0
+      n.vz = 0
     }
   }
 
@@ -442,28 +773,28 @@ function clampNodesToOrbBoundaries(nodes, rootNode) {
       const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
       n.x = (leader.x || 0) + off.x
       n.y = (leader.y || 0) + off.y
-      n.z = (leader.z || 0) + off.z
+      n.z = is2D ? 0 : (leader.z || 0) + off.z
       n.vx = leader.vx || 0
       n.vy = leader.vy || 0
-      n.vz = leader.vz || 0
+      n.vz = is2D ? 0 : leader.vz || 0
 
       // Takipçinin orb dışı kalmasını güvenceye al (en dış orb içine girmesin)
       const fdx = (n.x || 0) - rx
       const fdy = (n.y || 0) - ry
-      const fdz = (n.z || 0) - rz
-      const fd = Math.hypot(fdx, fdy, fdz)
+      const fdz = is2D ? 0 : (n.z || 0) - rz
+      const fd = is2D ? Math.hypot(fdx, fdy) : Math.hypot(fdx, fdy, fdz)
       if (fd < l0Min && fd > 0.001) {
         const fs = l0Min / fd
         n.x = rx + fdx * fs
         n.y = ry + fdy * fs
-        n.z = rz + fdz * fs
+        n.z = is2D ? 0 : rz + fdz * fs
       }
     }
   }
 }
 
 // Tek bir düğümü (örn. drag sırasında) orb sınırlarına göre kısıtla
-function clampSingleNodeToOrbBoundaries(node, rootNode) {
+function clampSingleNodeToOrbBoundaries(node, rootNode, is2D = false) {
   if (!node || !rootNode || node.isRoot || node.isDuplicateFollower) return
   const R1 = rootNode.innerBagRadius ?? rootNode.bagRadius ?? BAG_RADIUS
   const R2 = rootNode.middleBagRadius ?? Math.round(R1 * MIDDLE_BAG_RATIO)
@@ -475,58 +806,39 @@ function clampSingleNodeToOrbBoundaries(node, rootNode) {
   const l3Min = R2 + 10
   const l3Max = R3 - HISTORICAL_NODE_MARGIN
   const l0Min = R3 + 20
+  const l0Max = is2D ? Math.max(l0Min + 300, (node.outer2DTargetRadius || l0Min + 300) + 400) : l0Min + 300
 
   const rx = rootNode.x || 0
   const ry = rootNode.y || 0
-  const rz = rootNode.z || 0
+  const rz = is2D ? 0 : rootNode.z || 0
 
   const dx = (node.x || 0) - rx
   const dy = (node.y || 0) - ry
-  const dz = (node.z || 0) - rz
-  const d = Math.hypot(dx, dy, dz)
+  const dz = is2D ? 0 : (node.z || 0) - rz
+  const d = is2D ? Math.hypot(dx, dy) : Math.hypot(dx, dy, dz)
   if (d < 0.001) return
 
   const layer = node.orbLayer || (node.isCore ? 1 : node.isHistorical ? 2 : 0)
+  const clampTo = (targetDist) => {
+    const s = targetDist / d
+    node.x = rx + dx * s
+    node.y = ry + dy * s
+    node.z = is2D ? 0 : rz + dz * s
+  }
 
   if (layer === 1) {
-    if (d > l1Max) {
-      const s = l1Max / d
-      node.x = rx + dx * s
-      node.y = ry + dy * s
-      node.z = rz + dz * s
-    }
+    if (d > l1Max) clampTo(l1Max)
   } else if (layer === 2) {
-    if (d < l2Min) {
-      const s = l2Min / d
-      node.x = rx + dx * s
-      node.y = ry + dy * s
-      node.z = rz + dz * s
-    } else if (d > l2Max) {
-      const s = l2Max / d
-      node.x = rx + dx * s
-      node.y = ry + dy * s
-      node.z = rz + dz * s
-    }
+    if (d < l2Min) clampTo(l2Min)
+    else if (d > l2Max) clampTo(l2Max)
   } else if (layer === 3) {
-    if (d < l3Min) {
-      const s = l3Min / d
-      node.x = rx + dx * s
-      node.y = ry + dy * s
-      node.z = rz + dz * s
-    } else if (d > l3Max) {
-      const s = l3Max / d
-      node.x = rx + dx * s
-      node.y = ry + dy * s
-      node.z = rz + dz * s
-    }
+    if (d < l3Min) clampTo(l3Min)
+    else if (d > l3Max) clampTo(l3Max)
   } else if (layer === 0) {
-    if (d < l0Min) {
-      const s = l0Min / d
-      node.x = rx + dx * s
-      node.y = ry + dy * s
-      node.z = rz + dz * s
-    }
+    if (d < l0Min) clampTo(l0Min)
+    else if (d > l0Max) clampTo(l0Max)
   }
+  if (is2D) node.z = 0
 
   // İkiz takipçilerini de güncelle ve en dış orb sınırını koru
   if (node.duplicateFollowers) {
@@ -534,16 +846,16 @@ function clampSingleNodeToOrbBoundaries(node, rootNode) {
       const off = f.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
       f.x = (node.x || 0) + off.x
       f.y = (node.y || 0) + off.y
-      f.z = (node.z || 0) + off.z
+      f.z = is2D ? 0 : (node.z || 0) + off.z
       const fdx = f.x - rx
       const fdy = f.y - ry
-      const fdz = f.z - rz
-      const fd = Math.hypot(fdx, fdy, fdz)
+      const fdz = is2D ? 0 : f.z - rz
+      const fd = is2D ? Math.hypot(fdx, fdy) : Math.hypot(fdx, fdy, fdz)
       if (fd < l0Min && fd > 0.001) {
         const fs = l0Min / fd
         f.x = rx + fdx * fs
         f.y = ry + fdy * fs
-        f.z = rz + fdz * fs
+        f.z = is2D ? 0 : rz + fdz * fs
       }
     }
   }
@@ -554,7 +866,7 @@ function clampSingleNodeToOrbBoundaries(node, rootNode) {
 // - Katman 2 düğümleri (Orta Metamorfoz / Dış Orb 1): R1 ile R2 arasındaki kabukta tutulur.
 // - Katman 3 düğümleri (Dış Metamorfoz / Dış Orb 2): R2 ile R3 arasındaki kabukta tutulur.
 // - Katman 0 düğümleri (Dış Kavramsal: Tribe, Person, Thought): En dış orbun dışında tutulur.
-function install3LayerOrbContainmentForce(fg, nodes) {
+function install3LayerOrbContainmentForce(fg, nodes, is2D = false) {
   if (!fg || typeof fg.d3Force !== 'function') return
   fg.d3Force('layeredOrbContainment', (alpha) => {
     if (!nodes || nodes.length === 0) return
@@ -570,8 +882,11 @@ function install3LayerOrbContainmentForce(fg, nodes) {
     const l3Min = R2 + 10
     const l3Max = R3 - HISTORICAL_NODE_MARGIN
     const l0Min = R3 + 20
+    const outerCount = nodes.filter(
+      (n) => n.orbLayer === 0 && !n.isRoot && !n.isDuplicateFollower
+    ).length
+    const l0Max = computeOuterOrbitMax(l0Min, outerCount, is2D)
 
-    // Alpha azalsa dahi küre sınırlarının delinmemesi için minimum yay kuvveti korunur
     const pushOut = Math.max(0.3, 0.7 * alpha)
     const pullIn = Math.max(0.4, 0.9 * alpha)
 
@@ -581,54 +896,50 @@ function install3LayerOrbContainmentForce(fg, nodes) {
 
       const dx = (n.x ?? 0) - (root.x ?? 0)
       const dy = (n.y ?? 0) - (root.y ?? 0)
-      const dz = (n.z ?? 0) - (root.z ?? 0)
-      const d = Math.hypot(dx, dy, dz)
+      const dz = is2D ? 0 : (n.z ?? 0) - (root.z ?? 0)
+      const d = is2D ? Math.hypot(dx, dy) : Math.hypot(dx, dy, dz)
       if (d < 0.001) continue
 
+      const applyForce = (f) => {
+        n.vx = (n.vx ?? 0) + dx * f
+        n.vy = (n.vy ?? 0) + dy * f
+        if (!is2D) n.vz = (n.vz ?? 0) + dz * f
+      }
+
       if (layer === 1) {
-        if (d > l1Max) {
-          const pull = (d - l1Max) * pullIn
-          const f = pull / d
-          n.vx = (n.vx ?? 0) - dx * f
-          n.vy = (n.vy ?? 0) - dy * f
-          n.vz = (n.vz ?? 0) - dz * f
-        }
+        if (d > l1Max) applyForce(-((d - l1Max) * pullIn) / d)
       } else if (layer === 2) {
-        if (d < l2Min) {
-          const push = (l2Min - d) * pushOut
-          const f = push / d
-          n.vx = (n.vx ?? 0) + dx * f
-          n.vy = (n.vy ?? 0) + dy * f
-          n.vz = (n.vz ?? 0) + dz * f
-        } else if (d > l2Max) {
-          const pull = (d - l2Max) * pullIn
-          const f = pull / d
-          n.vx = (n.vx ?? 0) - dx * f
-          n.vy = (n.vy ?? 0) - dy * f
-          n.vz = (n.vz ?? 0) - dz * f
-        }
+        if (d < l2Min) applyForce(((l2Min - d) * pushOut) / d)
+        else if (d > l2Max) applyForce(-((d - l2Max) * pullIn) / d)
       } else if (layer === 3) {
-        if (d < l3Min) {
-          const push = (l3Min - d) * pushOut
-          const f = push / d
-          n.vx = (n.vx ?? 0) + dx * f
-          n.vy = (n.vy ?? 0) + dy * f
-          n.vz = (n.vz ?? 0) + dz * f
-        } else if (d > l3Max) {
-          const pull = (d - l3Max) * pullIn
-          const f = pull / d
-          n.vx = (n.vx ?? 0) - dx * f
-          n.vy = (n.vy ?? 0) - dy * f
-          n.vz = (n.vz ?? 0) - dz * f
-        }
+        if (d < l3Min) applyForce(((l3Min - d) * pushOut) / d)
+        else if (d > l3Max) applyForce(-((d - l3Max) * pullIn) / d)
       } else if (layer === 0) {
-        if (d < l0Min) {
-          const push = (l0Min - d) * pushOut
-          const f = push / d
-          n.vx = (n.vx ?? 0) + dx * f
-          n.vy = (n.vy ?? 0) + dy * f
-          n.vz = (n.vz ?? 0) + dz * f
+        if (d < l0Min) applyForce(((l0Min - d) * pushOut) / d)
+        else if (d > l0Max) applyForce(-((d - l0Max) * pullIn * 0.7) / d)
+        // 2D'de dış düğümleri kendi radyal bandına nazikçe dengele (dış duvara yığılmayı önler)
+        if (is2D && n.outer2DTargetRadius > 0) {
+          const bandErr = d - n.outer2DTargetRadius
+          const bandPull = bandErr * 0.018 * (0.25 + alpha)
+          n.vx = (n.vx ?? 0) - (dx / d) * bandPull
+          n.vy = (n.vy ?? 0) - (dy / d) * bandPull
         }
+      }
+
+      if (layer >= 1 && layer <= 3 && n.orbTargetRadius > 0 && n.orbDirX != null) {
+        const radialError = d - n.orbTargetRadius
+        const radialPull = radialError * 0.02 * (0.25 + alpha)
+        n.vx = (n.vx ?? 0) - (dx / d) * radialPull
+        n.vy = (n.vy ?? 0) - (dy / d) * radialPull
+        if (!is2D) n.vz = (n.vz ?? 0) - (dz / d) * radialPull
+
+        const ax = (root.x ?? 0) + n.orbDirX * n.orbTargetRadius
+        const ay = (root.y ?? 0) + n.orbDirY * n.orbTargetRadius
+        const az = is2D ? 0 : (root.z ?? 0) + n.orbDirZ * n.orbTargetRadius
+        const anchorPull = 0.03 * (0.25 + alpha)
+        n.vx = (n.vx ?? 0) + (ax - (n.x ?? 0)) * anchorPull
+        n.vy = (n.vy ?? 0) + (ay - (n.y ?? 0)) * anchorPull
+        if (!is2D) n.vz = (n.vz ?? 0) + (az - (n.z ?? 0)) * anchorPull
       }
     }
   })
@@ -661,7 +972,8 @@ function attachHorizontalScroll(el, setState) {
 // PC görünüm anahtarları: bağlantı/düğüm etiket bloklarını gizle.
 // Three.js nesneleri inşa anında bu bayrakları okur; toggle anında mevcut
 // nesnelerin .visible değeri güncellenir.
-const memoryMapViewFlags = { hideLinkLabels: false, hideNodeLabels: false, lazyRender: false }
+const memoryMapViewFlags = { hideLinkLabels: false, hideNodeLabels: false }
+const _tmpLabelScale = new THREE.Vector3()
 
 function getActiveNeuronColor() {
   const { isGreenMode, customColor } = useThemeStore.getState()
@@ -808,7 +1120,7 @@ function getNodeVisualTextures(coreColor, glowColor) {
   return result
 }
 
-// 3D Canvas Düğüm Bilgi Bloğu (MemoryMapAmbience tarzı sade, zarif, okunaklı cam kart)
+// 3D Canvas Düğüm Bilgi Bloğu — 2D ve 3D ortak standart etiket kartını (getStandardNodeLabelCanvas) kullanır
 function buildNodeBlock(node, core, glow, isPersona, r) {
   let titleText = node.name || node.label
   if (titleText.length > 22) {
@@ -821,87 +1133,19 @@ function buildNodeBlock(node, core, glow, isPersona, r) {
 
   let tex = nodeBadgeCache.get(cacheKey)
   if (!tex) {
-    // 2x Retina ölçeği ile kristal netliğinde çizim
-    const scale = 2
-    const tempCanvas = document.createElement('canvas')
-    const tempCtx = tempCanvas.getContext('2d')
-    tempCtx.font = '700 28px Inter, sans-serif'
-    const titleWidth = tempCtx.measureText(titleText).width
-    tempCtx.font = '600 18px Inter, sans-serif'
-    const subtitleWidth = tempCtx.measureText(subtitleText.toUpperCase()).width
-    const textWidth = Math.max(titleWidth, subtitleWidth)
-
-    const padX = 36 * scale
-    const cardW = Math.max(140 * scale, textWidth + padX)
-    const cardH = 58 * scale
-
-    const canvas = document.createElement('canvas')
-    canvas.width = cardW + 16
-    canvas.height = cardH + 16
-    const ctx = canvas.getContext('2d')
-
-    const ox = 8
-    const oy = 8
-
-    if (isDark) {
-      // MemoryMapAmbience koyu cam kart: fill="rgba(10, 5, 20, 0.90)" stroke={core}
-      ctx.fillStyle = isPersona ? 'rgba(8, 4, 20, 0.94)' : 'rgba(10, 5, 20, 0.90)'
-      ctx.beginPath()
-      ctx.roundRect(ox, oy, cardW, cardH, 8 * scale)
-      ctx.fill()
-
-      ctx.strokeStyle = core
-      ctx.lineWidth = 1.6 * scale
-      ctx.stroke()
-
-      // Başlık (Beyaz, net Inter)
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      const centerX = canvas.width / 2
-
-      ctx.font = '700 28px Inter, sans-serif'
-      ctx.fillStyle = '#ffffff'
-      ctx.fillText(titleText, centerX, oy + 20 * scale)
-
-      // Alt etiket (Tema rengi, sade, opacity: 0.90)
-      ctx.font = '600 18px Inter, sans-serif'
-      ctx.fillStyle = glow
-      ctx.globalAlpha = 0.9
-      ctx.fillText(subtitleText.toUpperCase(), centerX, oy + 42 * scale)
-      ctx.globalAlpha = 1.0
-    } else {
-      // Modern Açık Tema: Kristal beyaz cam kart, soft gölge, net koyu tipografi
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.12)'
-      ctx.shadowBlur = 10 * scale
-      ctx.shadowOffsetY = 3 * scale
-      ctx.fillStyle = isPersona ? 'rgba(255, 255, 255, 0.98)' : 'rgba(255, 255, 255, 0.94)'
-      ctx.beginPath()
-      ctx.roundRect(ox, oy, cardW, cardH, 8 * scale)
-      ctx.fill()
-      ctx.shadowColor = 'transparent'
-
-      ctx.strokeStyle = core
-      ctx.lineWidth = 1.8 * scale
-      ctx.stroke()
-
-      // Başlık (Net Koyu Slate)
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      const centerX = canvas.width / 2
-
-      ctx.font = '700 28px Inter, sans-serif'
-      ctx.fillStyle = '#0f172a'
-      ctx.fillText(titleText, centerX, oy + 20 * scale)
-
-      // Alt etiket (Canlı vurgulu tema rengi)
-      ctx.font = '700 18px Inter, sans-serif'
-      ctx.fillStyle = glow
-      ctx.fillText(subtitleText.toUpperCase(), centerX, oy + 42 * scale)
-    }
-
+    const { canvas, cardW, cardH } = getStandardNodeLabelCanvas({
+      titleText,
+      subtitleText,
+      core,
+      glow,
+      isPersona,
+      isDarkMode: isDark,
+      lang,
+    })
     tex = new THREE.CanvasTexture(canvas)
+    tex.colorSpace = THREE.SRGBColorSpace
     tex.minFilter = THREE.LinearFilter
-    tex.userData = { cardW: cardW / scale, cardH: cardH / scale }
+    tex.userData = { cardW, cardH }
     nodeBadgeCache.set(cacheKey, tex)
   }
 
@@ -972,8 +1216,9 @@ function buildNeuronObject(node) {
   // Biyolüminesans süzülme için alt grup (MemoryMapAmbience mindFloatCenter)
   const visualGroup = new THREE.Group()
   // Three.js Group.renderOrder -> groupOrder: three-forcegraph bağlantı
-  // gruplarını 10 yapar; persona 20 ile her zaman bağlantıların üstünde çizilir.
-  if (isPersona) visualGroup.renderOrder = 20
+  // gruplarını 10 yapar. İstenen öncelik: persona label/görseli (30) ->
+  // non-persona node görselleri/labelları (20) -> link labelları/tüpleri (10).
+  visualGroup.renderOrder = isPersona ? 30 : 20
   visualGroup.userData = {
     isVisualGroup: true,
     isPersonaNode: isPersona,
@@ -1117,7 +1362,7 @@ function buildNeuronObject(node) {
     visualGroup.add(avatarRingMesh)
 
     new THREE.TextureLoader().load(
-      node.avatarUrl,
+      resolveBackendUrl(node.avatarUrl),
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace
         avatarMat.map = tex
@@ -1345,9 +1590,39 @@ function buildNeuronObject(node) {
     outerRingMesh.rotation.y = -0.25
     outerRingMesh.userData = { isBag: true, isRing: true, baseOpacity: l3RingOpacity }
     group.add(outerRingMesh)
+
+    // Orb yarıçapı değiştiğinde (Aralık modu) küre/wire/ring görsellerini
+    // yeniden inşa etmeden ölçekleyebilmek için referansları sakla.
+    const bagMeshes = [
+      innerBagMesh,
+      innerWireMesh,
+      innerRingMesh,
+      midBagMesh,
+      midWireMesh,
+      midRingMesh,
+      outerBagMesh,
+      outerWireMesh,
+      outerRingMesh,
+    ]
+    for (const mesh of bagMeshes) {
+      const key = mesh.userData.isOuterBag
+        ? 'outerBagRadius'
+        : mesh.userData.isMidBag
+          ? 'middleBagRadius'
+          : 'innerBagRadius'
+      mesh.userData.bagRadiusKey = key
+      mesh.userData.baseRadius =
+        key === 'outerBagRadius'
+          ? outerBagRadius
+          : key === 'middleBagRadius'
+            ? middleBagRadius
+            : innerBagRadius
+    }
+    node.__bagMeshes = bagMeshes
   }
 
   group.add(visualGroup)
+  group.userData = { ...(group.userData || {}), isNodeObject: true, node }
   return group
 }
 
@@ -1372,172 +1647,7 @@ function strHash(str) {
   return Math.abs(h)
 }
 
-// Global shader uniforms (Biyolüminesans elektrik impulsu)
-const initialAccent = deriveAccentPalette({
-  isGreenMode: typeof useThemeStore !== 'undefined' ? useThemeStore.getState().isGreenMode : false,
-  customColor: typeof useThemeStore !== 'undefined' ? useThemeStore.getState().customColor : null,
-})
-const globalUniforms = {
-  uTime: { value: 0 },
-  uPulseColor: {
-    value: new THREE.Vector3(...initialAccent.pulseRgb),
-  },
-}
-
-// ─── MemoryMapAmbience Sinaps Bağlantı Materyalleri ────────────────────────────────
-// 1. Sinaps ana omurga yolu (MemoryMapAmbience stroke="var(--color-border)" strokeWidth="1.6" strokeOpacity="0.5")
-const _synapseTrackMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.trackDark,
-  transparent: true,
-  opacity: 0.4,
-  depthWrite: false,
-})
-
-// 2. Sinaps dış eterik ışıma halesi (MemoryMapAmbience filter="url(#synapseGlow)" strokeOpacity="0.15")
-const _synapseHaloMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.activeGlow,
-  transparent: true,
-  opacity: 0.16,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-})
-
-// 3. Akıcı nöral kesikli elektrik sinyali shader'ı (MemoryMapAmbience strokeDasharray="6 14" ve @keyframes mindSynapseDash)
-const _synapseDashShaderMat = new THREE.ShaderMaterial({
-  uniforms: {
-    uTime: globalUniforms.uTime,
-    uColor: {
-      value: new THREE.Color(initialAccent.activeCore),
-    },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform float uTime;
-    uniform vec3 uColor;
-    varying vec2 vUv;
-
-    void main() {
-      // vUv.x tüp boyunca (başlangıçtan bitişe) 0..1 arası akar
-      // MemoryMapAmbience akıcı kesikli sinyal çizgisi ritmi
-      float speed = 3.2;
-      float segments = 22.0;
-      float stream = fract(vUv.x * segments - uTime * speed);
-
-      // MemoryMapAmbience "6 14" oranı: ~%30 çizgi, ~%70 boşluk
-      float dash = smoothstep(0.0, 0.06, stream) * (1.0 - smoothstep(0.28, 0.35, stream));
-
-      if (dash < 0.02) discard;
-
-      // Beyaz-sıcak elektrik kıvılcım çekirdeği + neon gövde
-      vec3 coreWhite = vec3(1.0, 1.0, 1.0);
-      vec3 electricColor = mix(uColor, coreWhite, pow(dash, 1.8) * 0.75);
-
-      gl_FragColor = vec4(electricColor, dash * 0.95);
-    }
-  `,
-  transparent: true,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-})
-
-// 4. Seyahat eden darbe küresi (Traveling Pulse Orb) ışıma materyalleri
-const _orbGlowMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.activeCore,
-  transparent: true,
-  opacity: 0.75,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-})
-
-const _orbCoronaMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.activeGlow,
-  transparent: true,
-  opacity: 0.25,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-})
-
-// 5. Aktif / Recalled bağlantılar için güçlü, parıltılı nöral sinaps materyalleri
-const _activeSynapseTrackMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.deepMid,
-  transparent: true,
-  opacity: 0.85,
-  depthWrite: false,
-})
-
-const _activeSynapseHaloMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.activeCore,
-  transparent: true,
-  opacity: 0.65,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-})
-
-const _activeSynapseDashShaderMat = new THREE.ShaderMaterial({
-  uniforms: {
-    uTime: globalUniforms.uTime,
-    uColor: {
-      value: new THREE.Color(initialAccent.activeBorder),
-    },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform float uTime;
-    uniform vec3 uColor;
-    varying vec2 vUv;
-
-    void main() {
-      // Hızlı, güçlü ve belirgin nöral elektrik akışı
-      float speed = 4.2;
-      float segments = 16.0;
-      float stream = fract(vUv.x * segments - uTime * speed);
-
-      // Daha dolgun çizgi oranı
-      float dash = smoothstep(0.0, 0.05, stream) * (1.0 - smoothstep(0.42, 0.52, stream));
-
-      if (dash < 0.01) discard;
-
-      vec3 coreWhite = vec3(1.0, 1.0, 1.0);
-      vec3 electricColor = mix(uColor, coreWhite, pow(dash, 1.4) * 0.9);
-
-      gl_FragColor = vec4(electricColor, dash * 1.0);
-    }
-  `,
-  transparent: true,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-})
-
-const _activeOrbGlowMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.activeBorder,
-  transparent: true,
-  opacity: 0.95,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-})
-
-const _activeOrbCoronaMat = new THREE.MeshBasicMaterial({
-  color: initialAccent.activeCore,
-  transparent: true,
-  opacity: 0.5,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-})
-
+// ─── MemoryMapAmbience Sinaps Bağlantı Materyal Önbelleği ──────────────────────────
 const _synapseMaterialCache = new Map()
 
 // |affinity| değerleri çoğunlukla 0.5–1 bandında toplandığından, bu banttaki
@@ -1567,13 +1677,15 @@ function formatRelValue(value) {
   return String(Number(value.toFixed(2)))
 }
 
-// Kenar etiketi: OPPOSES (A:0.8)(S:1.2) — A: affinity, S: relationship strength
-function buildRelationshipLabel(relType, affinity, strength) {
+// Kenar etiketi: OPPOSES (A:0.8)(S:1.2)(St:1.3) — A: affinity, S: strength, St: stability
+function buildRelationshipLabel(relType, affinity, strength, stability) {
   const parts = []
   const a = formatRelValue(affinity)
   const s = formatRelValue(strength)
+  const st = formatRelValue(stability)
   if (a != null) parts.push(`(A:${a})`)
   if (s != null) parts.push(`(S:${s})`)
+  if (st != null) parts.push(`(St:${st})`)
   return parts.length > 0 ? `${relType} ${parts.join('')}` : relType
 }
 
@@ -1589,18 +1701,15 @@ function getSynapseMaterials(affinity, strength, isRecalled, isDark, accent, isR
   }
 
   // Renk işarete göre değişmez; parlaklık yalnızca |affinity| ile ölçeklenir.
-  // Reinterpretation bağı için özel eterik mor/cyan ikiz teması kullanılır.
-  let coreColorHex, haloColorHex, trackColorHex
+  // Reinterpretation (ikiz) bağı da sitenin global tema rengini kullanır.
+  let haloColorHex, trackColorHex
   if (isReinterpretation) {
-    coreColorHex = '#c084fc'
-    haloColorHex = '#38bdf8'
-    trackColorHex = isDark ? '#818cf8' : '#6366f1'
+    haloColorHex = accent.activeGlow
+    trackColorHex = isDark ? accent.activeCore : accent.deepMid
   } else if (absAff > 0.15) {
-    coreColorHex = accent.activeCore
     haloColorHex = accent.activeGlow
     trackColorHex = isDark ? accent.deepMid : accent.activeCore
   } else {
-    coreColorHex = isDark ? accent.trackDark : accent.trackLight
     haloColorHex = accent.activeGlow
     trackColorHex = isDark ? accent.trackDark : accent.trackLight
   }
@@ -1632,53 +1741,9 @@ function getSynapseMaterials(affinity, strength, isRecalled, isDark, accent, isR
     depthWrite: false,
   })
 
-  const dashMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: globalUniforms.uTime,
-      uColor: { value: new THREE.Color(coreColorHex) },
-      uSpeedMultiplier: { value: 1.0 + weight * 1.1 },
-      uIntensity: { value: isReinterpretation ? 1.4 : 0.35 + weight * 1.05 },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform vec3 uColor;
-      uniform float uSpeedMultiplier;
-      uniform float uIntensity;
-      varying vec2 vUv;
-
-      void main() {
-        float speed = 3.2 * uSpeedMultiplier;
-        float segments = 22.0;
-        float stream = fract(vUv.x * segments - uTime * speed);
-        float dash = smoothstep(0.0, 0.06, stream) * (1.0 - smoothstep(0.28, 0.35, stream));
-
-        if (dash < 0.02) discard;
-
-        vec3 coreWhite = vec3(1.0, 1.0, 1.0);
-        vec3 electricColor = mix(uColor, coreWhite, pow(dash, 1.6) * 0.8);
-
-        gl_FragColor = vec4(electricColor, min(1.0, dash * uIntensity * 1.3));
-      }
-    `,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-
   const mats = {
     haloMat,
     trackMat,
-    dashMat,
-    orbGlowColor: isReinterpretation ? '#c084fc' : absAff > 0.15 ? accent.activeCore : trackColorHex,
-    orbCoronaColor: isReinterpretation ? '#38bdf8' : absAff > 0.15 ? accent.activeGlow : haloColorHex,
   }
 
   _synapseMaterialCache.set(key, mats)
@@ -1693,7 +1758,9 @@ function buildCapillaryObject(link) {
 
   if (link && link.name && !link.isCoreLink) {
     const isReinterpretation = Boolean(
-      link?.name === 'REINTERPRETATION_OF' || link?.type === 'REINTERPRETATION_OF'
+      link?.relType === 'REINTERPRETATION_OF' ||
+        link?.name === 'REINTERPRETATION_OF' ||
+        link?.type === 'REINTERPRETATION_OF'
     )
     const isRecalled = Boolean(
       link?.isRecalled || (link?.source?.isActive && link?.target?.isActive)
@@ -1704,121 +1771,16 @@ function buildCapillaryObject(link) {
     const isDark = typeof useThemeStore !== 'undefined' ? isDarkMode : true
     const cacheKey = `${displayName}_${accent.base}_${isRecalled}_${isReinterpretation}_${isDark ? 'dark' : 'light'}`
     if (!linkLabelCache.has(cacheKey)) {
-      const canvas = document.createElement('canvas')
-      const ctx = canvas.getContext('2d')
-      ctx.font = 'bold 44px Inter, sans-serif'
-      const textWidth = ctx.measureText(displayName).width
-
-      const rectWidth = Math.max(180, textWidth + 90)
-      canvas.width = rectWidth + 24
-      canvas.height = 96
-
-      if (isDark) {
-        if (isReinterpretation) {
-          ctx.shadowColor = '#c084fc'
-          ctx.shadowBlur = 24
-          ctx.shadowOffsetY = 0
-          const bgGrad = ctx.createLinearGradient(12, 12, rectWidth + 12, 84)
-          bgGrad.addColorStop(0, '#581c87')
-          bgGrad.addColorStop(1, '#1e1b4b')
-          ctx.fillStyle = bgGrad
-        } else if (isRecalled) {
-          // Koyu Tema Recalled: Parlayan neon hap, elektrik gradyan ve beyaz yazı
-          ctx.shadowColor = accent.shadowDark
-          ctx.shadowBlur = 24
-          ctx.shadowOffsetY = 0
-
-          const bgGrad = ctx.createLinearGradient(12, 12, rectWidth + 12, 84)
-          bgGrad.addColorStop(0, accent.darkBgStart)
-          bgGrad.addColorStop(1, accent.darkBgEnd)
-          ctx.fillStyle = bgGrad
-        } else {
-          ctx.fillStyle = 'rgba(10, 15, 25, 0.9)'
-        }
-        ctx.beginPath()
-        ctx.roundRect(12, 12, rectWidth, 72, 18)
-        ctx.fill()
-        ctx.shadowColor = 'transparent'
-
-        ctx.strokeStyle = isReinterpretation ? '#c084fc' : isRecalled ? accent.activeCore : accent.activeGlow
-        ctx.lineWidth = isReinterpretation || isRecalled ? 4.5 : 3
-        ctx.stroke()
-
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.font = 'bold 44px Inter, sans-serif'
-        ctx.fillStyle = isReinterpretation ? '#f3e8ff' : isRecalled ? '#ffffff' : accent.light
-        ctx.fillText(displayName, canvas.width / 2, 48)
-      } else {
-        // Modern Açık Tema
-        if (isReinterpretation) {
-          ctx.shadowColor = 'rgba(168, 85, 247, 0.45)'
-          ctx.shadowBlur = 22
-          ctx.shadowOffsetY = 4
-          const bgGrad = ctx.createLinearGradient(12, 12, rectWidth + 12, 84)
-          bgGrad.addColorStop(0, '#7e22ce')
-          bgGrad.addColorStop(1, '#3b82f6')
-          ctx.fillStyle = bgGrad
-          ctx.beginPath()
-          ctx.roundRect(12, 12, rectWidth, 72, 18)
-          ctx.fill()
-          ctx.shadowColor = 'transparent'
-          ctx.strokeStyle = '#c084fc'
-          ctx.lineWidth = 4.5
-          ctx.stroke()
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.font = 'bold 44px Inter, sans-serif'
-          ctx.fillStyle = '#ffffff'
-          ctx.fillText(displayName, canvas.width / 2, 48)
-        } else if (isRecalled) {
-          // Vurgulu Recalled Anı Bağlantısı: Zengin, canlı elektrik mavi/yeşil gradyan, parlak rim, saf beyaz yazı
-          ctx.shadowColor = accent.shadowLight
-          ctx.shadowBlur = 22
-          ctx.shadowOffsetY = 4
-
-          const bgGrad = ctx.createLinearGradient(12, 12, rectWidth + 12, 84)
-          bgGrad.addColorStop(0, accent.lightBgStart)
-          bgGrad.addColorStop(1, accent.lightBgEnd)
-          ctx.fillStyle = bgGrad
-          ctx.beginPath()
-          ctx.roundRect(12, 12, rectWidth, 72, 18)
-          ctx.fill()
-          ctx.shadowColor = 'transparent'
-
-          ctx.strokeStyle = accent.activeBorder
-          ctx.lineWidth = 4.5
-          ctx.stroke()
-
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.font = 'bold 44px Inter, sans-serif'
-          ctx.fillStyle = '#ffffff'
-          ctx.fillText(displayName, canvas.width / 2, 48)
-        } else {
-          // Normal bağlantı: Sade, modern nötr beyaz kart, sakin tipografi
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.08)'
-          ctx.shadowBlur = 10
-          ctx.shadowOffsetY = 2
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
-          ctx.beginPath()
-          ctx.roundRect(12, 12, rectWidth, 72, 18)
-          ctx.fill()
-          ctx.shadowColor = 'transparent'
-
-          ctx.strokeStyle = 'rgba(203, 213, 225, 0.95)'
-          ctx.lineWidth = 2.2
-          ctx.stroke()
-
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.font = 'bold 42px Inter, sans-serif'
-          ctx.fillStyle = '#475569'
-          ctx.fillText(displayName, canvas.width / 2, 48)
-        }
-      }
+      const { canvas } = getStandardLinkLabelCanvas({
+        displayName,
+        accent,
+        isRecalled,
+        isReinterpretation,
+        isDarkMode: isDark,
+      })
 
       const tex = new THREE.CanvasTexture(canvas)
+      tex.colorSpace = THREE.SRGBColorSpace
       tex.minFilter = THREE.LinearFilter
 
       const labelMat = new THREE.MeshBasicMaterial({
@@ -1848,6 +1810,7 @@ function buildCapillaryObject(link) {
     g.add(labelMesh)
   }
 
+  g.userData = { ...(g.userData || {}), isLinkObject: true }
   return g
 }
 
@@ -1858,7 +1821,8 @@ function buildCapillaryObject(link) {
 let _tickCount = 0
 let _engineRunning = true
 let _dragging = false
-// Lazy mod: yalnızca ilk oluşum simülasyonu bitene kadar nesneler gizlenir.
+// Fizik hesaplaması sürerken tüm node/link render'ı bastırılır.
+let _suppressRender = false
 let _initialSimDone = false
 const RENDER_CHECKPOINTS = new Set([
   2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50,
@@ -1868,8 +1832,8 @@ const RENDER_CHECKPOINTS = new Set([
 
 // Temiz, organik kavisli sinaps hattı ve seyahat eden darbe küresi oluşturucu (MemoryMapAmbience stili)
 function updateCapillaryPosition(obj, { start, end }, link) {
-  // Lazy mod: ilk oluşum simülasyonu bitene kadar bağlantıları tamamen gizle.
-  if (memoryMapViewFlags.lazyRender && !_initialSimDone && !_dragging) {
+  // Fizik hesaplaması sürerken bağlantıları tamamen gizle.
+  if (_suppressRender && !_dragging) {
     obj.visible = false
     return true
   }
@@ -1935,14 +1899,12 @@ function updateCapillaryPosition(obj, { start, end }, link) {
   obj.userData.curve = curve
   obj.userData.seed = (seedVal % 1000) / 1000
 
-  // Önceki geometrileri temizle, ancak etiket ve orb'u koru
+  // Önceki geometrileri temizle, etiketi koru
   const toRemove = []
   obj.children.forEach((c) => {
-    if (c.userData && (c.userData.isLinkLabel || c.userData.isPulseOrb)) {
-      if (c.userData.isLinkLabel) {
-        c.position.copy(curve.getPoint(0.5))
-        c.position.y += 6
-      }
+    if (c.userData && c.userData.isLinkLabel) {
+      c.position.copy(curve.getPoint(0.5))
+      c.position.y += 6
     } else {
       c.geometry?.dispose()
       toRemove.push(c)
@@ -1960,71 +1922,27 @@ function updateCapillaryPosition(obj, { start, end }, link) {
   const intensity = isRecalled ? Math.max(0.7, weight) : weight
 
   // 1. Dış yumuşak ışıma kılıfı (Halo - MemoryMapAmbience filter="url(#synapseGlow)" stili)
-  const haloRadius = isRecalled ? 3.6 : 1.4 + intensity * 2.8
+  // Reinterpretation (ikiz) bağı, normal ilişkiyle aynı tema renginde olduğu için biraz daha kalındır.
+  const haloRadius = isRecalled
+    ? 3.6
+    : isReinterpretation
+      ? 2.2 + intensity * 3.0
+      : 1.4 + intensity * 2.8
   const haloGeo = new THREE.TubeGeometry(curve, 28, haloRadius, 8, false)
   const haloMesh = new THREE.Mesh(haloGeo, mats.haloMat)
   haloMesh.renderOrder = isRecalled ? -980 : -1000
   obj.add(haloMesh)
 
-  // 2. Akıcı nöral kesikli çizgi tüpü (MemoryMapAmbience strokeDasharray="6 14" akışı)
-  const dashRadius = isRecalled ? 1.6 : 0.65 + intensity * 1.2
-  const dashGeo = new THREE.TubeGeometry(curve, 36, dashRadius, 8, false)
-  const dashMesh = new THREE.Mesh(dashGeo, mats.dashMat)
-  dashMesh.renderOrder = isRecalled ? -979 : -999
-  obj.add(dashMesh)
-
-  // 3. İç ana omurga yolu (Base track - MemoryMapAmbience stroke="var(--color-border)")
-  const trackRadius = isRecalled ? 0.95 : 0.38 + intensity * 0.75
+  // 2. İç ana omurga yolu (Base track - MemoryMapAmbience stroke="var(--color-border)")
+  const trackRadius = isRecalled
+    ? 0.95
+    : isReinterpretation
+      ? 0.7 + intensity * 1.0
+      : 0.38 + intensity * 0.75
   const trackGeo = new THREE.TubeGeometry(curve, 28, trackRadius, 8, false)
   const trackMesh = new THREE.Mesh(trackGeo, mats.trackMat)
   trackMesh.renderOrder = isRecalled ? -978 : -998
   obj.add(trackMesh)
-
-  // 4. Hat boyunca seyahat eden parıltılı enerji küresi (Pulse Orb - MemoryMapAmbience <circle> darbesi)
-  let pulseOrb = obj.children.find((c) => c.userData && c.userData.isPulseOrb)
-  if (!pulseOrb) {
-    pulseOrb = new THREE.Group()
-    pulseOrb.userData = { isPulseOrb: true }
-    // Beyaz-sıcak parlak çekirdek
-    const innerRadius = isRecalled ? 2.4 : 1.4 + intensity * 1.0
-    const inner = new THREE.Mesh(
-      new THREE.SphereGeometry(innerRadius, 16, 16),
-      new THREE.MeshBasicMaterial({ color: '#ffffff' })
-    )
-    // Renkli parıldayan yoğun neon iç hale
-    const outerRadius = isRecalled ? 6.2 : 3.6 + intensity * 2.6
-    const outer = new THREE.Mesh(
-      new THREE.SphereGeometry(outerRadius, 16, 16),
-      new THREE.MeshBasicMaterial({
-        color: mats.orbGlowColor,
-        transparent: true,
-        opacity: isRecalled ? 0.95 : 0.42 + weight * 0.55,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    )
-    // Geniş eterik dış korona
-    const coronaRadius = isRecalled ? 10.5 : 6.0 + intensity * 4.5
-    const corona = new THREE.Mesh(
-      new THREE.SphereGeometry(coronaRadius, 14, 14),
-      new THREE.MeshBasicMaterial({
-        color: mats.orbCoronaColor,
-        transparent: true,
-        opacity: isRecalled ? 0.5 : 0.14 + weight * 0.45,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    )
-    pulseOrb.add(inner)
-    pulseOrb.add(outer)
-    pulseOrb.add(corona)
-    pulseOrb.renderOrder = isRecalled ? -970 : -990
-    obj.add(pulseOrb)
-  }
-  obj.userData.pulseOrb = pulseOrb
-  // Kademeli render (simülasyon) ve drag sırasında ışık hüzmeleri görünmesin
-  pulseOrb.visible = !(_engineRunning || _dragging)
-  pulseOrb.position.copy(curve.getPoint(0))
 
   return true
 }
@@ -2033,6 +1951,20 @@ function updateCapillaryPosition(obj, { start, end }, link) {
 const TOPBAR_HEIGHT = 'var(--topbar-height)'
 
 function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships = [], onNavigate }) {
+  const hasEntityRefs = Boolean(node?.localIdMap || node?.importantEntityId)
+  const { data: resolvedEntities = null } = useQuery({
+    queryKey: ['memoryNodeEntities', node?.id, node?.importantEntityId, node?.localIdMap],
+    queryFn: async () => {
+      const res = await actorApi.resolveMemoryNodeEntities({
+        importantEntityId: node.importantEntityId ?? null,
+        label: node.label ?? null,
+        localIdMap: node.localIdMap ?? null,
+      })
+      return res?.data?.succeeded ? res.data.data : null
+    },
+    enabled: hasEntityRefs,
+    staleTime: 5 * 60 * 1000,
+  })
   const { t } = useTranslation()
   const { isDarkMode } = useThemeStore()
   const isRoot =
@@ -2041,6 +1973,13 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
     Boolean(node.isRoot) ||
     (node.label === 'Tribe' && node.isRoot)
   const { core, glow } = getNeuronColor(node.label, isRoot)
+  const nodeMentions = useMemo(() => buildNodeMentions(node, resolvedEntities), [node, resolvedEntities])
+  // The node label is the type of its platform entity (Actor/Tribe).
+  const impId = typeof node.importantEntityId === 'string' ? node.importantEntityId.toLowerCase() : ''
+  const impType = typeof node.label === 'string' ? node.label.toLowerCase() : ''
+  const importantActor = impId && impType === 'actor' ? resolvedEntities?.actor?.[impId] || null : null
+  const importantTribe = impId && impType === 'tribe' ? resolvedEntities?.tribe?.[impId] || null : null
+  const isImportantDeleted = Boolean(impId && (impType === 'actor' || impType === 'tribe') && !importantActor && !importantTribe)
 
   const relChipStyle = {
     fontSize: 11,
@@ -2090,6 +2029,10 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
         'layer3OrbitRadius',
         'historicalOrbitRadius',
         'outerOrbitMin',
+        'orbTargetRadius',
+        'orbDirX',
+        'orbDirY',
+        'orbDirZ',
         'isHistorical',
         'orbLayer',
         'avatarUrl',
@@ -2099,6 +2042,11 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
         'duplicateLeader',
         'duplicateFollowers',
         'duplicateOffset',
+        'localIdMap',
+        'importantEntityId',
+        'referencedId',
+        'referencedType',
+        'resolvedEntities',
       ].includes(key) ||
       typeof value === 'object'
     )
@@ -2107,51 +2055,40 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
   })
 
   return (
-    <div
-      className="mind-node-backdrop"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        background: 'rgba(0, 0, 0, 0.58)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingTop: 'calc(var(--topbar-height, 112px) + 16px)',
-        paddingBottom: '16px',
-        paddingLeft: '16px',
-        paddingRight: '16px',
-        animation: 'fadeIn 0.15s ease',
-      }}
-    >
+    <ModalPortal>
       <div
-        className="mind-node-panel"
-        onClick={(e) => e.stopPropagation()}
+        className="modal-overlay modal-overlay--tall mind-node-modal-overlay"
+        onClick={onClose}
         style={{
-          width: '100%',
-          maxWidth: 540,
-          maxHeight: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          background: isDarkMode ? 'rgba(9, 9, 11, 0.96)' : 'rgba(255, 255, 255, 0.96)',
-          backdropFilter: 'blur(36px)',
-          WebkitBackdropFilter: 'blur(36px)',
-          border: isDarkMode
-            ? '1px solid rgba(255, 255, 255, 0.08)'
-            : '1px solid rgba(0, 0, 0, 0.12)',
-          borderTop: `4px solid ${core}`,
-          borderRadius: 20,
-          boxShadow: isDarkMode
-            ? '0 24px 64px rgba(0, 0, 0, 0.85)'
-            : '0 24px 64px rgba(0, 0, 0, 0.15)',
-          overflow: 'hidden',
-          fontFamily: 'Inter, sans-serif',
-          color: isDarkMode ? '#f8fafc' : '#111827',
+          zIndex: 100000,
+          animation: 'fadeIn 0.15s ease',
         }}
       >
+        <div
+          className="mind-node-panel"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: '100%',
+            maxWidth: 540,
+            maxHeight: 'calc(100vh - var(--modal-top-tall) - var(--modal-edge))',
+            display: 'flex',
+            flexDirection: 'column',
+            background: isDarkMode ? 'rgba(9, 9, 11, 0.96)' : 'rgba(255, 255, 255, 0.96)',
+            backdropFilter: 'blur(36px)',
+            WebkitBackdropFilter: 'blur(36px)',
+            border: isDarkMode
+              ? '1px solid rgba(255, 255, 255, 0.08)'
+              : '1px solid rgba(0, 0, 0, 0.12)',
+            borderTop: `4px solid ${core}`,
+            borderRadius: 20,
+            boxShadow: isDarkMode
+              ? '0 24px 64px rgba(0, 0, 0, 0.85)'
+              : '0 24px 64px rgba(0, 0, 0, 0.15)',
+            overflow: 'hidden',
+            fontFamily: 'Inter, sans-serif',
+            color: isDarkMode ? '#f8fafc' : '#111827',
+          }}
+        >
         {/* Modal Başlığı */}
         <div
           className="mind-node-panel-header"
@@ -2200,6 +2137,20 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                 }}
               >
                 <span>{node.name || t('memoryMap.unknown_node')}</span>
+                {importantActor && <ActorMinimalCard actor={importantActor} variant="inline" />}
+                {importantTribe && <TribeMinimalCard tribe={importantTribe} variant="inline" />}
+                {isImportantDeleted && (
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 400,
+                      color: isDarkMode ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.5)',
+                      fontStyle: 'italic',
+                    }}
+                  >
+                    {t('mention.deleted')}
+                  </span>
+                )}
                 <span
                   style={{
                     fontSize: 13,
@@ -2238,6 +2189,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
 
         {/* Kaydırılabilir İçerik */}
         <div
+          className="mind-node-scroll"
           style={{
             flex: 1,
             overflowY: 'auto',
@@ -2286,11 +2238,13 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                   key === 'lastUpdated' && typeof value === 'number'
                     ? <span className="date-text">{formatDateTime(value)}</span>
                     : key === 'embeddingPreview' && Array.isArray(value)
-                      ? `${value.map((v) => Number(v).toFixed(3)).join(', ')}, ...`
-                      : String(value)
+                      ? <span style={{ fontFamily: 'monospace', fontSize: 11.5, wordBreak: 'break-all', opacity: 0.9 }}>{value.map((v) => Number(v).toFixed(3)).join(', ')}, ...</span>
+                      : key === 'description'
+                        ? <MentionText text={String(value)} mentions={nodeMentions} />
+                        : String(value)
                 return (
-                  <div key={key} className="card-detail-row" style={{ gridTemplateColumns: 'minmax(165px, auto) minmax(0, 1fr)' }}>
-                    <div className="card-detail-row__label" style={{ whiteSpace: 'nowrap' }}>
+                  <div key={key} className="card-detail-row">
+                    <div className="card-detail-row__label">
                       {Icon && <Icon size={14} className="card-detail-row__icon" style={{ flexShrink: 0 }} />}
                       <span>{label}</span>
                     </div>
@@ -2303,7 +2257,42 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
             </div>
           )}
 
-          {/* İlişkiler: bu düğüme bağlı kenarlar + A (affinity) / S (strength) değerleri */}
+          {/* Facet'ler: compaction'ın kavrama eklediği bakış açıları */}
+          {Array.isArray(node.facets) && node.facets.length > 0 && (
+            <div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: core,
+                  marginBottom: 8,
+                }}
+              >
+                {t('memoryMap.facets')} · {node.facets.length}
+              </div>
+              {node.facets.map((facet, i) => (
+                <div
+                  key={`${i}-${facet}`}
+                  className="card-detail-row__value is-multiline"
+                  style={{
+                    border: isDarkMode
+                      ? '1px solid rgba(255, 255, 255, 0.08)'
+                      : '1px solid rgba(0, 0, 0, 0.08)',
+                    borderRadius: 10,
+                    padding: '9px 12px',
+                    marginBottom: 6,
+                    fontSize: 13,
+                  }}
+                >
+                  <MentionText text={String(facet)} mentions={nodeMentions} />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* İlişkiler: bu düğüme bağlı kenarlar + A (affinity) / S (strength) / stability değerleri */}
           <div>
             <div
               style={{
@@ -2331,6 +2320,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                 const { core: relDot } = getNeuronColor(rel.otherLabel, rel.otherIsRoot)
                 const aff = formatRelValue(rel.affinity)
                 const str = formatRelValue(rel.strength)
+                const stb = formatRelValue(rel.stability)
                 return (
                   <div
                     key={rel.key}
@@ -2359,6 +2349,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
                     <span style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                       {aff != null && <span style={relChipStyle}>Affinity:{aff}</span>}
                       {str != null && <span style={relChipStyle}>Strength:{str}</span>}
+                      {stb != null && <span style={relChipStyle}>Stability:{stb}</span>}
                     </span>
                     <span
                       className="mind-rel-target"
@@ -2420,6 +2411,7 @@ function NodeDetailPanel({ node, onClose, isTribeContext = false, relationships 
         </div>
       </div>
     </div>
+  </ModalPortal>
   )
 }
 
@@ -2572,58 +2564,8 @@ export default function MemoryMapPage() {
     linkLabelCache.clear()
     nodeTextureCache.clear()
     nodeBadgeCache.clear()
+    clearStandardLabelCaches()
     _synapseMaterialCache.clear()
-    const dark = isDarkMode
-
-    // Omurga yolu: Koyu temada koyu tonlar, Açık temada soft modern gri/zümrüt
-    _synapseTrackMat.color.set(dark ? accent.trackDark : accent.trackLight)
-    _synapseTrackMat.opacity = dark ? 0.4 : 0.65
-
-    // Dış hale materyali: Koyu temada Additive, Açık temada NormalBlending
-    _synapseHaloMat.color.set(accent.activeGlow)
-    _synapseHaloMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-    _synapseHaloMat.opacity = dark ? (isGreenMode ? 0.18 : 0.15) : 0.24
-    _synapseHaloMat.needsUpdate = true
-
-    // Dolaşan orblar
-    _orbGlowMat.color.set(dark ? accent.activeCore : accent.deepMid)
-    _orbGlowMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-    _orbGlowMat.needsUpdate = true
-
-    _orbCoronaMat.color.set(accent.activeGlow)
-    _orbCoronaMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-    _orbCoronaMat.needsUpdate = true
-
-    // Aktif recalled bağlantı materyalleri
-    _activeSynapseTrackMat.color.set(dark ? accent.deepMid : accent.activeCore)
-    _activeSynapseTrackMat.opacity = dark ? 0.6 : 0.75
-
-    _activeSynapseHaloMat.color.set(accent.activeCore)
-    _activeSynapseHaloMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-    _activeSynapseHaloMat.needsUpdate = true
-
-    _activeOrbGlowMat.color.set(dark ? accent.activeBorder : accent.activeGlow)
-    _activeOrbGlowMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-    _activeOrbGlowMat.needsUpdate = true
-
-    _activeOrbCoronaMat.color.set(accent.activeCore)
-    _activeOrbCoronaMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-    _activeOrbCoronaMat.needsUpdate = true
-
-    if (_synapseDashShaderMat.uniforms.uColor) {
-      _synapseDashShaderMat.uniforms.uColor.value.set(dark ? accent.activeCore : accent.deepMid)
-      _synapseDashShaderMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-      _synapseDashShaderMat.needsUpdate = true
-    }
-    if (_activeSynapseDashShaderMat.uniforms.uColor) {
-      _activeSynapseDashShaderMat.uniforms.uColor.value.set(
-        dark ? accent.activeBorder : accent.activeDashLight
-      )
-      _activeSynapseDashShaderMat.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending
-      _activeSynapseDashShaderMat.needsUpdate = true
-    }
-
-    globalUniforms.uPulseColor.value.set(...accent.pulseRgb)
     if (fgRef.current && typeof fgRef.current.refresh === 'function') {
       fgRef.current.refresh()
     }
@@ -2668,28 +2610,57 @@ export default function MemoryMapPage() {
     const raw = window.localStorage.getItem('memoryMapView.lockGraph')
     return raw === null ? null : raw === '1'
   })
-  const [lazyRender, setLazyRender] = useState(() => {
-    if (typeof window === 'undefined') return null
-    const raw = window.localStorage.getItem('memoryMapView.lazyRender')
-    return raw === null ? null : raw === '1'
-  })
-  // Lazy modda fizik tamamlanana kadar aynı yükleme göstergesi gösterilir.
-  const [initialPhysicsDone, setInitialPhysicsDone] = useState(false)
+  // Fizik hesaplaması sürerken render tamamen durdurulur ve loading gösterilir.
+  const [isPhysicsRunning, setIsPhysicsRunning] = useState(true)
+  const isPhysicsRunningRef = useRef(true)
+  const updatePhysicsRunning = useCallback((running) => {
+    if (isPhysicsRunningRef.current === running) return
+    isPhysicsRunningRef.current = running
+    setIsPhysicsRunning(running)
+  }, [])
   const [spacingSetting, setSpacingSetting] = useState(() => {
     const raw =
       typeof window !== 'undefined' ? window.localStorage.getItem('memoryMapView.spacingSetting') : null
-    return SPACING_OPTIONS.includes(raw) ? raw : null
+    return SPACING_OPTIONS.includes(raw) ? raw : 'auto'
   })
+  // Opt modu (2D / 3D): İlk girişte her zaman 2D açılır. Kullanıcı 3D'ye geçerse bu tercih
+  // localStorage'a yazılır ve sonraki girişlerde korunur.
+  const [optMode, setOptMode] = useState(() => {
+    if (typeof window === 'undefined') return true
+    const raw = window.localStorage.getItem('memoryMapView.optMode')
+    if (raw === '3d') return false
+    if (raw === '2d') return true
+    return true
+  })
+  const effectiveOpt2DRef = useRef(false)
+  // 2D Opt modda bağlantı ve düğüm etiketleri varsayılan olarak kapalıdır (null → kapalı, hover'da görünür);
+  // kullanıcı manuel değiştirirse localStorage'a kaydedilir.
+  const [hideLinkLabels2D, setHideLinkLabels2D] = useState(() => {
+    if (typeof window === 'undefined') return null
+    const raw = window.localStorage.getItem('memoryMapView.hideLinkLabels2D')
+    return raw === null ? null : raw === '1'
+  })
+  const [hideNodeLabels2D, setHideNodeLabels2D] = useState(() => {
+    if (typeof window === 'undefined') return null
+    const raw = window.localStorage.getItem('memoryMapView.hideNodeLabels2D')
+    return raw === null ? null : raw === '1'
+  })
+  // 2D'de 1. tık hover efektini kalıcı sabitler, aynı düğüme 2. tık detay modalını açar.
+  const [pinnedNode2D, setPinnedNode2D] = useState(null)
+  const pinnedNode2DRef = useRef(null)
+  const focusCloseBtnRef = useRef(null)
+  const [hoveredNode2D, setHoveredNode2D] = useState(null)
+  const [hoveredLink2D, setHoveredLink2D] = useState(null)
+  const [selectedLink2D, setSelectedLink2D] = useState(null)
+  const [avatarTick, setAvatarTick] = useState(0)
 
-  // İlk giriş varsayılanları: düğüm yazıları açık, ağ kilitli, aralık otomatik.
-  const effectiveHideNodeLabels = hideNodeLabels ?? false
+  // İlk giriş varsayılanları: ağ kilitli, aralık otomatik (etiket varsayılanları 2D/3D'ye göre aşağıda hesaplanır).
   const effectiveLockGraph = lockGraph ?? true
   const effectiveLockGraphRef = useRef(effectiveLockGraph)
   useEffect(() => {
     effectiveLockGraphRef.current = effectiveLockGraph
   }, [effectiveLockGraph])
   const effectiveSpacingSetting = spacingSetting ?? 'auto'
-  const effectiveLazyRender = lazyRender ?? false
   // Mobilde yatay kaydırılabilen görünüm anahtarları için kaydıraç durumu
   const viewTogglesRef = useRef(null)
   const [viewScroll, setViewScroll] = useState({ scrollable: false, left: 0, width: 100 })
@@ -2704,20 +2675,35 @@ export default function MemoryMapPage() {
       window.localStorage.setItem('memoryMapView.hideLinkLabels', hideLinkLabels ? '1' : '0')
     if (hideNodeLabels !== null)
       window.localStorage.setItem('memoryMapView.hideNodeLabels', hideNodeLabels ? '1' : '0')
+    if (hideLinkLabels2D !== null)
+      window.localStorage.setItem('memoryMapView.hideLinkLabels2D', hideLinkLabels2D ? '1' : '0')
+    if (hideNodeLabels2D !== null)
+      window.localStorage.setItem('memoryMapView.hideNodeLabels2D', hideNodeLabels2D ? '1' : '0')
     if (lockGraph !== null)
       window.localStorage.setItem('memoryMapView.lockGraph', lockGraph ? '1' : '0')
-    if (lazyRender !== null)
-      window.localStorage.setItem('memoryMapView.lazyRender', lazyRender ? '1' : '0')
     if (spacingSetting !== null)
       window.localStorage.setItem('memoryMapView.spacingSetting', spacingSetting)
-  }, [hideLinkLabels, hideNodeLabels, lockGraph, lazyRender, spacingSetting])
+    if (optMode !== null)
+      window.localStorage.setItem('memoryMapView.optMode', optMode ? '2d' : '3d')
+  }, [
+    hideLinkLabels,
+    hideNodeLabels,
+    hideLinkLabels2D,
+    hideNodeLabels2D,
+    lockGraph,
+    spacingSetting,
+    optMode,
+  ])
 
   const fgRef = useRef()
   const containerRef = useRef()
   const memBtnRef = useRef(null)
   const isInitialZoomRef = useRef(true)
+  const snapOrbOnStopRef = useRef(true)
   const initialSimDoneRef = useRef(false)
   const simulatedDataRef = useRef(null)
+  const simSafetyTimerRef = useRef(null)
+  const simForcedStoppedRef = useRef(false)
   const hoveredLinkRef = useRef(null)
   const selectedLinkRef = useRef(null)
   const selectedNodeRef = useRef(null)
@@ -2753,9 +2739,10 @@ export default function MemoryMapPage() {
     // Kilitlendiğinde o anki koordinatlarda anında dondur (yeniden hesaplama yapma)
     const fg = fgRef.current
     const nodes = graphData.nodes
+    const is2D = effectiveOpt2DRef.current
     if (nodes && nodes.length > 0) {
       if (effectiveLockGraph) {
-        clampNodesToOrbBoundaries(nodes)
+        clampNodesToOrbBoundaries(nodes, undefined, is2D)
       }
       for (const n of nodes) {
         if (effectiveLockGraph) {
@@ -2764,11 +2751,22 @@ export default function MemoryMapPage() {
             const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
             n.x = (leader.x || 0) + off.x
             n.y = (leader.y || 0) + off.y
-            n.z = (leader.z || 0) + off.z
+            n.z = is2D ? 0 : (leader.z || 0) + off.z
           }
           n.fx = n.x
           n.fy = n.y
-          n.fz = n.z
+          if (!is2D) n.fz = n.z
+          n.vx = 0
+          n.vy = 0
+          n.vz = 0
+        } else if (n.isRoot) {
+          // Kök her zaman merkezde kalır; orb ve kamera kaymaz.
+          n.x = 0
+          n.y = 0
+          n.z = 0
+          n.fx = 0
+          n.fy = 0
+          if (!is2D) n.fz = 0
           n.vx = 0
           n.vy = 0
           n.vz = 0
@@ -2778,11 +2776,17 @@ export default function MemoryMapPage() {
           n.fz = undefined
         }
       }
-      if (!effectiveLockGraph && fg && typeof fg.d3ReheatSimulation === 'function') {
-        fg.d3ReheatSimulation()
+      if (effectiveLockGraph) {
+        _suppressRender = false
+        updatePhysicsRunning(false)
+        setGraphObjectsVisible(fg, true)
+      } else if (fg && typeof fg.d3ReheatSimulation === 'function') {
+        _suppressRender = true
+        updatePhysicsRunning(true)
+        setTimeout(() => fg.d3ReheatSimulation(), 50)
       }
     }
-  }, [effectiveLockGraph])
+  }, [effectiveLockGraph, updatePhysicsRunning])
 
   useEffect(() => () => clearTimeout(cooldownOverrideTimerRef.current), [])
 
@@ -2882,79 +2886,6 @@ export default function MemoryMapPage() {
     window.addEventListener('resize', compute)
     return () => window.removeEventListener('resize', compute)
   }, [isNodeListCollapsed])
-
-  // Shader'lar için global zaman sayacı ve animasyonlar
-  useEffect(() => {
-    let frameId
-    const startTime = Date.now()
-    const updateTime = () => {
-      const nowSec = (Date.now() - startTime) / 1000
-      globalUniforms.uTime.value = nowSec
-
-      // Persona süzülme, haleler, seyahat eden sinaps orbları ve etiketler
-      if (fgRef.current) {
-        const scene = fgRef.current.scene()
-        scene.traverse((obj) => {
-          if (obj.userData && obj.userData.isVisualGroup) {
-            const speed = obj.userData.isPersonaNode ? 1.3 : 1.1
-            const seed = obj.userData.seed || 0
-            // MemoryMapAmbience mindFloatCenter süzülme animasyonu
-            obj.position.y =
-              Math.sin(nowSec * speed + seed) * (obj.userData.isPersonaNode ? 4.5 : 2.8)
-          }
-          if (obj.userData && obj.userData.isHalo) {
-            // MemoryMapAmbience mindPulseHalo 3s nefes alma
-            const p = 1.0 + Math.sin(nowSec * 2.1) * 0.08
-            obj.scale.set(p, p, 1)
-            if (obj.material) {
-              obj.material.opacity =
-                obj.userData.baseOpacity * (0.85 + Math.sin(nowSec * 2.1) * 0.15)
-            }
-          }
-          if (obj.userData && obj.userData.isBag) {
-            // Kimlik torbası: yumuşak nefes alma (ışıma + hafif ölçek)
-            const breath = 0.8 + Math.sin(nowSec * 1.5) * 0.2
-            if (obj.material) obj.material.opacity = obj.userData.baseOpacity * breath
-            const s = 1.0 + Math.sin(nowSec * 1.5) * 0.015
-            obj.scale.set(s, s, s)
-            if (obj.userData.isRing) {
-              obj.rotation.z += 0.0015
-            }
-          }
-          if (obj.userData && obj.userData.curve && obj.userData.pulseOrb) {
-            const orb = obj.userData.pulseOrb
-            // Kademeli render (simülasyon) ve drag sırasında ışık hüzmeleri gizli kalsın,
-            // motor durduğunda görünür olsun ve akmaya başlasın
-            if (_engineRunning || _dragging) {
-              orb.visible = false
-            } else {
-              orb.visible = true
-              const synapseSpeedBoost = obj.userData.synapseWeight
-                ? obj.userData.synapseWeight * 0.35
-                : 0
-              const speed = (obj.userData.isRecalled ? 0.62 : 0.38) + synapseSpeedBoost
-              const seed = obj.userData.seed || 0
-              const t = (nowSec * speed + seed) % 1
-              orb.position.copy(obj.userData.curve.getPoint(t))
-              // Uç noktalara yaklaşırken yumuşak nefes alma (fade in/out)
-              const fade = Math.sin(t * Math.PI)
-              orb.scale.setScalar(Math.max(0.01, fade))
-            }
-          }
-          if (obj.userData && obj.userData.isLinkLabel) {
-            const isHovered = obj.userData.link === hoveredLinkRef.current
-            const isSelected = obj.userData.link === selectedLinkRef.current
-            const targetScale = isHovered || isSelected ? 2.2 : 1.0 // Üzerine gelince 2.2 katına çıkar
-            obj.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.15)
-          }
-        })
-      }
-
-      frameId = requestAnimationFrame(updateTime)
-    }
-    updateTime()
-    return () => cancelAnimationFrame(frameId)
-  }, [])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -3084,6 +3015,7 @@ export default function MemoryMapPage() {
         const relType = typeof rawRel === 'object' ? rawRel?.type : rawRel
         const affinity = typeof rawRel === 'object' ? rawRel?.affinity : null
         const strength = typeof rawRel === 'object' ? rawRel?.strength : null
+        const stability = typeof rawRel === 'object' ? rawRel?.stability : null
 
           const linkKey = `${sourceId}-${relType}-${targetId}`
           if (!linksSet.has(linkKey)) {
@@ -3092,12 +3024,14 @@ export default function MemoryMapPage() {
             const sourceNode = nodesMap.get(sourceId)
             const targetNode = nodesMap.get(targetId)
 
-            // Katman 1 (Aktif çekirdek) bağı: kök ile Katman 1 Core düğümleri arasında
+            // Katman 1 (Aktif çekirdek) bağı: YALNIZCA kök ile Katman 1 Core düğümleri arasında.
+            // HistoricalPersona --HAS_CORE--> HistoricalCore bağları da historical bağ sayılır;
+            // aksi halde tüm historical nodelar 0.9 gücüyle birbirine çekilip kümelenir.
             const isCoreLink =
-              relType === 'HAS_CORE' ||
               Boolean(sourceNode?.isRoot && targetNode?.orbLayer === 1) ||
               Boolean(targetNode?.isRoot && sourceNode?.orbLayer === 1) ||
-              Boolean(sourceNode?.isRoot && targetNode?.isCore && !targetNode?.isHistorical)
+              Boolean(sourceNode?.isRoot && targetNode?.isCore && !targetNode?.isHistorical) ||
+              Boolean(targetNode?.isRoot && sourceNode?.isCore && !sourceNode?.isHistorical)
 
             // Katman 2 (Orta metamorfoz) bağı
             const isLayer2Link =
@@ -3120,8 +3054,8 @@ export default function MemoryMapPage() {
               Boolean(sourceNode?.isRoot && targetNode && targetNode.orbLayer === 0) ||
               Boolean(targetNode?.isRoot && sourceNode && sourceNode.orbLayer === 0)
 
-            // Etiket formatı: OPPOSES (A:0.8)(S:1.2) — A: affinity, S: relationship strength
-            const displayName = buildRelationshipLabel(relType, affinity, strength)
+            // Etiket formatı: OPPOSES (A:0.8)(S:1.2)(St:1.3) — A: affinity, S: strength, St: stability
+            const displayName = buildRelationshipLabel(relType, affinity, strength, stability)
 
             const isRecalledLink = Boolean(sourceNode?.isActive && targetNode?.isActive)
 
@@ -3132,6 +3066,7 @@ export default function MemoryMapPage() {
               relType,
               affinity,
               strength,
+              stability,
               isRecalled: isRecalledLink,
               isCoreLink,
               isLayer2Link,
@@ -3271,21 +3206,29 @@ export default function MemoryMapPage() {
     const layer3Nodes = nodes.filter((n) => n.orbLayer === 3)
     const outerNodes = nodes.filter((n) => n.orbLayer === 0)
 
-    const innerBagRadius = computeBagRadius(layer1Nodes.length)
-    const middleBagRadius = computeMiddleBagRadius(innerBagRadius, layer2Nodes.length)
-    const outerBagRadius = computeOuterBagRadius(innerBagRadius, middleBagRadius, layer3Nodes.length)
-
-    const layer1OrbitRadius = computeCoreOrbitRadius(innerBagRadius)
-    const layer2OrbitRadius = Math.round((innerBagRadius + middleBagRadius) / 2)
-    const layer3OrbitRadius = Math.round((middleBagRadius + outerBagRadius) / 2)
-    const outerOrbitMin = computeOuterOrbitMin(outerBagRadius)
+    const {
+      innerBagRadius,
+      middleBagRadius,
+      outerBagRadius,
+      coreOrbitRadius: layer1OrbitRadius,
+      layer2OrbitRadius,
+      layer3OrbitRadius,
+      outerOrbitMin,
+    } = computeOrbRadii(layer1Nodes.length, layer2Nodes.length, layer3Nodes.length, SPACING_PRESETS[1])
 
     // Kök merkezde sabit; 3 katmanlı orb geometrisi ölçeklenir.
+    // fx/fy/fz = 0 ile kök her zaman (0,0,0)'da pinlenir; orb ve kamera merkezi kaymaz.
     nodes.forEach((node) => {
       if (node.isRoot) {
         node.x = 0
         node.y = 0
         node.z = 0
+        node.vx = 0
+        node.vy = 0
+        node.vz = 0
+        node.fx = 0
+        node.fy = 0
+        node.fz = 0
         node.bagRadius = innerBagRadius
         node.innerBagRadius = innerBagRadius
         node.middleBagRadius = middleBagRadius
@@ -3311,25 +3254,31 @@ export default function MemoryMapPage() {
       node.z = layer1OrbitRadius * Math.sin(phi) * Math.sin(theta)
     })
 
-    // 2. Katman 2 (Orta Metamorfoz): İç ve Orta orb arasındaki kabukta Fibonacci dağılımı
+    // 2. Katman 2 (Orta Metamorfoz): İç ve Orta orb arasındaki kabuk kalınlığına dağıt
     const layer2Leaders = layer2Nodes.filter((n) => !n.isDuplicateFollower)
     const l2Total = layer2Leaders.length || 1
+    const l2SpawnMin = innerBagRadius + 8
+    const l2SpawnMax = middleBagRadius - 10
     layer2Leaders.forEach((node, i) => {
       const phi = Math.acos(1 - (2 * (i + 0.5)) / l2Total)
       const theta = Math.PI * (1 + Math.sqrt(5)) * (i + 0.5)
-      const r = layer2OrbitRadius + (i % 2 === 0 ? -5 : 5)
+      const r =
+        l2SpawnMin + orbShellSpreadFraction(i) * Math.max(0, l2SpawnMax - l2SpawnMin)
       node.x = r * Math.sin(phi) * Math.cos(theta)
       node.y = r * Math.cos(phi)
       node.z = r * Math.sin(phi) * Math.sin(theta)
     })
 
-    // 3. Katman 3 (Dış Metamorfoz / Genesis): Orta ve Dış orb arasındaki kabukta Fibonacci dağılımı
+    // 3. Katman 3 (Dış Metamorfoz / Genesis): Orta ve Dış orb arasındaki kabuk kalınlığına dağıt
     const layer3Leaders = layer3Nodes.filter((n) => !n.isDuplicateFollower)
     const l3Total = layer3Leaders.length || 1
+    const l3SpawnMin = middleBagRadius + 10
+    const l3SpawnMax = outerBagRadius - HISTORICAL_NODE_MARGIN
     layer3Leaders.forEach((node, i) => {
       const phi = Math.acos(1 - (2 * (i + 0.5)) / l3Total)
       const theta = Math.PI * (1 + Math.sqrt(5)) * (i + 0.5)
-      const r = layer3OrbitRadius + (i % 2 === 0 ? -6 : 6)
+      const r =
+        l3SpawnMin + orbShellSpreadFraction(i, 0.37) * Math.max(0, l3SpawnMax - l3SpawnMin)
       node.x = r * Math.sin(phi) * Math.cos(theta)
       node.y = r * Math.cos(phi)
       node.z = r * Math.sin(phi) * Math.sin(theta)
@@ -3364,14 +3313,71 @@ export default function MemoryMapPage() {
     }
   }, [rawData, tribeId, actorId, rootName, highlightIds, focusNodeParam, isGreenMode, customColor, isDarkMode, profileData?.imageUrl])
 
-  // Bağlantı etiketleri: kullanıcı seçmediyse düğüm sayısına göre açık/kapalı.
-  const effectiveHideLinkLabels =
-    hideLinkLabels ?? graphData.nodes.length > LINK_LABEL_AUTO_HIDE_NODE_COUNT
+  // Opt (2D) modu: İlk girişte her zaman 2D; kullanıcı 3D'ye geçtiyse localStorage'dan gelir.
+  const effectiveOpt2D = optMode ?? true
+  effectiveOpt2DRef.current = effectiveOpt2D
+
+  // Bağlantı & düğüm etiketleri:
+  // - 2D Opt modda ikisi de varsayılan kapalı (true) başlar; manuel değiştirilirse localStorage'a kaydolur.
+  // - 3D modda mevcut davranış korunur (düğüm açık, bağlantı >100 düğümde kapalı).
+  const effectiveHideLinkLabels = effectiveOpt2D
+    ? (hideLinkLabels2D ?? true)
+    : (hideLinkLabels ?? graphData.nodes.length > LINK_LABEL_AUTO_HIDE_NODE_COUNT)
+  const effectiveHideNodeLabels = effectiveOpt2D
+    ? (hideNodeLabels2D ?? true)
+    : (hideNodeLabels ?? false)
 
   // Three.js inşa fonksiyonları bayrakları render sırasında okur.
   memoryMapViewFlags.hideLinkLabels = effectiveHideLinkLabels
   memoryMapViewFlags.hideNodeLabels = effectiveHideNodeLabels
-  memoryMapViewFlags.lazyRender = effectiveLazyRender
+
+  // Yalnızca 3D modda çalışan hafif Three.js nefes alma / etiket ölçekleme döngüsü (2D'de 0 CPU).
+  useEffect(() => {
+    if (effectiveOpt2D) return undefined
+    let frameId
+    const startTime = Date.now()
+    const updateTime = () => {
+      const nowSec = (Date.now() - startTime) / 1000
+      if (fgRef.current && typeof fgRef.current.scene === 'function') {
+        const scene = fgRef.current.scene()
+        scene?.traverse((obj) => {
+          const ud = obj.userData
+          if (!ud) return
+          if (ud.isVisualGroup) {
+            const speed = ud.isPersonaNode ? 1.3 : 1.1
+            const seed = ud.seed || 0
+            obj.position.y = Math.sin(nowSec * speed + seed) * (ud.isPersonaNode ? 4.5 : 2.8)
+          }
+          if (ud.isHalo) {
+            const p = 1.0 + Math.sin(nowSec * 2.1) * 0.08
+            obj.scale.set(p, p, 1)
+            if (obj.material) {
+              obj.material.opacity = ud.baseOpacity * (0.85 + Math.sin(nowSec * 2.1) * 0.15)
+            }
+          }
+          if (ud.isBag) {
+            const breath = 0.8 + Math.sin(nowSec * 1.5) * 0.2
+            if (obj.material) obj.material.opacity = ud.baseOpacity * breath
+            const s = 1.0 + Math.sin(nowSec * 1.5) * 0.015
+            obj.scale.set(s, s, s)
+            if (ud.isRing) {
+              obj.rotation.z += 0.0015
+            }
+          }
+          if (ud.isLinkLabel) {
+            const isHovered = ud.link === hoveredLinkRef.current
+            const isSelected = ud.link === selectedLinkRef.current
+            const targetScale = isHovered || isSelected ? 2.2 : 1.0
+            _tmpLabelScale.set(targetScale, targetScale, targetScale)
+            obj.scale.lerp(_tmpLabelScale, 0.15)
+          }
+        })
+      }
+      frameId = requestAnimationFrame(updateTime)
+    }
+    updateTime()
+    return () => cancelAnimationFrame(frameId)
+  }, [effectiveOpt2D])
 
   // Görünüm anahtarlarını mevcut Three.js etiket nesnelerine anında uygula
   useEffect(() => {
@@ -3391,16 +3397,29 @@ export default function MemoryMapPage() {
   // fizik kuvvetlerini uygula ve simülasyonu yeniden ısıt. Kilitliyken düğümler
   // fx/fy/fz ile sabit olduğundan yeni aralık uygulanabilsin diye geçici olarak
   const hasSimulatedCurrentGraph =
-    simulatedDataRef.current === graphData && initialSimDoneRef.current
+    simulatedDataRef.current?.data === graphData &&
+    simulatedDataRef.current?.is2D === effectiveOpt2D &&
+    initialSimDoneRef.current
+
+  const hasOuterNodes = useMemo(
+    () => graphData.nodes.some((n) => n.orbLayer === 0 && !n.isRoot && !n.isDuplicateFollower),
+    [graphData.nodes]
+  )
 
   const spacingRef = useRef(SPACING_PRESETS[1])
   const isFirstSpacingMountRef = useRef(true)
   useEffect(() => {
     const preset = resolveSpacingPreset(effectiveSpacingSetting, graphData.nodes.length)
+    const is2D = effectiveOpt2DRef.current
     spacingRef.current = preset
+    applyOrbRadii(graphData.nodes, preset, is2D)
+    snapOrbOnStopRef.current = true
+    simForcedStoppedRef.current = false
+    _suppressRender = true
+    updatePhysicsRunning(true)
     const fg = fgRef.current
     if (!fg) return
-    applySpacingForces(fg, preset, graphData.nodes)
+    applySpacingForces(fg, preset, graphData.nodes, is2D)
 
     if (isFirstSpacingMountRef.current) {
       isFirstSpacingMountRef.current = false
@@ -3409,11 +3428,21 @@ export default function MemoryMapPage() {
 
     // Spacing değiştiğinde:
     if (effectiveLockGraph) {
-      // Kilitli moddaysa düğümler fx ile sabit olduğundan yeni aralığa hareket edebilsin diye
-      // geçici olarak fx/fy/fz serbest bırakılır, 100 tick simülasyon çalışır ve süre sonunda tekrar kilitlenir.
       const nodes = graphData.nodes
       if (nodes) {
         for (const n of nodes) {
+          if (n.isRoot) {
+            n.x = 0
+            n.y = 0
+            n.z = 0
+            n.fx = 0
+            n.fy = 0
+            if (!is2D) n.fz = 0
+            n.vx = 0
+            n.vy = 0
+            n.vz = 0
+            continue
+          }
           n.fx = undefined
           n.fy = undefined
           n.fz = undefined
@@ -3423,40 +3452,52 @@ export default function MemoryMapPage() {
       if (cooldownOverrideTimerRef.current) clearTimeout(cooldownOverrideTimerRef.current)
       cooldownOverrideTimerRef.current = setTimeout(() => {
         setCooldownOverride(null)
+        const mode2D = effectiveOpt2DRef.current
         if (effectiveLockGraphRef.current) {
-          clampNodesToOrbBoundaries(graphData.nodes)
+          clampNodesToOrbBoundaries(graphData.nodes, undefined, mode2D)
           for (const n of graphData.nodes) {
             if (n.isDuplicateFollower && n.duplicateLeader) {
               const leader = n.duplicateLeader
               const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
               n.x = (leader.x || 0) + off.x
               n.y = (leader.y || 0) + off.y
-              n.z = (leader.z || 0) + off.z
+              n.z = mode2D ? 0 : (leader.z || 0) + off.z
             }
             n.fx = n.x
             n.fy = n.y
-            n.fz = n.z
+            if (!mode2D) n.fz = n.z
             n.vx = 0
             n.vy = 0
             n.vz = 0
           }
         }
+        _suppressRender = false
+        simForcedStoppedRef.current = true
+        updatePhysicsRunning(false)
+        setGraphObjectsVisible(fgRef.current, true)
       }, 2000)
     } else {
       // Kilitli DEĞİLKEN: Düğümler zaten serbest.
       // Yeni kuvvetlerin uygulanıp ekranda render edilmesi için simülasyon 100 tick ısıtılır.
       setCooldownOverride(100)
       if (cooldownOverrideTimerRef.current) clearTimeout(cooldownOverrideTimerRef.current)
-      cooldownOverrideTimerRef.current = setTimeout(() => setCooldownOverride(null), 2000)
+      cooldownOverrideTimerRef.current = setTimeout(() => {
+        setCooldownOverride(null)
+        _suppressRender = false
+        simForcedStoppedRef.current = true
+        updatePhysicsRunning(false)
+        setGraphObjectsVisible(fgRef.current, true)
+      }, 2000)
     }
 
-    requestAnimationFrame(() => {
+    // Loading göstergesinin boyanmasına fırsat ver, sonra ağır simülasyonu başlat.
+    setTimeout(() => {
       const g = fgRef.current
       if (g && typeof g.d3ReheatSimulation === 'function') {
         g.d3ReheatSimulation()
       }
-    })
-  }, [effectiveSpacingSetting, graphData.nodes.length, effectiveLockGraph])
+    }, 50)
+  }, [effectiveSpacingSetting, graphData.nodes.length, effectiveLockGraph, updatePhysicsRunning])
 
   // ForceGraph'a verilen referans; stabil tutulur ki kilit açıp kapamada grafik sıfırlanmasın
   const graphDataRender = useMemo(
@@ -3487,6 +3528,7 @@ export default function MemoryMapPage() {
         relType: link.relType,
         affinity: typeof link.affinity === 'number' ? link.affinity : null,
         strength: typeof link.strength === 'number' ? link.strength : null,
+        stability: typeof link.stability === 'number' ? link.stability : null,
         otherId,
         otherName: other?.name || otherId,
         otherLabel: other?.label,
@@ -3543,7 +3585,9 @@ export default function MemoryMapPage() {
     _initialSimDone = false
     initialSimDoneRef.current = false
     simulatedDataRef.current = null
-    setInitialPhysicsDone(false)
+    _suppressRender = true
+    updatePhysicsRunning(true)
+    setGraphObjectsVisible(fgRef.current, false)
   }, [graphData.nodes])
 
   const sortedNodes = useMemo(() => {
@@ -3555,39 +3599,106 @@ export default function MemoryMapPage() {
   }, [graphData.nodes])
 
   const baseDistance = useMemo(() => {
-    return computeOptimalCameraDistance(graphData.nodes, isMobileScreen)
-  }, [graphData.nodes, isMobileScreen])
+    const countDistance = computeOptimalCameraDistance(graphData.nodes, isMobileScreen)
+    const preset = resolveSpacingPreset(effectiveSpacingSetting, graphData.nodes.length)
+    const layer1Count = graphData.nodes.filter((n) => n.orbLayer === 1 && !n.isRoot).length
+    const layer2Count = graphData.nodes.filter((n) => n.orbLayer === 2).length
+    const layer3Count = graphData.nodes.filter((n) => n.orbLayer === 3).length
+    const radii = computeOrbRadii(layer1Count, layer2Count, layer3Count, preset)
+    const orbDistance = Math.round(
+      radii.outerOrbitMin * (isMobileScreen ? 2.3 : 2.1) + (isMobileScreen ? 160 : 120)
+    )
+    return Math.max(countDistance, orbDistance)
+  }, [graphData.nodes, isMobileScreen, effectiveSpacingSetting])
 
   const baseDistanceRef = useRef(baseDistance)
   useEffect(() => {
     baseDistanceRef.current = baseDistance
   }, [baseDistance])
 
+  const dimensionsRef = useRef(dimensions)
+  dimensionsRef.current = dimensions
+  const graphNodesRef = useRef(graphData.nodes)
+  graphNodesRef.current = graphData.nodes
+
+  // Ref tabanlı sabit referans: modal açılış/kapanışı veya pencere yeniden boyutlandırması
+  // fit2DCamera'yı değiştirmediği için grafik fiziği ve düğüm konumları kesinlikle sıfırlanmaz.
+  const fit2DCamera = useCallback((fgInstance, durationMs = 450) => {
+    const fg = fgInstance || fgRef.current
+    if (!fg || typeof fg.centerAt !== 'function' || typeof fg.zoom !== 'function') return
+    const nodes = graphNodesRef.current
+    const root = nodes.find((n) => n.isRoot)
+    const outerBag = root?.outerBagRadius ?? 225
+    let maxR = outerBag + 36
+    for (const n of nodes) {
+      if (Number.isFinite(n.x) && Number.isFinite(n.y)) {
+        const r = Math.hypot(n.x, n.y) + 48
+        if (r > maxR) maxR = r
+      }
+    }
+    const { width, height } = dimensionsRef.current
+    const minSide = Math.max(260, Math.min(width || 800, height || 600))
+    const fitZoom = Math.min(2.0, Math.max(0.1, minSide / (maxR * 2.12)))
+    fg.centerAt(0, 0, durationMs)
+    fg.zoom(fitZoom, durationMs)
+  }, [])
+
   const applyInitialCameraPosition = useCallback(
     (fgInstance) => {
       const fg = fgInstance || fgRef.current
       if (!fg) return
+      if (effectiveOpt2DRef.current) {
+        fit2DCamera(fg, 0)
+        return
+      }
       const targetDist = baseDistanceRef.current || baseDistance
       if (typeof fg.cameraPosition === 'function') {
         fg.cameraPosition({ x: 0, y: 0, z: targetDist }, { x: 0, y: 0, z: 0 }, 0)
       }
     },
-    [baseDistance]
+    [baseDistance, fit2DCamera]
   )
 
   const handleFgRef = useCallback(
     (el) => {
       fgRef.current = el
       if (el) {
+        const is2D = effectiveOpt2DRef.current
+        const needsSim =
+          simulatedDataRef.current?.data !== graphData ||
+          simulatedDataRef.current?.is2D !== is2D ||
+          !initialSimDoneRef.current
+        if (graphData.nodes.length > 0) {
+          if (needsSim) {
+            for (const n of graphData.nodes) {
+              if (n.isRoot) {
+                n.x = 0
+                n.y = 0
+                n.z = 0
+                n.fx = 0
+                n.fy = 0
+                if (!is2D) n.fz = 0
+                else n.fz = undefined
+                n.vx = 0
+                n.vy = 0
+                n.vz = 0
+                continue
+              }
+              n.fx = undefined
+              n.fy = undefined
+              n.fz = undefined
+            }
+            isInitialZoomRef.current = true
+          }
+          applyOrbRadii(graphData.nodes, spacingRef.current, is2D)
+          applySpacingForces(el, spacingRef.current, graphData.nodes, is2D)
+        }
         if (isInitialZoomRef.current) {
           applyInitialCameraPosition(el)
         }
-        if (graphData.nodes.length > 0) {
-          applySpacingForces(el, spacingRef.current, graphData.nodes)
-        }
       }
     },
-    [applyInitialCameraPosition, graphData.nodes]
+    [applyInitialCameraPosition, graphData]
   )
 
   useEffect(() => {
@@ -3596,6 +3707,11 @@ export default function MemoryMapPage() {
     simulatedDataRef.current = null
     lockInitRef.current = true
     isFirstSpacingMountRef.current = true
+    pinnedNode2DRef.current = null
+    setPinnedNode2D(null)
+    setHoveredNode2D(null)
+    setHoveredLink2D(null)
+    setSelectedLink2D(null)
     setGraphTypeFilter(null)
     setGraphVersionFilter(null)
     setIsVersionDropdownOpen(false)
@@ -3626,7 +3742,11 @@ export default function MemoryMapPage() {
       // Kamera ağ boyutuna göre hesaplanan dengeli taban mesafeden başlar; aktif düğüm parlayarak öne çıkar
       const tid = setTimeout(() => {
         if (!fgRef.current) return
-        fgRef.current.cameraPosition({ x: 0, y: 0, z: baseDistance }, { x: 0, y: 0, z: 0 }, 900)
+        if (effectiveOpt2DRef.current) {
+          fit2DCamera(fgRef.current, 600)
+        } else if (typeof fgRef.current.cameraPosition === 'function') {
+          fgRef.current.cameraPosition({ x: 0, y: 0, z: baseDistance }, { x: 0, y: 0, z: 0 }, 900)
+        }
       }, 300)
       return () => clearTimeout(tid)
     } else if ((highlightIds.size > 0 && highlightedActiveNodes.length === 0) || focusNodeParam) {
@@ -3730,43 +3850,62 @@ export default function MemoryMapPage() {
   // Drag sınırı — node'lar bu yarıçapı aşamaz
   const MAX_DRAG_DIST = 650
   const handleNodeDrag = useCallback((node) => {
+    const is2D = effectiveOpt2DRef.current
     _dragging = true
-    const dist = Math.sqrt((node.x || 0) ** 2 + (node.y || 0) ** 2 + (node.z || 0) ** 2)
+    _suppressRender = false
+    updatePhysicsRunning(false)
+    if (node.isRoot) {
+      // Kök sürüklenemez; orb ve kamera merkezi (0,0,0)'da kalır.
+      node.x = 0
+      node.y = 0
+      node.z = 0
+      node.fx = 0
+      node.fy = 0
+      if (!is2D) node.fz = 0
+      node.vx = 0
+      node.vy = 0
+      node.vz = 0
+      return
+    }
+    const dist = is2D
+      ? Math.hypot(node.x || 0, node.y || 0)
+      : Math.hypot(node.x || 0, node.y || 0, node.z || 0)
     if (dist > MAX_DRAG_DIST) {
       const scale = MAX_DRAG_DIST / dist
       node.x = (node.x || 0) * scale
       node.y = (node.y || 0) * scale
-      node.z = (node.z || 0) * scale
+      node.z = is2D ? 0 : (node.z || 0) * scale
     }
     const rootNode = graphData.nodes.find((n) => n.isRoot)
     if (rootNode) {
-      clampSingleNodeToOrbBoundaries(node, rootNode)
+      clampSingleNodeToOrbBoundaries(node, rootNode, is2D)
     }
+    if (is2D) node.z = 0
     // İkiz / üçüz düğüm: lider sürüklenirse takipçiler, takipçi sürüklenirse lider ve diğerleri rijit hareket eder
     if (node.duplicateFollowers) {
       for (const f of node.duplicateFollowers) {
         const off = f.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
         f.x = (node.x || 0) + off.x
         f.y = (node.y || 0) + off.y
-        f.z = (node.z || 0) + off.z
+        f.z = is2D ? 0 : (node.z || 0) + off.z
       }
     } else if (node.isDuplicateFollower && node.duplicateLeader) {
       const leader = node.duplicateLeader
       const off = node.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
       leader.x = (node.x || 0) - off.x
       leader.y = (node.y || 0) - off.y
-      leader.z = (node.z || 0) - off.z
+      leader.z = is2D ? 0 : (node.z || 0) - off.z
       if (leader.duplicateFollowers) {
         for (const f of leader.duplicateFollowers) {
           if (f === node) continue
           const fOff = f.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
           f.x = leader.x + fOff.x
           f.y = leader.y + fOff.y
-          f.z = leader.z + fOff.z
+          f.z = is2D ? 0 : leader.z + fOff.z
         }
       }
     }
-  }, [graphData.nodes])
+  }, [graphData.nodes, updatePhysicsRunning])
 
   // Drag bırakılınca: yerleşme (settle) için checkpoint takvimini sıfırdan başlat
   const handleNodeDragEnd = useCallback(() => {
@@ -3779,23 +3918,55 @@ export default function MemoryMapPage() {
     selectedNodeRef.current = node
     setSelectedNode(node)
     selectedLinkRef.current = null // Node seçildiğinde damar seçimini iptal et
+    setSelectedLink2D(null)
   }, [])
 
-  // Grafik yüklendiğinde kuvvetleri bağla, serbest başlangıç fiziği uygula
+  // Grafik yüklendiğinde veya 2D ↔ 3D geçişinde kuvvetleri bağla, serbest başlangıç fiziği uygula
   useEffect(() => {
     if (graphData.nodes.length === 0) return
+    const is2D = effectiveOpt2D
+    _tickCount = 0
+    _engineRunning = true
+    _initialSimDone = false
+    initialSimDoneRef.current = false
+    simForcedStoppedRef.current = false
+    simulatedDataRef.current = null
+    isInitialZoomRef.current = true
+    snapOrbOnStopRef.current = true
+    _suppressRender = true
+    updatePhysicsRunning(true)
 
     const fg = fgRef.current
     if (fg) {
-      applySpacingForces(fg, spacingRef.current, graphData.nodes)
-      const optimalDist = computeOptimalCameraDistance(graphData.nodes, window.innerWidth <= 768)
-      if (typeof fg.cameraPosition === 'function') {
+      applyOrbRadii(graphData.nodes, spacingRef.current, is2D)
+      applySpacingForces(fg, spacingRef.current, graphData.nodes, is2D)
+      if (is2D) {
+        fit2DCamera(fg, 0)
+      } else if (typeof fg.cameraPosition === 'function') {
+        const optimalDist =
+          baseDistanceRef.current || computeOptimalCameraDistance(graphData.nodes, window.innerWidth <= 768)
         fg.cameraPosition({ x: 0, y: 0, z: optimalDist }, { x: 0, y: 0, z: 0 }, 0)
       }
+    } else {
+      applyOrbRadii(graphData.nodes, spacingRef.current, is2D)
     }
 
-    // Başlangıçta tüm düğümler serbest bırakılır (initial organik fizik hesaplaması için)
+    // Başlangıçta tüm düğümler serbest bırakılır (initial organik fizik hesaplaması için);
+    // kök ise merkezde pinli kalır.
     for (const n of graphData.nodes) {
+      if (n.isRoot) {
+        n.x = 0
+        n.y = 0
+        n.z = 0
+        n.fx = 0
+        n.fy = 0
+        if (!is2D) n.fz = 0
+        else n.fz = undefined
+        n.vx = 0
+        n.vy = 0
+        n.vz = 0
+        continue
+      }
       n.fx = undefined
       n.fy = undefined
       n.fz = undefined
@@ -3803,32 +3974,52 @@ export default function MemoryMapPage() {
 
     // Güvenlik zamanlayıcısı: 2.2 saniye içinde onEngineStop tetiklenmemiş olsa dahi
     // simülasyonu sonlandırır ve düğümleri kilitler.
-    const safetyTimer = setTimeout(() => {
+    if (simSafetyTimerRef.current) clearTimeout(simSafetyTimerRef.current)
+    simSafetyTimerRef.current = setTimeout(() => {
+      simSafetyTimerRef.current = null
+      simForcedStoppedRef.current = true
       _engineRunning = false
       _initialSimDone = true
       initialSimDoneRef.current = true
-      simulatedDataRef.current = graphData
-      setInitialPhysicsDone(true)
+      simulatedDataRef.current = { data: graphData, is2D }
+
+      if (snapOrbOnStopRef.current) {
+        clampNodesToOrbBoundaries(graphData.nodes, undefined, is2D)
+        snapOrbNodesToTargets(graphData.nodes, is2D)
+        snapOrbOnStopRef.current = false
+      }
 
       if (effectiveLockGraphRef.current) {
-        clampNodesToOrbBoundaries(graphData.nodes)
+        clampNodesToOrbBoundaries(graphData.nodes, undefined, is2D)
         for (const n of graphData.nodes) {
           if (n.isDuplicateFollower && n.duplicateLeader) {
             const leader = n.duplicateLeader
             const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
             n.x = (leader.x || 0) + off.x
             n.y = (leader.y || 0) + off.y
-            n.z = (leader.z || 0) + off.z
+            n.z = is2D ? 0 : (leader.z || 0) + off.z
           }
           n.fx = n.x
           n.fy = n.y
-          n.fz = n.z
+          if (!is2D) n.fz = n.z
         }
+      }
+
+      _suppressRender = false
+      updatePhysicsRunning(false)
+      setGraphObjectsVisible(fgRef.current, true)
+      if (is2D && fgRef.current) {
+        fit2DCamera(fgRef.current, 350)
       }
     }, 2200)
 
-    return () => clearTimeout(safetyTimer)
-  }, [graphData])
+    return () => {
+      if (simSafetyTimerRef.current) {
+        clearTimeout(simSafetyTimerRef.current)
+        simSafetyTimerRef.current = null
+      }
+    }
+  }, [graphData, effectiveOpt2D, updatePhysicsRunning, fit2DCamera])
 
   // Otomatik döndürme — mouse ile etkileşimde durur, 4sn sonra devam eder
   const userInteractingRef = useRef(false)
@@ -3862,12 +4053,13 @@ export default function MemoryMapPage() {
   }, [])
 
   useEffect(() => {
-    if (graphData.nodes.length === 0) return
+    if (effectiveOpt2D || graphData.nodes.length === 0) return undefined
     let angle = 0
     const id = setInterval(() => {
       // Bir düğüm veya bağlantı seçiliyken ya da kullanıcı etkileşim halindeyken rotasyonu durdur
       if (
         !fgRef.current ||
+        typeof fgRef.current.cameraPosition !== 'function' ||
         userInteractingRef.current ||
         selectedNodeRef.current ||
         selectedLinkRef.current
@@ -3887,21 +4079,340 @@ export default function MemoryMapPage() {
       )
     }, 30)
     return () => clearInterval(id)
-  }, [graphData.nodes.length, baseDistance])
+  }, [effectiveOpt2D, graphData.nodes.length, baseDistance])
 
   const handleResetView = () => {
     selectedNodeRef.current = null
     setSelectedNode(null)
+    pinnedNode2DRef.current = null
+    setPinnedNode2D(null)
+    setHoveredNode2D(null)
     setGraphTypeFilter(null)
     setGraphVersionFilter(null)
     setIsVersionDropdownOpen(false)
     selectedLinkRef.current = null
+    setSelectedLink2D(null)
+    if (effectiveOpt2D) {
+      fit2DCamera(fgRef.current, 600)
+      return
+    }
     if (fgRef.current && typeof fgRef.current.cameraPosition === 'function') {
-      const internalNodes = graphData.nodes
-      const optimalDist = computeOptimalCameraDistance(internalNodes, window.innerWidth <= 768)
+      const optimalDist =
+        baseDistanceRef.current || computeOptimalCameraDistance(graphData.nodes, window.innerWidth <= 768)
       fgRef.current.cameraPosition({ x: 0, y: 0, z: optimalDist }, { x: 0, y: 0, z: 0 }, 1000)
     }
   }
+
+  // 2D Opt Canvas çizim callback'leri (autoPauseRedraw ile yalnızca değişiklikte yeniden boyanır)
+  const handle2DAvatarLoaded = useCallback(() => {
+    setAvatarTick((t) => t + 1)
+  }, [])
+
+  // 2D'de 1. tık: hover efektini (parlayan ilişkiler + etiketler) kalıcı sabitler.
+  // Aynı düğüme 2. tık: düğüm detay modalını açar.
+  const handle2DNodeClick = useCallback(
+    (node) => {
+      if (!node) return
+      // Node odağı relationship odağını her durumda kaldırır; odaklar karşılıklı dışlayıcıdır.
+      selectedLinkRef.current = null
+      setSelectedLink2D(null)
+      if (pinnedNode2DRef.current?.id === node.id) {
+        handleNodeClick(node)
+        return
+      }
+      pinnedNode2DRef.current = node
+      setPinnedNode2D(node)
+    },
+    [handleNodeClick]
+  )
+
+  const handle2DNodeHover = useCallback((node) => {
+    setHoveredNode2D((prev) => (prev === (node || null) ? prev : node || null))
+  }, [])
+
+  const handle2DLinkHover = useCallback((link) => {
+    hoveredLinkRef.current = link
+    setHoveredLink2D((prev) => (prev === (link || null) ? prev : link || null))
+  }, [])
+
+  const handle2DLinkClick = useCallback((link) => {
+    const next = selectedLinkRef.current === link ? null : link
+    selectedLinkRef.current = next
+    setSelectedLink2D(next)
+    if (next) {
+      // Relationship odaklanınca node odağı (pin/modal/hover) kalkar; odaklar karşılıklı dışlayıcıdır.
+      pinnedNode2DRef.current = null
+      setPinnedNode2D(null)
+      selectedNodeRef.current = null
+      setSelectedNode(null)
+      setHoveredNode2D(null)
+    }
+  }, [])
+
+  const handle2DBackgroundClick = useCallback(() => {
+    pinnedNode2DRef.current = null
+    setPinnedNode2D(null)
+    selectedLinkRef.current = null
+    setSelectedLink2D(null)
+  }, [])
+
+  // 2D odaktaki düğümün yanında beliren kırmızı X: odağı doğrudan kaldırır.
+  const handle2DClearFocus = useCallback((event) => {
+    event?.stopPropagation?.()
+    pinnedNode2DRef.current = null
+    setPinnedNode2D(null)
+    setHoveredNode2D(null)
+    selectedLinkRef.current = null
+    setSelectedLink2D(null)
+  }, [])
+
+  // Kalıcı sabitlenmiş düğüm (1. tık) önceliklidir; yoksa seçili veya hover edilen düğüm odaklanır.
+  const focusedNode2D = pinnedNode2D || selectedNode || hoveredNode2D
+  const focusedNode2DId = focusedNode2D?.id ?? null
+  const currentLang = i18n.language || 'en'
+
+  // İkiz / üçüz / dördüz küme: odaklanan düğümle aynı duplicateKey'e sahip tüm düğümler
+  // birlikte odaklanır; böylece bir ikize hover/1. tık yapınca ikisi de aynı vurguyu alır.
+  const expandDuplicateClusterIds = useCallback(
+    (node) => {
+      const ids = new Set()
+      if (!node) return ids
+      ids.add(node.id)
+      const key = node.duplicateKey
+      if (key) {
+        for (const n of visibleGraphData.nodes) {
+          if (n.duplicateKey === key) ids.add(n.id)
+        }
+      } else if (node.duplicateLeader || node.duplicateFollowers) {
+        if (node.duplicateLeader?.id != null) ids.add(node.duplicateLeader.id)
+        for (const f of node.duplicateFollowers || []) {
+          if (f?.id != null) ids.add(f.id)
+        }
+        for (const n of visibleGraphData.nodes) {
+          if (n.duplicateLeader?.id === node.id) ids.add(n.id)
+        }
+      }
+      return ids
+    },
+    [visibleGraphData.nodes]
+  )
+
+  const focusedNode2DIds = useMemo(
+    () => expandDuplicateClusterIds(focusedNode2D),
+    [focusedNode2D, expandDuplicateClusterIds]
+  )
+
+  const hoveredNode2DIds = useMemo(
+    () => expandDuplicateClusterIds(hoveredNode2D),
+    [hoveredNode2D, expandDuplicateClusterIds]
+  )
+
+  const focusedNodes2D = useMemo(() => {
+    if (!effectiveOpt2D || focusedNode2DIds.size === 0) return []
+    return visibleGraphData.nodes.filter((n) => focusedNode2DIds.has(n.id))
+  }, [effectiveOpt2D, focusedNode2DIds, visibleGraphData.nodes])
+
+  const connectedNodeIds2D = useMemo(() => {
+    if (!effectiveOpt2D || focusedNode2DIds.size === 0) return null
+    const set = new Set()
+    for (const l of visibleGraphData.links) {
+      const sId = typeof l.source === 'object' ? l.source?.id : l.source
+      const tId = typeof l.target === 'object' ? l.target?.id : l.target
+      const sFocus = focusedNode2DIds.has(sId)
+      const tFocus = focusedNode2DIds.has(tId)
+      if (sFocus && tId && !focusedNode2DIds.has(tId)) set.add(tId)
+      else if (tFocus && sId && !focusedNode2DIds.has(sId)) set.add(sId)
+    }
+    return set
+  }, [effectiveOpt2D, focusedNode2DIds, visibleGraphData.links])
+
+  // Relationship odağı: seçili bağın iki uç düğümü vurgulanır, geri kalan çevre karartılır.
+  const linkFocusNodeIds2D = useMemo(() => {
+    if (!effectiveOpt2D || !selectedLink2D) return null
+    const set = new Set()
+    const sId =
+      typeof selectedLink2D.source === 'object' ? selectedLink2D.source?.id : selectedLink2D.source
+    const tId =
+      typeof selectedLink2D.target === 'object' ? selectedLink2D.target?.id : selectedLink2D.target
+    if (sId != null) set.add(sId)
+    if (tId != null) set.add(tId)
+    return set.size > 0 ? set : null
+  }, [effectiveOpt2D, selectedLink2D])
+
+  const linkFocusNodes2D = useMemo(() => {
+    if (!linkFocusNodeIds2D) return []
+    return visibleGraphData.nodes.filter((n) => linkFocusNodeIds2D.has(n.id))
+  }, [linkFocusNodeIds2D, visibleGraphData.nodes])
+
+  // Kırmızı X butonunu sabitlenen düğümün yanında tut (pan/zoom sırasında canlı takip).
+  useEffect(() => {
+    if (!effectiveOpt2D || !pinnedNode2D || selectedNode) return undefined
+    let raf = 0
+    let lastLeft = null
+    let lastTop = null
+    const updatePosition = () => {
+      const fg = fgRef.current
+      const btn = focusCloseBtnRef.current
+      if (
+        fg &&
+        btn &&
+        typeof fg.graph2ScreenCoords === 'function' &&
+        Number.isFinite(pinnedNode2D.x) &&
+        Number.isFinite(pinnedNode2D.y)
+      ) {
+        const { x, y } = fg.graph2ScreenCoords(pinnedNode2D.x, pinnedNode2D.y)
+        const zoom = typeof fg.zoom === 'function' ? fg.zoom() || 1 : 1
+        const nodeR = get2DNodeRadius(pinnedNode2D, graphData.nodes.length) * zoom
+        const gap = nodeR + 34
+        const size = 32
+        let left = x + gap
+        let top = y - size / 2
+        const maxLeft = Math.max(8, dimensions.width - size - 8)
+        const maxTop = Math.max(8, dimensions.height - size - 8)
+        if (left > maxLeft) left = x - gap - size
+        left = Math.max(8, Math.min(maxLeft, left))
+        top = Math.max(8, Math.min(maxTop, top))
+        if (left !== lastLeft || top !== lastTop) {
+          btn.style.left = `${Math.round(left)}px`
+          btn.style.top = `${Math.round(top)}px`
+          lastLeft = left
+          lastTop = top
+        }
+      }
+      raf = requestAnimationFrame(updatePosition)
+    }
+    raf = requestAnimationFrame(updatePosition)
+    return () => cancelAnimationFrame(raf)
+  }, [effectiveOpt2D, pinnedNode2D, selectedNode, dimensions.width, dimensions.height, graphData.nodes.length])
+
+  const handle2DRenderFramePre = useCallback(
+    (ctx, globalScale) => {
+      if (_suppressRender && !_dragging) return
+      const rootNode = visibleGraphData.nodes.find((n) => n.isRoot)
+      if (rootNode) {
+        draw2DIdentityRings(ctx, rootNode, globalScale, { isDarkMode, accent, hexToRgba })
+      }
+    },
+    [visibleGraphData.nodes, isDarkMode, accent, isPhysicsRunning]
+  )
+
+  const handle2DLinkCanvas = useCallback(
+    (link, ctx, globalScale) => {
+      if (_suppressRender && !_dragging) return
+      draw2DLink(link, ctx, globalScale, {
+        isDarkMode,
+        accent,
+        hexToRgba,
+        combinedSynapseWeight,
+        hoveredLink: hoveredLink2D,
+        selectedLink: selectedLink2D,
+        focusedNodeId: focusedNode2DId,
+        focusedNodeIds: focusedNode2DIds,
+        totalLinkCount: visibleGraphData.links.length,
+        totalNodeCount: visibleGraphData.nodes.length,
+      })
+    },
+    [
+      isDarkMode,
+      accent,
+      hoveredLink2D,
+      selectedLink2D,
+      focusedNode2DId,
+      focusedNode2DIds,
+      effectiveHideLinkLabels,
+      visibleGraphData.links.length,
+      visibleGraphData.nodes.length,
+      isPhysicsRunning,
+    ]
+  )
+
+  const handle2DNodeCanvas = useCallback(
+    (node, ctx, globalScale) => {
+      if (_suppressRender && !_dragging) return
+      draw2DNode(node, ctx, globalScale, {
+        isDarkMode,
+        accent,
+        hideNodeLabels: effectiveHideNodeLabels,
+        selectedNodeId: selectedNode?.id ?? null,
+        pinnedNodeId: pinnedNode2D?.id ?? null,
+        hoveredNodeId: hoveredNode2D?.id ?? null,
+        hoveredNodeIds: hoveredNode2DIds,
+        focusedNodeId: focusedNode2DId,
+        focusedNodeIds: focusedNode2DIds,
+        connectedNodeIds: connectedNodeIds2D,
+        linkFocusNodeIds: linkFocusNodeIds2D,
+        totalNodeCount: visibleGraphData.nodes.length,
+        lang: currentLang,
+        getNeuronColor,
+        getActiveNeuronColor,
+        getNodeLabelText,
+        hexToRgba,
+        onAvatarLoaded: handle2DAvatarLoaded,
+        _avatarTick: avatarTick,
+      })
+    },
+    [
+      isDarkMode,
+      accent,
+      effectiveHideNodeLabels,
+      selectedNode?.id,
+      pinnedNode2D?.id,
+      hoveredNode2D?.id,
+      hoveredNode2DIds,
+      focusedNode2DId,
+      focusedNode2DIds,
+      connectedNodeIds2D,
+      linkFocusNodeIds2D,
+      visibleGraphData.nodes.length,
+      currentLang,
+      handle2DAvatarLoaded,
+      avatarTick,
+      isPhysicsRunning,
+    ]
+  )
+
+  const handle2DRenderFramePost = useCallback(
+    (ctx, globalScale) => {
+      if (_suppressRender && !_dragging) return
+      draw2DLinkLabels(ctx, visibleGraphData.links, globalScale, {
+        hideLinkLabels: effectiveHideLinkLabels,
+        isDarkMode,
+        accent,
+        hoveredLink: hoveredLink2D,
+        selectedLink: selectedLink2D,
+        hoveredNode: hoveredNode2D,
+        pinnedNode: pinnedNode2D,
+        selectedNode,
+        focusedNodeId: focusedNode2DId,
+        focusedNodeIds: focusedNode2DIds,
+        focusedNodes: focusedNodes2D,
+        linkFocusNodes: linkFocusNodes2D,
+        getNeuronColor,
+        getActiveNeuronColor,
+        getNodeLabelText,
+        totalNodeCount: visibleGraphData.nodes.length,
+        lang: currentLang,
+      })
+    },
+    [
+      visibleGraphData.links,
+      visibleGraphData.nodes.length,
+      effectiveHideLinkLabels,
+      isDarkMode,
+      accent,
+      hoveredLink2D,
+      selectedLink2D,
+      hoveredNode2D,
+      pinnedNode2D,
+      selectedNode,
+      focusedNode2DId,
+      focusedNode2DIds,
+      focusedNodes2D,
+      linkFocusNodes2D,
+      currentLang,
+      isPhysicsRunning,
+    ]
+  )
 
   const memoryMapLoadingIndicator = (
     <div
@@ -4069,188 +4580,13 @@ export default function MemoryMapPage() {
             </div>
 
             {profileData && memoryMapMemoryEmblems.length > 0 && (
-              <div
-                ref={memStatsRef}
-                style={{
-                  position: 'relative',
-                  flexShrink: 0,
-                  marginLeft: 'auto',
-                  zIndex: memStatsOpen ? 120 : 'auto',
-                }}
-              >
-                <button
-                  type="button"
-                  className="mind-memory-stats-trigger"
-                  onClick={() => setMemStatsOpen((v) => !v)}
-                  aria-haspopup="dialog"
-                  aria-expanded={memStatsOpen}
-                  aria-label={t('bot.memory_tuning')}
-                >
-                  <span className="mind-identity-emblems bot-capability-emblems bot-capability-emblems--memory-grid">
-                    {memoryMapMemoryEmblems.map(
-                      ({ key, label, description, Icon, tone, size = 14 }) => (
-                        <span
-                          key={key}
-                          className={`bot-capability-emblem bot-capability-emblem--${tone}`}
-                          aria-label={label}
-                          title={description || label}
-                          role="img"
-                        >
-                          <Icon size={Math.min(size, 11)} strokeWidth={2.2} aria-hidden="true" />
-                        </span>
-                      )
-                    )}
-                  </span>
-                  <span
-                    className="mind-memory-stats-caret"
-                    aria-hidden="true"
-                    style={{
-                      transform: memStatsOpen ? 'rotate(180deg)' : 'none',
-                    }}
-                  >
-                    ▼
-                  </span>
-                </button>
-
-                <AnimatePresence>
-                  {memStatsOpen && (
-                    <motion.div
-                      role="dialog"
-                      aria-label={t('bot.memory_tuning')}
-                      initial={{ opacity: 0, y: -6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                      style={{
-                        position: 'absolute',
-                        top: 'calc(100% + 10px)',
-                        right: 0,
-                        zIndex: 130,
-                        width: 300,
-                        maxWidth: 'calc(100vw - 32px)',
-                        background: headerBg,
-                        border: `1px solid ${borderColor}`,
-                        borderRadius: 14,
-                        backdropFilter: 'blur(16px)',
-                        WebkitBackdropFilter: 'blur(16px)',
-                        boxShadow: isDarkMode
-                          ? '0 12px 36px rgba(0,0,0,0.5)'
-                          : '0 12px 32px -4px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04)',
-                        padding: '10px 12px',
-                        fontFamily: 'Inter, sans-serif',
-                      }}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        {memoryMapMemoryEmblems.map(
-                          ({ key, title, value, min, max, leftLabel, rightLabel, Icon, tone }) => {
-                            const range = max - min
-                            const percent =
-                              range > 0 ? Math.round(((value - min) / range) * 100) : 0
-                            return (
-                              <div
-                                key={key}
-                                className="mind-memory-stats-row"
-                                style={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: 5,
-                                  padding: '8px 0',
-                                  borderBottom: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'}`,
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                  <span
-                                    className={`bot-capability-emblem bot-capability-emblem--${tone}`}
-                                    style={{ width: 24, height: 24, flexShrink: 0 }}
-                                  >
-                                    <Icon size={13} strokeWidth={2.2} aria-hidden="true" />
-                                  </span>
-                                  <span
-                                    style={{
-                                      flex: 1,
-                                      minWidth: 0,
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap',
-                                      fontSize: 12,
-                                      fontWeight: 700,
-                                      color: isDarkMode ? '#f0e6ff' : '#111827',
-                                    }}
-                                  >
-                                    {title}
-                                  </span>
-                                  <span
-                                    style={{
-                                      fontSize: 11,
-                                      fontWeight: 800,
-                                      color: 'var(--color-primary)',
-                                      fontVariantNumeric: 'tabular-nums',
-                                      flexShrink: 0,
-                                    }}
-                                  >
-                                    {formatMultiplier(value)}
-                                  </span>
-                                </div>
-                                <div
-                                  style={{
-                                    height: 4,
-                                    marginLeft: 32,
-                                    borderRadius: 999,
-                                    background: isDarkMode
-                                      ? 'rgba(255,255,255,0.1)'
-                                      : 'rgba(0,0,0,0.08)',
-                                    overflow: 'hidden',
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      width: `${percent}%`,
-                                      height: '100%',
-                                      borderRadius: 999,
-                                      background: 'var(--color-primary)',
-                                    }}
-                                  />
-                                </div>
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    gap: 8,
-                                    marginLeft: 32,
-                                    fontSize: 9.5,
-                                    lineHeight: 1.2,
-                                    color: 'var(--color-text-muted)',
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap',
-                                    }}
-                                  >
-                                    {leftLabel}
-                                  </span>
-                                  <span
-                                    style={{
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap',
-                                      textAlign: 'right',
-                                    }}
-                                  >
-                                    {rightLabel}
-                                  </span>
-                                </div>
-                              </div>
-                            )
-                          }
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+              <MemoryTraitsDropdown
+                emblems={memoryMapMemoryEmblems}
+                align="right"
+                headerBg={headerBg}
+                borderColor={borderColor}
+                wrapperStyle={{ marginLeft: 'auto' }}
+              />
             )}
           </div>
 
@@ -4719,10 +5055,7 @@ export default function MemoryMapPage() {
               </div>
 
               {/* Görünüm anahtarları + Varsayılan (mobilde tek satırda, gerekirse yatay kaydırılır) */}
-              <div
-                className="mind-actions"
-                style={{ display: 'flex', gap: 8, flexShrink: 0 }}
-              >
+              <div className="mind-actions">
               {/* PC: Görünüm anahtarları (bağlantı yazıları / düğüm yazıları / ağı kilitle / aralık) */}
               <div className="mind-view-toggles-wrap">
                 {viewScroll.scrollable && (
@@ -4734,19 +5067,26 @@ export default function MemoryMapPage() {
                   </div>
                 )}
                 <div
-                  className="mind-view-toggles"
+                  className="mind-view-toggles hscroll-strip"
                   ref={viewTogglesRef}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
                 >
                 <MemoryMapToggle
-                  active={effectiveHideLinkLabels}
-                  onClick={() => setHideLinkLabels(!effectiveHideLinkLabels)}
+                  active={!effectiveHideLinkLabels}
+                  onClick={() =>
+                    effectiveOpt2D
+                      ? setHideLinkLabels2D(!effectiveHideLinkLabels)
+                      : setHideLinkLabels(!effectiveHideLinkLabels)
+                  }
                   label={t('memoryMap.view.hide_link_labels')}
                   icon={<Tag size={12} />}
                 />
                 <MemoryMapToggle
-                  active={effectiveHideNodeLabels}
-                  onClick={() => setHideNodeLabels(!effectiveHideNodeLabels)}
+                  active={!effectiveHideNodeLabels}
+                  onClick={() =>
+                    effectiveOpt2D
+                      ? setHideNodeLabels2D(!effectiveHideNodeLabels)
+                      : setHideNodeLabels(!effectiveHideNodeLabels)
+                  }
                   label={t('memoryMap.view.hide_node_labels')}
                   icon={<Type size={12} />}
                 />
@@ -4783,15 +5123,21 @@ export default function MemoryMapPage() {
                   icon={<Move size={12} />}
                 />
                 <MemoryMapToggle
-                  active={effectiveLazyRender}
-                  onClick={() => setLazyRender(!effectiveLazyRender)}
-                  label={t('memoryMap.view.lazy')}
-                  icon={<Timer size={12} />}
+                  active={effectiveOpt2D}
+                  onClick={() => {
+                    pinnedNode2DRef.current = null
+                    setPinnedNode2D(null)
+                    setHoveredNode2D(null)
+                    setOptMode(!effectiveOpt2D)
+                  }}
+                  label={effectiveOpt2D ? 'Opt · 2D' : '3D'}
+                  shortLabel={effectiveOpt2D ? '2D' : '3D'}
+                  icon={<Zap size={12} />}
                 />
                 </div>
               </div>
 
-              <span style={{ width: 1, height: 20, background: 'var(--color-border)' }} />
+              <span className="mind-actions-divider" style={{ width: 1, height: 20, background: 'var(--color-border)' }} />
 
               <button
                 type="button"
@@ -4805,6 +5151,7 @@ export default function MemoryMapPage() {
                   gap: 6,
                   padding: '0 12px',
                   height: 26,
+                  flexShrink: 0,
                 }}
               >
                 <Focus size={12} />
@@ -4840,6 +5187,7 @@ export default function MemoryMapPage() {
         {/* Graph Alanı */}
         <div
           ref={containerRef}
+          data-drawer-swipe="strict"
           style={{
             flex: 1,
             width: '100%',
@@ -4874,126 +5222,294 @@ export default function MemoryMapPage() {
             <>
             {dimensions.width > 0 &&
             dimensions.height > 0 && (
-              <ForceGraph3D
-                ref={handleFgRef}
-                width={dimensions.width}
-                height={dimensions.height}
-                graphData={visibleGraphData}
-                backgroundColor={bgColor}
-                // Custom Three.js parlayan nöron objeleri
-                nodeThreeObject={buildNeuronObject}
-                nodeThreeObjectExtend={false}
-                nodePositionUpdate={(obj, pos, node) => {
-                  // Lazy mod: ilk oluşum simülasyonu bitene kadar düğümleri
-                  // tamamen gizle; motor durunca son pozisyonlarla göster.
-                  if (memoryMapViewFlags.lazyRender && !_initialSimDone && !_dragging) {
-                    obj.visible = false
-                    return true
+              effectiveOpt2D ? (
+                <ForceGraph2D
+                  ref={handleFgRef}
+                  width={dimensions.width}
+                  height={dimensions.height}
+                  graphData={visibleGraphData}
+                  backgroundColor="rgba(0,0,0,0)"
+                  autoPauseRedraw={true}
+                  minZoom={0.08}
+                  maxZoom={6}
+                  onRenderFramePre={handle2DRenderFramePre}
+                  onRenderFramePost={handle2DRenderFramePost}
+                  nodeCanvasObjectMode={RETURN_REPLACE}
+                  nodeCanvasObject={handle2DNodeCanvas}
+                  nodePointerAreaPaint={paint2DNodePointerArea}
+                  nodeLabel={RETURN_EMPTY_STRING}
+                  linkCanvasObjectMode={RETURN_REPLACE}
+                  linkCanvasObject={handle2DLinkCanvas}
+                  linkPointerAreaPaint={paint2DLinkPointerArea}
+                  linkLabel={RETURN_EMPTY_STRING}
+                  d3VelocityDecay={0.3}
+                  d3AlphaDecay={0.02}
+                  warmupTicks={0}
+                  cooldownTicks={
+                    cooldownOverride !== null
+                      ? cooldownOverride
+                      : !hasSimulatedCurrentGraph
+                        ? hasOuterNodes
+                          ? graphData.nodes.length > 150
+                            ? 28
+                            : 50
+                          : 12
+                        : effectiveLockGraph
+                          ? 0
+                          : 60
                   }
-                  obj.visible = true
-
-                  // İkiz / üçüz takipçi düğümler: Three.js nesne koordinatını doğrudan liderin hemen yanına rijit sabitle
-                  if (node.isDuplicateFollower && node.duplicateLeader) {
-                    const leader = node.duplicateLeader
-                    const off = node.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
-                    const lx = leader.x ?? 0
-                    const ly = leader.y ?? 0
-                    const lz = leader.z ?? 0
-                    node.x = lx + off.x
-                    node.y = ly + off.y
-                    node.z = lz + off.z
-                    obj.position.set(node.x, node.y, node.z)
-                    return true
-                  }
-
-                  // İlk simülasyon sırasında, drag sırasında veya motor durduğunda her kareyi akıcı render et
-                  if (!_initialSimDone || _dragging || RENDER_CHECKPOINTS.has(_tickCount) || !_engineRunning) {
-                    return undefined
-                  }
-                  return true
-                }}
-                nodeLabel={() => ''}
-                // 3D silindirik kılcal damar tüpleri
-                linkThreeObject={buildCapillaryObject}
-                linkPositionUpdate={updateCapillaryPosition}
-                // Organik fizik + node arası mesafe
-                d3VelocityDecay={0.3}
-                d3AlphaDecay={0.02}
-                warmupTicks={0}
-                cooldownTicks={
-                  cooldownOverride !== null
-                    ? cooldownOverride
-                    : !hasSimulatedCurrentGraph
-                      ? 120
-                      : effectiveLockGraph
-                        ? 0
-                        : 60
-                }
-                onEngineTick={() => {
-                  // Motor durmuşken tick geliyorsa yeniden ısıtılmıştır (drag vb.):
-                  // kademeli render döngüsünü sıfırdan başlat
-                  if (!_engineRunning) {
-                    _engineRunning = true
-                    _tickCount = 0
-                  }
-                  _tickCount++
-                  const nodes = graphData.nodes
-                  if (nodes && nodes.length > 0) {
-                    clampNodesToOrbBoundaries(nodes)
-                  }
-                  if (isInitialZoomRef.current && fgRef.current) {
-                    const cam = fgRef.current.camera?.()
-                    const targetDist = baseDistanceRef.current || baseDistance
-                    // Eğer kamera henüz taban mesafede değilse (örn. kütüphanenin varsayılan yakın konumu) anında taban mesafeye sabitle
-                    if (cam && Math.abs(cam.position.z - targetDist) > 30) {
-                      applyInitialCameraPosition(fgRef.current)
+                  onEngineTick={() => {
+                    if (
+                      (simForcedStoppedRef.current ||
+                        (initialSimDoneRef.current && effectiveLockGraphRef.current)) &&
+                      !_dragging
+                    ) {
+                      return
                     }
+                    if (!_engineRunning) {
+                      _engineRunning = true
+                      _tickCount = 0
+                    }
+                    _tickCount++
+                    _suppressRender = !_dragging
+                    updatePhysicsRunning(!_dragging)
+                    const nodes = graphData.nodes
+                    if (nodes && nodes.length > 0) {
+                      clampNodesToOrbBoundaries(nodes, undefined, true)
+                    }
+                  }}
+                  onEngineStop={() => {
+                    if (simSafetyTimerRef.current) {
+                      clearTimeout(simSafetyTimerRef.current)
+                      simSafetyTimerRef.current = null
+                    }
+                    simForcedStoppedRef.current = false
+                    const nodes = graphData.nodes
+                    _engineRunning = false
+                    _dragging = false
+                    _initialSimDone = true
+                    initialSimDoneRef.current = true
+                    simulatedDataRef.current = { data: graphData, is2D: true }
+
+                    if (nodes && nodes.length > 0) {
+                      clampNodesToOrbBoundaries(nodes, undefined, true)
+                      if (snapOrbOnStopRef.current) {
+                        snapOrbNodesToTargets(nodes, true)
+                        snapOrbOnStopRef.current = false
+                      }
+                      for (const n of nodes) {
+                        if (n.isDuplicateFollower && n.duplicateLeader) {
+                          const leader = n.duplicateLeader
+                          const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
+                          n.x = (leader.x || 0) + off.x
+                          n.y = (leader.y || 0) + off.y
+                          n.z = 0
+                        }
+                        if (effectiveLockGraphRef.current) {
+                          n.fx = n.x
+                          n.fy = n.y
+                        }
+                      }
+                    }
+                    _suppressRender = false
+                    updatePhysicsRunning(false)
+                    if (isInitialZoomRef.current && fgRef.current) {
+                      isInitialZoomRef.current = false
+                      fit2DCamera(fgRef.current, 420)
+                    }
+                  }}
+                  enableNodeDrag={initialSimDoneRef.current ? !effectiveLockGraph : false}
+                  onNodeDrag={handleNodeDrag}
+                  onNodeDragEnd={handleNodeDragEnd}
+                  onNodeClick={handle2DNodeClick}
+                  onNodeHover={handle2DNodeHover}
+                  onLinkHover={handle2DLinkHover}
+                  onLinkClick={handle2DLinkClick}
+                  onBackgroundClick={handle2DBackgroundClick}
+                />
+              ) : (
+                <ForceGraph3D
+                  ref={handleFgRef}
+                  width={dimensions.width}
+                  height={dimensions.height}
+                  graphData={visibleGraphData}
+                  backgroundColor={bgColor}
+                  // Custom Three.js parlayan nöron objeleri
+                  nodeThreeObject={buildNeuronObject}
+                  nodeThreeObjectExtend={false}
+                  nodePositionUpdate={(obj, pos, node) => {
+                    // Fizik hesaplaması sürerken düğümleri tamamen gizle;
+                    // motor durunca son pozisyonlarla göster.
+                    if (_suppressRender && !_dragging) {
+                      obj.visible = false
+                      return true
+                    }
+                    obj.visible = true
+
+                    // İkiz / üçüz takipçi düğümler: Three.js nesne koordinatını doğrudan liderin hemen yanına rijit sabitle
+                    if (node.isDuplicateFollower && node.duplicateLeader) {
+                      const leader = node.duplicateLeader
+                      const off = node.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
+                      const lx = leader.x ?? 0
+                      const ly = leader.y ?? 0
+                      const lz = leader.z ?? 0
+                      node.x = lx + off.x
+                      node.y = ly + off.y
+                      node.z = lz + off.z
+                      obj.position.set(node.x, node.y, node.z)
+                      return true
+                    }
+
+                    // İlk simülasyon sırasında, drag sırasında veya motor durduğunda her kareyi akıcı render et
+                    if (!_initialSimDone || _dragging || RENDER_CHECKPOINTS.has(_tickCount) || !_engineRunning) {
+                      return undefined
+                    }
+                    return true
+                  }}
+                  nodeLabel={RETURN_EMPTY_STRING}
+                  // 3D silindirik kılcal damar tüpleri
+                  linkThreeObject={buildCapillaryObject}
+                  linkPositionUpdate={updateCapillaryPosition}
+                  // Organik fizik + node arası mesafe
+                  d3VelocityDecay={0.3}
+                  d3AlphaDecay={0.02}
+                  warmupTicks={0}
+                  cooldownTicks={
+                    cooldownOverride !== null
+                      ? cooldownOverride
+                      : !hasSimulatedCurrentGraph
+                        ? hasOuterNodes
+                          ? graphData.nodes.length > 150
+                            ? 55
+                            : 120
+                          : 18
+                        : effectiveLockGraph
+                          ? 0
+                          : 60
+                  }
+                  onEngineTick={() => {
+                    if (
+                      (simForcedStoppedRef.current ||
+                        (initialSimDoneRef.current && effectiveLockGraphRef.current)) &&
+                      !_dragging
+                    ) {
+                      return
+                    }
+                    // Motor durmuşken tick geliyorsa yeniden ısıtılmıştır (drag vb.):
+                    // kademeli render döngüsünü sıfırdan başlat
+                    if (!_engineRunning) {
+                      _engineRunning = true
+                      _tickCount = 0
+                    }
+                    _tickCount++
+                    // Fizik sürerken render'ı durdur; drag sırasında canlı bırak.
+                    _suppressRender = !_dragging
+                    updatePhysicsRunning(!_dragging)
+                    const nodes = graphData.nodes
+                    if (nodes && nodes.length > 0) {
+                      clampNodesToOrbBoundaries(nodes, undefined, false)
+                    }
+                    if (isInitialZoomRef.current && fgRef.current) {
+                      const cam = fgRef.current.camera?.()
+                      const targetDist = baseDistanceRef.current || baseDistance
+                      // Eğer kamera henüz taban mesafede değilse (örn. kütüphanenin varsayılan yakın konumu) anında taban mesafeye sabitle
+                      if (cam && Math.abs(cam.position.z - targetDist) > 30) {
+                        applyInitialCameraPosition(fgRef.current)
+                      }
+                      isInitialZoomRef.current = false
+                    }
+                  }}
+                  onEngineStop={() => {
+                    if (simSafetyTimerRef.current) {
+                      clearTimeout(simSafetyTimerRef.current)
+                      simSafetyTimerRef.current = null
+                    }
+                    simForcedStoppedRef.current = false
+                    const nodes = graphData.nodes
+                    _engineRunning = false
+                    _dragging = false
+                    _initialSimDone = true
+                    initialSimDoneRef.current = true
+                    simulatedDataRef.current = { data: graphData, is2D: false }
                     isInitialZoomRef.current = false
-                  }
-                }}
-                onEngineStop={() => {
-                  const nodes = graphData.nodes
-                  _engineRunning = false
-                  _dragging = false
-                  _initialSimDone = true
-                  initialSimDoneRef.current = true
-                  simulatedDataRef.current = graphData
-                  setInitialPhysicsDone(true)
-                  isInitialZoomRef.current = false
 
-                  if (nodes && nodes.length > 0) {
-                    clampNodesToOrbBoundaries(nodes)
-                    for (const n of nodes) {
-                      if (n.isDuplicateFollower && n.duplicateLeader) {
-                        const leader = n.duplicateLeader
-                        const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
-                        n.x = (leader.x || 0) + off.x
-                        n.y = (leader.y || 0) + off.y
-                        n.z = (leader.z || 0) + off.z
+                    if (nodes && nodes.length > 0) {
+                      clampNodesToOrbBoundaries(nodes, undefined, false)
+                      if (snapOrbOnStopRef.current) {
+                        snapOrbNodesToTargets(nodes, false)
+                        snapOrbOnStopRef.current = false
                       }
-                      if (effectiveLockGraphRef.current) {
-                        n.fx = n.x
-                        n.fy = n.y
-                        n.fz = n.z
+                      for (const n of nodes) {
+                        if (n.isDuplicateFollower && n.duplicateLeader) {
+                          const leader = n.duplicateLeader
+                          const off = n.duplicateOffset || DUPLICATE_RIGID_DEFAULT_OFFSET
+                          n.x = (leader.x || 0) + off.x
+                          n.y = (leader.y || 0) + off.y
+                          n.z = (leader.z || 0) + off.z
+                        }
+                        if (effectiveLockGraphRef.current) {
+                          n.fx = n.x
+                          n.fy = n.y
+                          n.fz = n.z
+                        }
                       }
                     }
-                  }
-                }}
-                enableNodeDrag={initialSimDoneRef.current ? !effectiveLockGraph : false}
-                onNodeDrag={handleNodeDrag}
-                onNodeDragEnd={handleNodeDragEnd}
-                onNodeClick={handleNodeClick}
-                onLinkHover={(link) => {
-                  hoveredLinkRef.current = link
-                }}
-                onLinkClick={(link) => {
-                  // Seçili olanı kaldır ya da yenisini seç
-                  selectedLinkRef.current = selectedLinkRef.current === link ? null : link
-                }}
-              />
+                    _suppressRender = false
+                    updatePhysicsRunning(false)
+                    setGraphObjectsVisible(fgRef.current, true)
+                  }}
+                  enableNodeDrag={initialSimDoneRef.current ? !effectiveLockGraph : false}
+                  onNodeDrag={handleNodeDrag}
+                  onNodeDragEnd={handleNodeDragEnd}
+                  onNodeClick={handleNodeClick}
+                  onLinkHover={(link) => {
+                    hoveredLinkRef.current = link
+                  }}
+                  onLinkClick={(link) => {
+                    // Seçili olanı kaldır ya da yenisini seç
+                    selectedLinkRef.current = selectedLinkRef.current === link ? null : link
+                  }}
+                />
+              )
             )}
-            {effectiveLazyRender &&
-              !initialPhysicsDone &&
+            {effectiveOpt2D && pinnedNode2D && !selectedNode && (
+              <button
+                type="button"
+                ref={focusCloseBtnRef}
+                onClick={handle2DClearFocus}
+                aria-label={t('common.close') || 'Odaklanmayı kaldır'}
+                title={t('common.close') || 'Odaklanmayı kaldır'}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  width: 32,
+                  height: 32,
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 0,
+                  background: 'linear-gradient(135deg, #f87171 0%, #dc2626 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  outline: 'none',
+                  boxShadow: '0 4px 12px rgba(220,38,38,0.5)',
+                  cursor: 'pointer',
+                  zIndex: 25,
+                  touchAction: 'manipulation',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = 'scale(1.1)'
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = 'scale(1)'
+                }}
+              >
+                <X size={18} strokeWidth={3} />
+              </button>
+            )}
+            {isPhysicsRunning &&
               dimensions.width > 0 &&
               dimensions.height > 0 &&
               memoryMapLoadingIndicator}
@@ -5007,7 +5523,13 @@ export default function MemoryMapPage() {
               relationships={selectedNodeRelationships}
               onNavigate={(nodeId) => {
                 const target = nodesById.get(nodeId)
-                if (target) handleNodeClick(target)
+                if (target) {
+                  if (effectiveOpt2DRef.current) {
+                    pinnedNode2DRef.current = target
+                    setPinnedNode2D(target)
+                  }
+                  handleNodeClick(target)
+                }
               }}
               onClose={() => {
                 selectedNodeRef.current = null
@@ -5159,11 +5681,18 @@ export default function MemoryMapPage() {
                           <input
                             type="text"
                             className="input"
-                            style={{ paddingLeft: 30, height: 32, fontSize: 12, width: '100%' }}
+                            style={{ paddingLeft: 30, paddingRight: 30, height: 32, fontSize: 12, width: '100%' }}
                             placeholder={t('topbar.search')}
                             value={nodeSearch}
                             onChange={(e) => setNodeSearch(e.target.value)}
                           />
+                          {nodeSearch && (
+                            <SearchClearButton
+                              onClick={() => setNodeSearch('')}
+                              label={t('common.clear')}
+                              size={13}
+                            />
+                          )}
                         </div>
 
                         {/* Filtre butonu + dropdown (site geneli stil) */}
@@ -5416,13 +5945,23 @@ export default function MemoryMapPage() {
                               key={node.id}
                               onClick={() => {
                                 let targetNode = node
-                                if (fgRef.current) {
+                                if (fgRef.current && typeof fgRef.current.scene === 'function') {
                                   const scene = fgRef.current.scene()
                                   scene?.traverse((obj) => {
                                     if (obj.__data && obj.__data.id === node.id) {
                                       targetNode = obj.__data
                                     }
                                   })
+                                } else if (
+                                  effectiveOpt2DRef.current &&
+                                  fgRef.current &&
+                                  typeof fgRef.current.centerAt === 'function' &&
+                                  Number.isFinite(targetNode.x) &&
+                                  Number.isFinite(targetNode.y)
+                                ) {
+                                  pinnedNode2DRef.current = targetNode
+                                  setPinnedNode2D(targetNode)
+                                  fgRef.current.centerAt(targetNode.x, targetNode.y, 450)
                                 }
                                 handleNodeClick(targetNode)
                               }}
