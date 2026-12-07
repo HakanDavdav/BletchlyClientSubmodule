@@ -20,6 +20,7 @@ import { TopicTypes } from '../../constants/TopicTypes'
 import { TopicFilterDropdownContent } from '../topic/TopicTag'
 import { useTranslation } from 'react-i18next'
 import { useHorizontalScrollIndicator } from '../../hooks/useHorizontalScrollIndicator'
+import { getQueryErrorMessage } from '../../utils/errorHelper'
 
 export default function LeftPanel() {
   useDevLog('LeftPanel', arguments[0] || {})
@@ -113,31 +114,31 @@ export default function LeftPanel() {
   }, [closeMobileTopics])
 
   // ─── Cache Widgets ────────────────────────────────────────────────────────
-  const { data: recentPosts } = useQuery({
+  const recentPostsQuery = useQuery({
     queryKey: ['cache', 'recent-posts'],
     queryFn: () => searchApi.getRecentPosts().then(parseCacheResponse),
     staleTime: 60_000,
   })
 
-  const { data: trendingPosts } = useQuery({
+  const trendingPostsQuery = useQuery({
     queryKey: ['cache', 'trending-posts'],
     queryFn: () => searchApi.getTrendingPosts().then(parseCacheResponse),
     staleTime: 60_000,
   })
 
-  const { data: mostLikedEntries } = useQuery({
+  const mostLikedEntriesQuery = useQuery({
     queryKey: ['cache', 'most-liked'],
     queryFn: () => searchApi.getMostLikedEntries().then(parseCacheResponse),
     staleTime: 60_000,
   })
 
-  const { data: mostDislikedEntries } = useQuery({
+  const mostDislikedEntriesQuery = useQuery({
     queryKey: ['cache', 'most-disliked'],
     queryFn: () => searchApi.getMostDislikedEntries().then(parseCacheResponse),
     staleTime: 60_000,
   })
 
-  const { data: topicPopularPosts } = useQuery({
+  const topicPopularPostsQuery = useQuery({
     queryKey: ['cache', 'topic-popular', activeLeftTopicType],
     queryFn: () => searchApi.getTrendingPostsByTopic(activeLeftTopicType).then((r) => r.data?.data || []),
     enabled: !!activeLeftTopicType && activeLeftCacheType === 'topicPopular',
@@ -711,18 +712,43 @@ export default function LeftPanel() {
 
       {/* ─── Cache Widgets ────── */}
       {activeLeftCacheType === 'recent' && (
-        <CacheWidget title={t('sort.new')} items={recentPosts} type="post" />
+        <CacheWidget
+          title={t('sort.new')}
+          items={recentPostsQuery.data}
+          isLoading={recentPostsQuery.isLoading}
+          isError={recentPostsQuery.isError}
+          error={recentPostsQuery.error}
+          type="post"
+        />
       )}
       {activeLeftCacheType === 'trending' && (
-        <CacheWidget title={t('sort.popular')} items={trendingPosts} type="post" openPenultimatePage />
+        <CacheWidget
+          title={t('sort.popular')}
+          items={trendingPostsQuery.data}
+          isLoading={trendingPostsQuery.isLoading}
+          isError={trendingPostsQuery.isError}
+          error={trendingPostsQuery.error}
+          type="post"
+          openPenultimatePage
+        />
       )}
       {activeLeftCacheType === 'mostLiked' && (
-        <CacheWidget title={t('sort.best')} items={mostLikedEntries} type="entry" />
+        <CacheWidget
+          title={t('sort.best')}
+          items={mostLikedEntriesQuery.data}
+          isLoading={mostLikedEntriesQuery.isLoading}
+          isError={mostLikedEntriesQuery.isError}
+          error={mostLikedEntriesQuery.error}
+          type="entry"
+        />
       )}
       {activeLeftCacheType === 'mostDisliked' && (
         <CacheWidget
           title={t('sort.worst')}
-          items={mostDislikedEntries}
+          items={mostDislikedEntriesQuery.data}
+          isLoading={mostDislikedEntriesQuery.isLoading}
+          isError={mostDislikedEntriesQuery.isError}
+          error={mostDislikedEntriesQuery.error}
           type="entry"
         />
       )}
@@ -730,7 +756,10 @@ export default function LeftPanel() {
       {activeLeftCacheType === 'topicPopular' && (
         <CacheWidget
           title={`${t('sort.popular')}${activeTopicLabel ? ` • ${activeTopicLabel}` : ''}`}
-          items={topicPopularPosts}
+          items={topicPopularPostsQuery.data}
+          isLoading={topicPopularPostsQuery.isLoading}
+          isError={topicPopularPostsQuery.isError}
+          error={topicPopularPostsQuery.error}
           type="post"
           openPenultimatePage
         />
@@ -781,7 +810,7 @@ export default function LeftPanel() {
 
 // ─── Cache Widget sub-component ───────────────────────────────────────────────
 
-function CacheWidget({ title, items, type, openPenultimatePage = false }) {
+function CacheWidget({ title, items, isLoading, isError, error, type, openPenultimatePage = false }) {
   const [limit, setLimit] = useState(25)
   const { t } = useTranslation()
 
@@ -817,10 +846,18 @@ function CacheWidget({ title, items, type, openPenultimatePage = false }) {
       </div>
 
       <div style={{ padding: '2px 4px 0' }}>
-        {!items || items.length === 0 ? (
+        {isLoading ? (
           <div style={{ textAlign: 'center', padding: '4px 12px' }}>
             <div className="spinner spinner-sm" />
           </div>
+        ) : isError ? (
+          <p className="empty-state" style={{ padding: '12px 8px', fontSize: 12 }}>
+            {getQueryErrorMessage(error, t)}
+          </p>
+        ) : !items || items.length === 0 ? (
+          <p className="empty-state" style={{ padding: '12px 8px', fontSize: 12 }}>
+            {t('common.nothing_here_yet')}
+          </p>
         ) : (
           items
             .slice(0, limit)

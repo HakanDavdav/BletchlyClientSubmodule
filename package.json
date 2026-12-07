@@ -11,6 +11,7 @@
     "build:mobile": "vite build --mode mobile --outDir dist-mobile",
     "cap:sync:android": "npm run build:mobile && npx cap sync android",
     "build:android": "npm run cap:sync:android && cd android && ./gradlew assembleDebug && mkdir -p ../dist-android && cp app/build/outputs/apk/debug/app-debug.apk ../dist-android/bletchly-debug.apk",
+    "build:android:release": "npm run cap:sync:android && cd android && ./gradlew bundleRelease && mkdir -p ../dist-android && cp app/build/outputs/bundle/release/app-release.aab ../dist-android/bletchly-release.aab",
     "lint": "oxlint",
     "preview": "vite preview"
   },

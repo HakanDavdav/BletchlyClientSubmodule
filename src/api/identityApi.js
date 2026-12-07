@@ -83,4 +83,8 @@ export const identityApi = {
   // ─── Notification ────────────────────────────────────────────────────────
   switchNotification: (dto) =>
     api.post('/identity/switch-notification', dto),
+
+  // ─── Contact ─────────────────────────────────────────────────────────────
+  submitContactMessage: (dto) =>
+    api.post('/identity/contact', dto),
 }

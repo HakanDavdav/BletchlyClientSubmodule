@@ -4,6 +4,8 @@ import { toast } from 'react-hot-toast'
 import BackButton from '../components/common/BackButton'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
+import { useMutation } from '@tanstack/react-query'
+import { identityApi } from '../api/identityApi'
 
 export default function ContactPage() {
   const { t } = useTranslation()
@@ -14,13 +16,22 @@ export default function ContactPage() {
     email: '',
     message: reportMessage
   })
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [hasSubmitted, setHasSubmitted] = useState(false)
 
   useEffect(() => {
     if (!reportMessage) return
     setFormData((prev) => ({ ...prev, message: reportMessage }))
   }, [reportMessage])
+
+  const contactMutation = useMutation({
+    mutationFn: (dto) => identityApi.submitContactMessage(dto),
+    meta: { showErrorToast: true },
+    onSuccess: () => {
+      setHasSubmitted(false)
+      setFormData({ name: '', email: '', message: '' })
+      toast.success(t('contact.success_msg'), { duration: 4000 })
+    },
+  })
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -31,22 +42,17 @@ export default function ContactPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    
+
     if (!canSubmit) {
       setHasSubmitted(true)
       return
     }
 
-    setIsSubmitting(true)
-
-    // TODO: Arka plana API isteği atılacak yer (identityApi.sendContactMessage vb.)
-    // Şimdilik 1 saniyelik sahte bekleme süresi koyuyoruz:
-    setTimeout(() => {
-      setIsSubmitting(false)
-      setHasSubmitted(false)
-      setFormData({ name: '', email: '', message: '' })
-      toast.success(t('contact.success_msg'), { duration: 4000 })
-    }, 1000)
+    contactMutation.mutate({
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      message: formData.message.trim(),
+    })
   }
 
   return (
@@ -113,10 +119,10 @@ export default function ContactPage() {
           <button 
             type="submit" 
             className="btn btn-primary w-full"
-            disabled={isSubmitting}
+            disabled={contactMutation.isPending}
             style={{ marginTop: 16 }}
           >
-            {isSubmitting ? t('common.sending') : t('common.send')}
+            {contactMutation.isPending ? t('common.sending') : t('common.send')}
           </button>
           
         </form>
