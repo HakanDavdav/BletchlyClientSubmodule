@@ -27,6 +27,7 @@ import BackButton from '../components/common/BackButton'
 import { PageTopDockRow } from '../components/layout/PageTopDock'
 import { TopicTagList } from '../components/topic/TopicTag'
 import { TopicTypes } from '../constants/TopicTypes'
+import { TribeRoles } from '../constants/enums'
 import ImageWithLoader from '../components/common/ImageWithLoader'
 import ImagePreviewModal from '../components/common/ImagePreviewModal'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
@@ -197,22 +198,12 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
   const isMember =
     tribe.tribeMemberships?.some((m) => m.actor?.actorId === currentUserId) ||
     myTribes?.some((t) => t.tribeId === tribeId)
-  const isLeader = tribe.tribeMemberships?.some(
-    (m) => m.actor?.actorId === currentUserId && m.roleName === 'TribeLeader'
-  )
-  // Backend TribeService.EditTribe allows TribeAssistantLeader and above; mirror the same
-  // hierarchy threshold here so Assistant/Co leaders can manage the tribe from the UI.
-  const TRIBE_ROLE_HIERARCHY = {
-    TribeMember: 1,
-    TribeSenior: 2,
-    TribeAssistantLeader: 3,
-    TribeCoLeader: 4,
-    TribeLeader: 5,
-  }
+  // Klan ayarları sayfası, altında en az bir rol bulunan herkese (TribeSenior ve üstü) üye yönetimi için açılır;
+  // klanı düzenleme/kart bölümleri ise sayfa içinde TribeAssistantLeader ve üstüne ayrılır (bkz. TribeSettingsPage).
   const myTribeRoleName = tribe.tribeMemberships?.find(
     (m) => m.actor?.actorId === currentUserId
   )?.roleName
-  const canManageTribe = (TRIBE_ROLE_HIERARCHY[myTribeRoleName] || 0) >= 3
+  const canManageMembers = (TribeRoles[myTribeRoleName] || 0) > TribeRoles.TribeMember
   const isMyTribe = myTribes?.some((t) => t.tribeId === tribeId)
 
   const rawGrade = tribe.tribeGrade
@@ -665,7 +656,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   <UserPlus size={14} /> {t('tribe.join')}
                 </button>
               )}
-              {isLoggedIn && isMember && !isLeader && !isDeleted && (
+              {isLoggedIn && isMember && !isDeleted && (
                 <button
                   className="btn btn-outline btn-sm"
                   onClick={() => {
@@ -685,7 +676,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                   <LogOut size={14} /> {t('tribe.leave')}
                 </button>
               )}
-              {isLoggedIn && canManageTribe && !isDormant && !isDeleted && (
+              {isLoggedIn && canManageMembers && !isDormant && !isDeleted && (
                 <button
                   className="btn btn-primary btn-sm"
                   onClick={() => navigate('/tribe/settings?tribeId=' + tribeId)}

@@ -9,6 +9,7 @@ import BackButton from '../../components/common/BackButton'
 import CreateStepHeader from '../../components/common/CreateStepHeader'
 import { DropdownCaret } from '../../components/common/Dropdown'
 import ConfirmModal from '../../components/common/ConfirmModal'
+import SlotEvictionConfirm from '../../components/card/SlotEvictionConfirm'
 import { TopicSelectorPills } from '../../components/topic/TopicTag'
 import { UserCapabilities } from '../../constants/enums'
 import { TopicTypes } from '../../constants/TopicTypes'
@@ -29,6 +30,8 @@ import MemoryTuningSlider, {
 } from '../../components/common/MemoryTuningSlider'
 import useIsMobile from '../../hooks/useIsMobile'
 import { buildOwnedCardIdSet, normalizeCardId } from '../../utils/cardOwnership'
+import { previewSaveEviction, listAddedCardNames } from '../../utils/cardEviction'
+import { useOwnershipEvictionTarget } from '../../hooks/useOldestOwnedCard'
 import { trackCreateBot } from '../../utils/analytics'
 import MentionEditor from '../../components/content/mention/MentionEditor'
 import { mentionDtosToInputs } from '../../components/content/mention/mentionUtils'
@@ -148,6 +151,8 @@ export default function CreateEditBotPage() {
   })
 
   const [existingCard, setExistingCard] = useState(null)
+  const [slotEviction, setSlotEviction] = useState(null)
+  const ownershipTarget = useOwnershipEvictionTarget(formData.personalityCardConfirmed)
   // Bumped whenever the form is (re)filled, so the bio editor remounts with the new initial content.
   const [bioEditorVersion, setBioEditorVersion] = useState(0)
 
@@ -271,6 +276,7 @@ export default function CreateEditBotPage() {
       queryClient.invalidateQueries({ queryKey: ['actorProfile'] })
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
       useMyEntitiesStore.getState().fetchMyBots()
+      useMyEntitiesStore.getState().fetchMyCards()
 
       setTimeout(() => {
         if (newBotId) {
@@ -439,7 +445,45 @@ export default function CreateEditBotPage() {
       payload.personalityCardImageUrl = null
     }
 
+    // Kart limitleri doluyken kaydetmek, backend'in en eski sahipliği (yeni kart yaratılıyorsa) ve/veya slot için
+    // en eski kilitsiz atamayı otomatik silmesine yol açar; ikisi tek onay penceresinde gösterilir.
+    const plan = previewSaveEviction({
+      ownershipTarget,
+      assignments: isEditMode ? existingBot?.assignedCards : [],
+      limit: isEditMode ? existingBot?.botSettings?.botAssignmentLimit : undefined,
+      editorActorId: actorId,
+      selectedCardIds: ownedSelectedCardIds,
+      lockedCardIds: payload.lockedCardIds,
+      newCardCount: personalityCardConfirmed ? 1 : 0,
+    })
+    // Silinecek sahipliğin kartı aynı kayıtta seçiliyse atama listesinden çıkarılır (backend sahiplik silindikten sonra doğrulayamaz).
+    if (plan.conflict) {
+      payload.assignedCardIds = plan.selectedCardIds
+      payload.lockedCardIds = plan.lockedCardIds
+    }
+    if (plan.ownership || plan.slot) {
+      setSlotEviction({
+        ownership: plan.ownership,
+        ownershipSelected: plan.conflict,
+        eviction: plan.slot,
+        addedCardNames: listAddedCardNames({
+          ownedCards: myCards,
+          assignments: isEditMode ? existingBot?.assignedCards : [],
+          selectedCardIds: plan.selectedCardIds,
+          newCardName: personalityCardConfirmed ? personalityCardName : null,
+        }),
+        payload,
+      })
+      return
+    }
+
     mutation.mutate(payload)
+  }
+
+  const confirmSlotEviction = () => {
+    const pendingPayload = slotEviction?.payload
+    setSlotEviction(null)
+    if (pendingPayload) mutation.mutate(pendingPayload)
   }
 
   const toggleCardId = (cardId) => {
@@ -550,6 +594,10 @@ export default function CreateEditBotPage() {
     (isEditMode || formData.personalityCardConfirmed || (formData.selectedCardIds || []).length > 0) &&
     !isBotLimitReached &&
     !mutation.isPending
+
+  const hasAnyLockedCard =
+    Boolean(formData.personalityCardLocked) ||
+    (formData.lockedCardIds || []).some((id) => (formData.selectedCardIds || []).includes(id))
 
   if (isEditMode && isLoadingExisting) {
     return (
@@ -838,6 +886,7 @@ export default function CreateEditBotPage() {
               <PersonalityCard
                 key={`card-${bioEditorVersion}`}
                 variant="editor"
+                deferOwnershipEviction
                 editorCardName={formData.personalityCardName}
                 editorPrompt={formData.personalityCardPrompt}
                 editorMentions={formData.personalityCardMentionDtos}
@@ -859,12 +908,21 @@ export default function CreateEditBotPage() {
               <p className="form-field-hint">
                 {t('bot.primary_personality_desc')}
               </p>
+              {!hasAnyLockedCard && (
+                <p
+                  className="form-field-hint"
+                  style={{ color: 'var(--color-error)', fontWeight: 500, marginTop: 8 }}
+                >
+                  {t('card.unlocked_eviction_warning')}
+                </p>
+              )}
             </div>
 
             {isEditMode && existingBot?.assignedCards?.length > 0 && (
               <div style={{ marginBottom: 24 }}>
                 <label className="form-section-label" style={{ marginBottom: 12 }}>
-                  {t('bot.current_assigned_cards')}
+                  {t('bot.current_assigned_cards')} ({existingBot.assignedCards.length} /{' '}
+                  {existingBot.botSettings?.botAssignmentLimit} {t('card.slots_label')})
                 </label>
                 <div
                   className="personality-card-slots"
@@ -948,6 +1006,18 @@ export default function CreateEditBotPage() {
               <p className="form-field-hint">
                 {t('bot.additional_personality_cards_desc')}
               </p>
+              {isEditMode &&
+                (existingBot?.assignedCards?.length ?? 0) >= existingBot?.botSettings?.botAssignmentLimit && (
+                  <p className="form-field-hint">{t('card.slots_full_assignment_hint')}</p>
+                )}
+              {!hasAnyLockedCard && (
+                <p
+                  className="form-field-hint"
+                  style={{ color: 'var(--color-error)', fontWeight: 500, marginTop: 8 }}
+                >
+                  {t('card.unlocked_eviction_warning')}
+                </p>
+              )}
             </div>
 
             {!isEditMode && (
@@ -1304,6 +1374,17 @@ export default function CreateEditBotPage() {
           </button>
         </div>
       )}
+      <SlotEvictionConfirm
+        eviction={slotEviction?.eviction}
+        ownership={slotEviction?.ownership}
+        ownershipSelected={slotEviction?.ownershipSelected}
+        newCardName={formData.personalityCardName}
+        addedCardNames={slotEviction?.addedCardNames}
+        confirmText={isEditMode ? undefined : t('card.confirm_create_btn')}
+        onClose={() => setSlotEviction(null)}
+        onConfirm={confirmSlotEviction}
+        isLoading={mutation.isPending}
+      />
       <ConfirmModal
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}

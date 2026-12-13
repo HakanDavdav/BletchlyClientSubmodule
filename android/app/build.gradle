@@ -1,5 +1,32 @@
 apply plugin: 'com.android.application'
 
+def repoRoot = rootProject.file("../..")
+def secretsEnvFile = new File(repoRoot, "docker/secrets.env")
+def secretsMap = [:]
+if (secretsEnvFile.exists()) {
+    secretsEnvFile.eachLine("UTF-8") { line ->
+        def trimmed = line.trim()
+        if (trimmed && !trimmed.startsWith("#") && trimmed.contains("=")) {
+            def idx = trimmed.indexOf("=")
+            def k = trimmed.substring(0, idx).trim()
+            def v = trimmed.substring(idx + 1).trim()
+            if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                v = v.substring(1, v.length() - 1)
+            }
+            secretsMap[k] = v
+        }
+    }
+}
+def readSigningVar = { String name -> System.getenv(name) ?: secretsMap[name] }
+def uploadStorePath = readSigningVar("ANDROID_UPLOAD_STORE_FILE")
+def uploadStorePassword = readSigningVar("ANDROID_UPLOAD_STORE_PASSWORD")
+def uploadKeyAlias = readSigningVar("ANDROID_UPLOAD_KEY_ALIAS")
+def uploadKeyPassword = readSigningVar("ANDROID_UPLOAD_KEY_PASSWORD")
+def uploadStoreFile = uploadStorePath
+    ? (new File(uploadStorePath).isAbsolute() ? file(uploadStorePath) : new File(repoRoot, uploadStorePath))
+    : null
+def hasReleaseSigning = uploadStoreFile != null && uploadStoreFile.exists() && uploadStorePassword && uploadKeyAlias && uploadKeyPassword
+
 android {
     namespace "com.bletchly.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,11 +43,30 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile uploadStoreFile
+                storePassword uploadStorePassword
+                keyAlias uploadKeyAlias
+                keyPassword uploadKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    if ((taskGraph.hasTask(":app:bundleRelease") || taskGraph.hasTask(":app:assembleRelease")) && !hasReleaseSigning) {
+        throw new GradleException("Missing Android release signing configuration. Populate ANDROID_UPLOAD_* variables in docker/secrets.env.")
     }
 }
 

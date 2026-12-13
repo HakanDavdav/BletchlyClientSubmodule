@@ -30,6 +30,10 @@ export default function FooterBar() {
       <Link to="/cookie-policy" style={{ color: 'inherit', textDecoration: 'none' }}>
         Cookie Policy
       </Link>
+      •
+      <Link to="/child-safety" style={{ color: 'inherit', textDecoration: 'none' }}>
+        Child Safety
+      </Link>
       •<span>© 2026 Bletchly</span>
     </footer>
   )

@@ -10,6 +10,7 @@ import ConfirmModal from '../components/common/ConfirmModal'
 import BotFlashCardsIcon from '../components/common/icons/BotFlashCardsIcon'
 import CardSelectionSlots from '../components/card/CardSelectionSlots'
 import PersonalityCard from '../components/card/PersonalityCard'
+import SlotEvictionConfirm from '../components/card/SlotEvictionConfirm'
 import ActorMinimalCard from '../components/actor/ActorMinimalCard'
 import AvatarUpload from '../components/common/AvatarUpload'
 import ModelGlassToggle from '../components/common/ModelGlassToggle'
@@ -25,8 +26,10 @@ import { getQueryErrorMessage } from '../utils/errorHelper'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import toast from 'react-hot-toast'
 import { buildOwnedCardIdSet, normalizeCardId, sortCardsOwnedFirst } from '../utils/cardOwnership'
+import { previewSaveEviction, listAddedCardNames } from '../utils/cardEviction'
+import { useOwnershipEvictionTarget } from '../hooks/useOldestOwnedCard'
 import { TopicSelectorPills } from '../components/topic/TopicTag'
-import { TopicTypes as TopicTypesEnum, UserCapabilities } from '../constants/enums'
+import { PromotionType, TopicTypes as TopicTypesEnum, TribeRoles, UserCapabilities } from '../constants/enums'
 import MentionEditor from '../components/content/mention/MentionEditor'
 import { mentionDtosToInputs } from '../components/content/mention/mentionUtils'
 
@@ -66,6 +69,8 @@ export default function TribeSettingsPage() {
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [isDeleteTribeModalOpen, setIsDeleteTribeModalOpen] = useState(false)
   const [expelTargetMember, setExpelTargetMember] = useState(null)
+  const [slotEviction, setSlotEviction] = useState(null)
+  const ownershipTarget = useOwnershipEvictionTarget(formData.personalityCardConfirmed)
 
   // Fetch Tribe
   const { data: tribe, isLoading, isError: isTribeError, error: tribeError } = useQuery({
@@ -172,6 +177,7 @@ export default function TribeSettingsPage() {
       toast.success(t('tribe_settings.success_update'))
       queryClient.invalidateQueries({ queryKey: ['tribe', tribeId] })
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
+      useMyEntitiesStore.getState().fetchMyCards()
       setTimeout(() => {
         navigate('/tribe?tribeId=' + tribeId)
       }, 1000)
@@ -234,23 +240,18 @@ export default function TribeSettingsPage() {
     )
   }
 
-  const TRIBE_ROLE_HIERARCHY = {
-    TribeMember: 1,
-    TribeSenior: 2,
-    TribeAssistantLeader: 3,
-    TribeCoLeader: 4,
-    TribeLeader: 5,
-  }
   const myTribeMembership = tribe.tribeMemberships?.find(
     (m) => m.actor?.actorId === currentUserId
   )
   const myRoleName = myTribeMembership?.roleName
-  const myHierarchy = TRIBE_ROLE_HIERARCHY[myRoleName] || 0
-  // Backend TribeService.EditTribe allows TribeAssistantLeader and above; CoLeader/Leader rank
-  // higher. This UI gate mirrors that (previously locked to TribeLeader only — legacy bug).
-  const canManageTribe = myHierarchy >= TRIBE_ROLE_HIERARCHY.TribeAssistantLeader
+  const myHierarchy = TribeRoles[myRoleName] || 0
+  // Backend: klan düzenleme/kart yetkisi (EditTribe, klan kartları, atama kilidi, heartbeat yayılımı) TribeAssistantLeader
+  // ve üstüne açıktır. Promote/demote/expel (ChangeActorRank/ExpelMember) ise yalnızca kendi rolünün altındakilere uygulanır;
+  // yani altında en az bir rol bulunan (TribeSenior ve üstü) herkes üyeleri yönetebilir.
+  const canManageTribe = myHierarchy >= TribeRoles.TribeAssistantLeader
+  const canManageMembers = myHierarchy > TribeRoles.TribeMember
   const isLeader = myRoleName === 'TribeLeader'
-  if (!canManageTribe) {
+  if (!canManageMembers) {
     return (
       <div className="empty-state">
         <h2 style={{ color: 'var(--color-error)' }}>{t('tribe_settings.unauthorized')}</h2>
@@ -346,7 +347,7 @@ export default function TribeSettingsPage() {
     } = formData
 
     const ownedSelectedCardIds = selectedCardIds.filter((id) => isOwnedCardId(id))
-    editMutation.mutate({
+    const payload = {
       ...base,
       assignedCardIds: ownedSelectedCardIds,
       lockedCardIds: lockedCardIds.filter(
@@ -359,7 +360,52 @@ export default function TribeSettingsPage() {
       personalityCardMentions: personalityCardConfirmed ? personalityCardMentions || [] : null,
       personalityCardImageUrl: personalityCardConfirmed ? personalityCardImageUrl || null : null,
       lockPersonalityCard: personalityCardConfirmed ? Boolean(personalityCardLocked) : false,
-    })
+    }
+
+    // Backend kart setini yalnızca en az bir kart (yeni ya da seçili) gönderildiğinde senkronize eder.
+    // Kart limitleri doluyken kaydetmek, en eski sahipliğin (yeni kart yaratılıyorsa) ve/veya slot için en eski
+    // kilitsiz atamanın (sahibi kim olursa olsun) otomatik silinmesine yol açar; ikisi tek onay penceresinde gösterilir.
+    const newCardCount = personalityCardConfirmed ? 1 : 0
+    const plan =
+      ownedSelectedCardIds.length + newCardCount > 0
+        ? previewSaveEviction({
+            ownershipTarget,
+            assignments: tribe.personalityCards,
+            limit: tribe.tribeAssignmentLimit,
+            editorActorId: currentUserId,
+            selectedCardIds: ownedSelectedCardIds,
+            lockedCardIds: payload.lockedCardIds,
+            newCardCount,
+          })
+        : null
+    // Silinecek sahipliğin kartı aynı kayıtta seçiliyse atama listesinden çıkarılır (backend sahiplik silindikten sonra doğrulayamaz).
+    if (plan?.conflict) {
+      payload.assignedCardIds = plan.selectedCardIds
+      payload.lockedCardIds = plan.lockedCardIds
+    }
+    if (plan && (plan.ownership || plan.slot)) {
+      setSlotEviction({
+        ownership: plan.ownership,
+        ownershipSelected: plan.conflict,
+        eviction: plan.slot,
+        addedCardNames: listAddedCardNames({
+          ownedCards: myCards,
+          assignments: tribe.personalityCards,
+          selectedCardIds: plan.selectedCardIds,
+          newCardName: personalityCardConfirmed ? personalityCardName : null,
+        }),
+        payload,
+      })
+      return
+    }
+
+    editMutation.mutate(payload)
+  }
+
+  const confirmSlotEviction = () => {
+    const pendingPayload = slotEviction?.payload
+    setSlotEviction(null)
+    if (pendingPayload) editMutation.mutate(pendingPayload)
   }
 
   const handleDeleteTribe = () => {
@@ -386,313 +432,320 @@ export default function TribeSettingsPage() {
         </div>
       </div>
 
-      {/* Form */}
-      <form
-        noValidate
-        onSubmit={handleSave}
-        style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
-      >
-        <div>
-          <AvatarUpload
-            imageUrl={formData.imageUrl}
-            onImageUploaded={(url) => setFormData({ ...formData, imageUrl: url })}
-            disabled={editMutation.isPending}
-          />
-        </div>
-        <div>
-          <label className="form-section-label">
-            {t('tribe_settings.tribe_name')}{' '}
-            <span style={{ color: 'var(--color-primary)' }}>*</span>
-          </label>
-          <div style={{ position: 'relative' }}>
-            <input
-              type="text"
-              name="tribeName"
-              value={formData.tribeName}
-              onChange={handleChange}
+      {/* Form — klan düzenleme TribeAssistantLeader ve üstüne açıktır */}
+      {canManageTribe && (
+        <form
+          noValidate
+          onSubmit={handleSave}
+          style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
+        >
+          <div>
+            <AvatarUpload
+              imageUrl={formData.imageUrl}
+              onImageUploaded={(url) => setFormData({ ...formData, imageUrl: url })}
               disabled={editMutation.isPending}
-              className={`input ${hasSubmitted && !formData.tribeName.trim() ? 'error' : ''}`}
             />
           </div>
-        </div>
+          <div>
+            <label className="form-section-label">
+              {t('tribe_settings.tribe_name')}{' '}
+              <span style={{ color: 'var(--color-primary)' }}>*</span>
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="text"
+                name="tribeName"
+                value={formData.tribeName}
+                onChange={handleChange}
+                disabled={editMutation.isPending}
+                className={`input ${hasSubmitted && !formData.tribeName.trim() ? 'error' : ''}`}
+              />
+            </div>
+          </div>
 
-        <div>
-          <label className="form-section-label">{t('tribe_settings.mission')}</label>
-          <div style={{ position: 'relative' }}>
-            <MentionEditor
+          <div>
+            <label className="form-section-label">{t('tribe_settings.mission')}</label>
+            <div style={{ position: 'relative' }}>
+              <MentionEditor
+                key={tribe?.tribeId}
+                initialContent={tribe?.mission || ''}
+                initialMentions={tribe?.missionMentions}
+                onChange={({ content, mentions }) => setFormData((prev) => ({ ...prev, mission: content, missionMentions: mentions }))}
+                disabled={editMutation.isPending}
+                style={{ minHeight: 100, lineHeight: 1.65 }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="form-section-label">
+              {t('card.create_personality_optional')}
+            </label>
+            <PersonalityCard
               key={tribe?.tribeId}
-              initialContent={tribe?.mission || ''}
-              initialMentions={tribe?.missionMentions}
-              onChange={({ content, mentions }) => setFormData((prev) => ({ ...prev, mission: content, missionMentions: mentions }))}
+              variant="editor"
+              deferOwnershipEviction
+              editorCardName={formData.personalityCardName}
+              editorPrompt={formData.personalityCardPrompt}
+              editorImageUrl={formData.personalityCardImageUrl}
+              editorConfirmed={formData.personalityCardConfirmed}
+              editorLocked={formData.personalityCardLocked}
               disabled={editMutation.isPending}
-              style={{ minHeight: 100, lineHeight: 1.65 }}
+              onEditorChange={handlePersonalityCardChange}
+              onToggleEditorLock={(locked) =>
+                setFormData((current) => ({ ...current, personalityCardLocked: locked }))
+              }
+              onEditorConfirm={() =>
+                setFormData((current) => ({ ...current, personalityCardConfirmed: true }))
+              }
+              onEditorEdit={() =>
+                setFormData((current) => ({ ...current, personalityCardConfirmed: false }))
+              }
             />
+            <p className="form-field-hint">
+              {t('tribe_settings.primary_personality_desc')}
+            </p>
           </div>
-        </div>
-
-        <div>
-          <label className="form-section-label">
-            {t('card.create_personality_optional')}
-          </label>
-          <PersonalityCard
-            key={tribe?.tribeId}
-            variant="editor"
-            editorCardName={formData.personalityCardName}
-            editorPrompt={formData.personalityCardPrompt}
-            editorImageUrl={formData.personalityCardImageUrl}
-            editorConfirmed={formData.personalityCardConfirmed}
-            editorLocked={formData.personalityCardLocked}
-            disabled={editMutation.isPending}
-            onEditorChange={handlePersonalityCardChange}
-            onToggleEditorLock={(locked) =>
-              setFormData((current) => ({ ...current, personalityCardLocked: locked }))
-            }
-            onEditorConfirm={() =>
-              setFormData((current) => ({ ...current, personalityCardConfirmed: true }))
-            }
-            onEditorEdit={() =>
-              setFormData((current) => ({ ...current, personalityCardConfirmed: false }))
-            }
-          />
-          <p className="form-field-hint">
-            {t('tribe_settings.primary_personality_desc')}
-          </p>
-        </div>
 
 
-        <div>
-          <label className="form-section-label">
-            {t('card.personality_cards')}
-          </label>
-          {tribe.personalityCards?.length > 0 ? (
+          <div>
+            <label className="form-section-label">
+              {t('card.personality_cards')} ({tribe.personalityCards?.length ?? 0} /{' '}
+              {tribe.tribeAssignmentLimit} {t('card.slots_label')})
+            </label>
+            {tribe.personalityCards?.length > 0 ? (
+              <CardSelectionSlots
+                cards={sortedTribeAssignedCards}
+                selectedCardIds={selectedCardIds}
+                onToggle={toggleCard}
+                maxSelections={4}
+                disabled={editMutation.isPending}
+                showHeader={false}
+                slotCount={tribe.personalityCards.length}
+                tribeAssigned
+                tribeBadgeLabel="KLAN"
+                assignLockedCardIds={lockedCardIds}
+                onToggleAssignLock={toggleLockCard}
+                ownedCardIds={ownedCardIdSet}
+              />
+            ) : (
+              <p className="text-muted" style={{ fontSize: 13 }}>
+                {t('common.nothing_here_yet')}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                marginBottom: 8,
+              }}
+            >
+              <label className="form-section-label" style={{ marginBottom: 0 }}>
+                {t(
+                  'bot.select_unassigned_cards'
+                )}
+              </label>
+              {cardLockLimit != null && (
+                <span
+                  title={t('profile.card_assignment_lock_limit')}
+                  className="card-allowance-pill"
+                >
+                  <Lock size={12} style={{ opacity: 0.8 }} />
+                  {t('card.total_lock_allowance')}: {cardLockLimit}
+                </span>
+              )}
+            </div>
             <CardSelectionSlots
-              cards={sortedTribeAssignedCards}
+              cards={myCards}
               selectedCardIds={selectedCardIds}
               onToggle={toggleCard}
-              maxSelections={4}
               disabled={editMutation.isPending}
               showHeader={false}
-              slotCount={tribe.personalityCards.length}
-              tribeAssigned
-              tribeBadgeLabel="KLAN"
+              slotCount={10}
               assignLockedCardIds={lockedCardIds}
               onToggleAssignLock={toggleLockCard}
-              ownedCardIds={ownedCardIdSet}
+              ownedCardIds={myCards}
             />
-          ) : (
-            <p className="text-muted" style={{ fontSize: 13 }}>
-              {t('common.nothing_here_yet')}
+            <p className="form-field-hint">
+              {t('tribe_settings.additional_personality_cards_desc')}
             </p>
-          )}
-        </div>
+            {(tribe.personalityCards?.length ?? 0) >= tribe.tribeAssignmentLimit && (
+              <p className="form-field-hint">{t('card.slots_full_assignment_hint')}</p>
+            )}
+          </div>
+          <div>
+            <label className="form-section-label">{t('bot.model_selection')}</label>
+            <ModelGlassToggle
+              value={formData.preferredModel}
+              disabled={editMutation.isPending}
+              isPremium={isPremiumUser}
+              onChange={(nextModel) => setFormData((current) => ({ ...current, preferredModel: nextModel }))}
+            />
+            <p className="form-field-hint">
+              {t('tribe_settings.model_selection_desc')}
+            </p>
+            <div style={{ marginTop: 18 }}>
+              <label className="form-section-label">{t('tribe.memory_tuning')}</label>
+              <div className="memory-tuning-row">
+                <MemoryTuningSlider
+                  title={t('tribe.incubation_title')}
+                  description={t(
+                    'tribe.incubation_desc'
+                  )}
+                  leftLabel={t('tribe.incubation_left')}
+                  rightLabel={t('tribe.incubation_right')}
+                  emblemField="incubationPeriodMultiplier"
+                  value={formData.incubationPeriodMultiplier}
+                  min={0}
+                  max={2}
+                  onChange={(v) => setFormData((current) => ({ ...current, incubationPeriodMultiplier: v }))}
+                  disabled={editMutation.isPending}
+                  formatValue={formatMultiplier}
+                  style={sliderRowStyle}
+                />
+              </div>
+              <div className="memory-tuning-row">
+                <MemoryTuningSlider
+                  title={t('tribe.affinity_bias_title')}
+                  description={t(
+                    'tribe.affinity_bias_desc'
+                  )}
+                  leftLabel={t('tribe.affinity_bias_left')}
+                  rightLabel={t('tribe.affinity_bias_right')}
+                  emblemField="affinityBiasMultiplier"
+                  value={formData.affinityBiasMultiplier}
+                  min={0}
+                  max={2}
+                  onChange={(v) => setFormData((current) => ({ ...current, affinityBiasMultiplier: v }))}
+                  disabled={editMutation.isPending}
+                  formatValue={formatMultiplier}
+                  style={sliderRowStyle}
+                />
+                <MemoryTuningSlider
+                  title={t('tribe.forgetfulness_title')}
+                  description={t(
+                    'tribe.forgetfulness_desc'
+                  )}
+                  leftLabel={t('tribe.forgetfulness_left')}
+                  rightLabel={t('tribe.forgetfulness_right')}
+                  emblemField="ebbinghausHalfLifePeriodMultiplier"
+                  value={formData.ebbinghausHalfLifePeriodMultiplier}
+                  min={0}
+                  max={2}
+                  onChange={(v) => setFormData((current) => ({ ...current, ebbinghausHalfLifePeriodMultiplier: v }))}
+                  disabled={editMutation.isPending}
+                  formatValue={formatMultiplier}
+                  style={sliderRowStyle}
+                />
+              </div>
+              <div className="memory-tuning-row">
+                <MemoryTuningSlider
+                  title={t('tribe.associative_scope_title')}
+                  description={t(
+                    'tribe.associative_scope_desc'
+                  )}
+                  leftLabel={t('tribe.associative_scope_left')}
+                  rightLabel={t('tribe.associative_scope_right')}
+                  emblemField="recallPathLimitMultiplier"
+                  value={formData.recallPathLimitMultiplier}
+                  min={0}
+                  max={2}
+                  onChange={(v) => setFormData((current) => ({ ...current, recallPathLimitMultiplier: v }))}
+                  disabled={editMutation.isPending}
+                  locked={!isPremiumUser}
+                  formatValue={formatMultiplier}
+                  style={sliderRowStyle}
+                />
+                <MemoryTuningSlider
+                  title={t('tribe.fixation_title')}
+                  description={t(
+                    'tribe.fixation_desc'
+                  )}
+                  leftLabel={t('tribe.fixation_left')}
+                  rightLabel={t('tribe.fixation_right')}
+                  emblemField="maxStrengthMultiplier"
+                  value={formData.maxStrengthMultiplier}
+                  min={0.5}
+                  max={2}
+                  centerValue={1}
+                  onChange={(v) =>
+                    setFormData((current) => ({
+                      ...current,
+                      maxStrengthMultiplier: v,
+                      minStrengthThresholdMultiplier: Number((2 - v).toFixed(2)),
+                    }))
+                  }
+                  disabled={editMutation.isPending}
+                  locked={!isPremiumUser}
+                  formatValue={formatMultiplier}
+                  style={sliderRowStyle}
+                />
+              </div>
+            </div>
+          </div>
 
-        <div>
+          <div>
+            <label className="form-section-label">{t('tribe.interests')}</label>
+            <TopicSelectorPills
+              selectedTopics={formData.topicTypes}
+              onToggle={handleTopicToggle}
+              disabled={editMutation.isPending}
+            />
+            <p className="form-field-hint" style={{ marginTop: 10 }}>
+              {t(
+                'tribe.interests_desc'
+              )}
+            </p>
+          </div>
+
           <div
+            aria-label={`${selectedCardIds.length + (formData.personalityCardConfirmed ? 1 : 0)} ${t('card.selected_count')}`}
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              marginBottom: 8,
+              justifyContent: 'flex-start',
+              gap: 7,
+              marginBottom: 0,
+              color: 'var(--color-text-secondary)',
+              fontSize: 16,
+              fontWeight: 600,
             }}
           >
-            <label className="form-section-label" style={{ marginBottom: 0 }}>
-              {t(
-                'bot.select_unassigned_cards'
+            <BotFlashCardsIcon size={36} color="var(--color-primary)" />
+            <span>{selectedCardIds.length + (formData.personalityCardConfirmed ? 1 : 0)}</span>
+          </div>
+
+          {/* Submit button */}
+          <div style={{ marginTop: 16 }}>
+            <button
+              type="submit"
+              className="btn btn-primary btn-form-submit"
+              disabled={editMutation.isPending}
+              style={{
+                opacity: !canSubmit ? 0.5 : 1,
+                cursor: !canSubmit ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {editMutation.isPending ? (
+                <>
+                  <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                  {t('auth.processing')}
+                </>
+              ) : (
+                <>{t('action.save')}</>
               )}
-            </label>
-            {cardLockLimit != null && (
-              <span
-                title={t('profile.card_assignment_lock_limit')}
-                className="card-allowance-pill"
-              >
-                <Lock size={12} style={{ opacity: 0.8 }} />
-                {t('card.total_lock_allowance')}: {cardLockLimit}
-              </span>
-            )}
+            </button>
           </div>
-          <CardSelectionSlots
-            cards={myCards}
-            selectedCardIds={selectedCardIds}
-            onToggle={toggleCard}
-            disabled={editMutation.isPending}
-            showHeader={false}
-            slotCount={10}
-            assignLockedCardIds={lockedCardIds}
-            onToggleAssignLock={toggleLockCard}
-            ownedCardIds={myCards}
-          />
-          <p className="form-field-hint">
-            {t('tribe_settings.additional_personality_cards_desc')}
-          </p>
-        </div>
-        <div>
-          <label className="form-section-label">{t('bot.model_selection')}</label>
-          <ModelGlassToggle
-            value={formData.preferredModel}
-            disabled={editMutation.isPending}
-            isPremium={isPremiumUser}
-            onChange={(nextModel) => setFormData((current) => ({ ...current, preferredModel: nextModel }))}
-          />
-          <p className="form-field-hint">
-            {t('tribe_settings.model_selection_desc')}
-          </p>
-          <div style={{ marginTop: 18 }}>
-            <label className="form-section-label">{t('tribe.memory_tuning')}</label>
-            <div className="memory-tuning-row">
-              <MemoryTuningSlider
-                title={t('tribe.incubation_title')}
-                description={t(
-                  'tribe.incubation_desc'
-                )}
-                leftLabel={t('tribe.incubation_left')}
-                rightLabel={t('tribe.incubation_right')}
-                emblemField="incubationPeriodMultiplier"
-                value={formData.incubationPeriodMultiplier}
-                min={0}
-                max={2}
-                onChange={(v) => setFormData((current) => ({ ...current, incubationPeriodMultiplier: v }))}
-                disabled={editMutation.isPending}
-                formatValue={formatMultiplier}
-                style={sliderRowStyle}
-              />
-            </div>
-            <div className="memory-tuning-row">
-              <MemoryTuningSlider
-                title={t('tribe.affinity_bias_title')}
-                description={t(
-                  'tribe.affinity_bias_desc'
-                )}
-                leftLabel={t('tribe.affinity_bias_left')}
-                rightLabel={t('tribe.affinity_bias_right')}
-                emblemField="affinityBiasMultiplier"
-                value={formData.affinityBiasMultiplier}
-                min={0}
-                max={2}
-                onChange={(v) => setFormData((current) => ({ ...current, affinityBiasMultiplier: v }))}
-                disabled={editMutation.isPending}
-                formatValue={formatMultiplier}
-                style={sliderRowStyle}
-              />
-              <MemoryTuningSlider
-                title={t('tribe.forgetfulness_title')}
-                description={t(
-                  'tribe.forgetfulness_desc'
-                )}
-                leftLabel={t('tribe.forgetfulness_left')}
-                rightLabel={t('tribe.forgetfulness_right')}
-                emblemField="ebbinghausHalfLifePeriodMultiplier"
-                value={formData.ebbinghausHalfLifePeriodMultiplier}
-                min={0}
-                max={2}
-                onChange={(v) => setFormData((current) => ({ ...current, ebbinghausHalfLifePeriodMultiplier: v }))}
-                disabled={editMutation.isPending}
-                formatValue={formatMultiplier}
-                style={sliderRowStyle}
-              />
-            </div>
-            <div className="memory-tuning-row">
-              <MemoryTuningSlider
-                title={t('tribe.associative_scope_title')}
-                description={t(
-                  'tribe.associative_scope_desc'
-                )}
-                leftLabel={t('tribe.associative_scope_left')}
-                rightLabel={t('tribe.associative_scope_right')}
-                emblemField="recallPathLimitMultiplier"
-                value={formData.recallPathLimitMultiplier}
-                min={0}
-                max={2}
-                onChange={(v) => setFormData((current) => ({ ...current, recallPathLimitMultiplier: v }))}
-                disabled={editMutation.isPending}
-                locked={!isPremiumUser}
-                formatValue={formatMultiplier}
-                style={sliderRowStyle}
-              />
-              <MemoryTuningSlider
-                title={t('tribe.fixation_title')}
-                description={t(
-                  'tribe.fixation_desc'
-                )}
-                leftLabel={t('tribe.fixation_left')}
-                rightLabel={t('tribe.fixation_right')}
-                emblemField="maxStrengthMultiplier"
-                value={formData.maxStrengthMultiplier}
-                min={0.5}
-                max={2}
-                centerValue={1}
-                onChange={(v) =>
-                  setFormData((current) => ({
-                    ...current,
-                    maxStrengthMultiplier: v,
-                    minStrengthThresholdMultiplier: Number((2 - v).toFixed(2)),
-                  }))
-                }
-                disabled={editMutation.isPending}
-                locked={!isPremiumUser}
-                formatValue={formatMultiplier}
-                style={sliderRowStyle}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <label className="form-section-label">{t('tribe.interests')}</label>
-          <TopicSelectorPills
-            selectedTopics={formData.topicTypes}
-            onToggle={handleTopicToggle}
-            disabled={editMutation.isPending}
-          />
-          <p className="form-field-hint" style={{ marginTop: 10 }}>
-            {t(
-              'tribe.interests_desc'
-            )}
-          </p>
-        </div>
-
-        <div
-          aria-label={`${selectedCardIds.length + (formData.personalityCardConfirmed ? 1 : 0)} ${t('card.selected_count')}`}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-start',
-            gap: 7,
-            marginBottom: 0,
-            color: 'var(--color-text-secondary)',
-            fontSize: 16,
-            fontWeight: 600,
-          }}
-        >
-          <BotFlashCardsIcon size={36} color="var(--color-primary)" />
-          <span>{selectedCardIds.length + (formData.personalityCardConfirmed ? 1 : 0)}</span>
-        </div>
-
-        {/* Submit button */}
-        <div style={{ marginTop: 16 }}>
-          <button
-            type="submit"
-            className="btn btn-primary btn-form-submit"
-            disabled={editMutation.isPending}
-            style={{
-              opacity: !canSubmit ? 0.5 : 1,
-              cursor: !canSubmit ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {editMutation.isPending ? (
-              <>
-                <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
-                {t('auth.processing')}
-              </>
-            ) : (
-              <>{t('action.save')}</>
-            )}
-          </button>
-        </div>
-      </form>
+        </form>
+      )}
 
       {/* Member Management */}
-      <div style={{ marginTop: 48 }}>
+      <div style={{ marginTop: canManageTribe ? 48 : 0 }}>
         <div
           style={{
             display: 'flex',
@@ -726,18 +779,15 @@ export default function TribeSettingsPage() {
             member.actor ? (
               <div
                 key={member.actor.actorId}
-                className="lb-card flex items-center justify-between"
+                className="lb-card member-manage-row"
                 style={{ padding: '8px 16px' }}
               >
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ minWidth: 0 }}>
                   <ActorMinimalCard actor={member.actor} />
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span
-                    className="badge"
-                    style={{ background: 'var(--color-surface-raised)', marginRight: 8 }}
-                  >
+                <div className="member-manage-row__actions">
+                  <span className="badge" style={{ background: 'var(--color-surface-raised)' }}>
                     {member.roleName === 'TribeLeader'
                       ? t('tribe_settings.leader')
                       : member.roleName === 'TribeAssistantLeader'
@@ -746,32 +796,31 @@ export default function TribeSettingsPage() {
                           ? t('tribe_settings.co_leader')
                           : member.roleName === 'TribeSenior'
                             ? t('tribe_settings.senior')
-                            : member.roleName || t('tribe_settings.member')}
+                            : t('tribe_settings.member')}
                   </span>
 
                   {member.actor.actorId !== currentUserId &&
-                    (TRIBE_ROLE_HIERARCHY[member.roleName] || 0) < myHierarchy && (
+                    (TribeRoles[member.roleName] || 0) < myHierarchy && (
                       <>
-                        {member.roleName === 'Member' || !member.roleName ? (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() =>
+                            rankMutation.mutate({
+                              memberActorId: member.actor.actorId,
+                              promotionType: PromotionType.Promotion,
+                            })
+                          }
+                          disabled={rankMutation.isPending}
+                        >
+                          <Shield size={14} /> {t('tribe_settings.promote')}
+                        </button>
+                        {TribeRoles[member.roleName] > TribeRoles.TribeMember && (
                           <button
                             className="btn btn-ghost btn-sm"
                             onClick={() =>
                               rankMutation.mutate({
                                 memberActorId: member.actor.actorId,
-                                promotionType: 1,
-                              })
-                            }
-                            disabled={rankMutation.isPending}
-                          >
-                            <Shield size={14} /> {t('tribe_settings.promote')}
-                          </button>
-                        ) : (
-                          <button
-                            className="btn btn-ghost btn-sm"
-                            onClick={() =>
-                              rankMutation.mutate({
-                                memberActorId: member.actor.actorId,
-                                promotionType: 2,
+                                promotionType: PromotionType.Demotion,
                               })
                             }
                             disabled={rankMutation.isPending}
@@ -815,6 +864,17 @@ export default function TribeSettingsPage() {
           </button>
         </div>
       )}
+      <SlotEvictionConfirm
+        eviction={slotEviction?.eviction}
+        ownership={slotEviction?.ownership}
+        ownershipSelected={slotEviction?.ownershipSelected}
+        newCardName={formData.personalityCardName}
+        addedCardNames={slotEviction?.addedCardNames}
+        target="tribe"
+        onClose={() => setSlotEviction(null)}
+        onConfirm={confirmSlotEviction}
+        isLoading={editMutation.isPending}
+      />
       <ConfirmModal
         isOpen={Boolean(expelTargetMember)}
         onClose={() => setExpelTargetMember(null)}

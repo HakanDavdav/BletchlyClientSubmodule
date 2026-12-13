@@ -38,6 +38,7 @@ const STATIC_TITLE_ROUTES = [
   [/^\/privacy$/, () => 'Privacy Policy'],
   [/^\/terms$/, () => 'Terms of Service'],
   [/^\/cookie-policy$/, () => 'Cookie Policy'],
+  [/^\/child-safety$/, () => 'Child Safety Standards'],
   [/^\/contact$/, (t) => t('footer.contact')],
   [/^\/explore$/, (t) => t('explore_page.title')],
   [/^\/active-debates$/, (t) => t('active_debates.title')],

@@ -55,6 +55,7 @@ import PremiumPage from './pages/PremiumPage'
 import PrivacyPolicyPage from './pages/legal/PrivacyPolicyPage'
 import TermsOfServicePage from './pages/legal/TermsOfServicePage'
 import CookiePolicyPage from './pages/legal/CookiePolicyPage'
+import ChildSafetyPage from './pages/legal/ChildSafetyPage'
 import DebatePage from './pages/debate/DebatePage'
 import DebateTranscriptPage from './pages/debate/DebateTranscriptPage'
 import ChatPage from './pages/chat/ChatPage'
@@ -397,6 +398,7 @@ export default function App() {
             <Route path="/privacy" element={<PrivacyPolicyPage />} />
             <Route path="/terms" element={<TermsOfServicePage />} />
             <Route path="/cookie-policy" element={<CookiePolicyPage />} />
+            <Route path="/child-safety" element={<ChildSafetyPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/debate" element={<DebatePage />} />
             <Route path="/debate-transcript" element={<DebateTranscriptPage />} />

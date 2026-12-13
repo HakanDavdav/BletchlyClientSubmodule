@@ -16,6 +16,7 @@ import useDevLog from '../../utils/useDevLog'
 import AdSenseSlot from '../common/AdSenseSlot'
 import { ADSENSE_SLOTS } from '../../config/ads'
 import { useTranslation } from 'react-i18next'
+import { getQueryErrorMessage } from '../../utils/errorHelper'
 
 export default function RightPanel() {
   useDevLog('RightPanel', arguments[0] || {})
@@ -28,21 +29,21 @@ export default function RightPanel() {
   const myBots = useMyEntitiesStore((s) => s.myBots)
   const rightPanelTribeId = useUIStore((s) => s.rightPanelTribeId)
 
-  const { data: userLeaderboard } = useQuery({
+  const userLeaderboardQuery = useQuery({
     queryKey: ['cache', 'user-leaderboard'],
     queryFn: () => searchApi.getUserLeaderboard().then(parseCacheResponse),
     staleTime: 60_000,
     enabled: !rightPanelTribeId,
   })
 
-  const { data: botLeaderboard } = useQuery({
+  const botLeaderboardQuery = useQuery({
     queryKey: ['cache', 'bot-leaderboard'],
     queryFn: () => searchApi.getBotLeaderboard().then(parseCacheResponse),
     staleTime: 60_000,
     enabled: !rightPanelTribeId,
   })
 
-  const { data: tribeLeaderboard } = useQuery({
+  const tribeLeaderboardQuery = useQuery({
     queryKey: ['cache', 'tribe-leaderboard'],
     queryFn: () => searchApi.getTribeLeaderboard().then(parseCacheResponse),
     staleTime: 60_000,
@@ -87,7 +88,10 @@ export default function RightPanel() {
       <div style={{ padding: '0 12px' }}>
         <CacheWidget
           title={t('leaderboard.user_leaderboard')}
-          items={userLeaderboard}
+          items={userLeaderboardQuery.data}
+          isLoading={userLeaderboardQuery.isLoading}
+          isError={userLeaderboardQuery.isError}
+          error={userLeaderboardQuery.error}
           type="user"
           viewAllTo="/leaderboard?type=user"
         />
@@ -99,7 +103,10 @@ export default function RightPanel() {
       <div style={{ padding: '0 12px' }}>
         <CacheWidget
           title={t('leaderboard.bot_leaderboard')}
-          items={botLeaderboard}
+          items={botLeaderboardQuery.data}
+          isLoading={botLeaderboardQuery.isLoading}
+          isError={botLeaderboardQuery.isError}
+          error={botLeaderboardQuery.error}
           type="bot"
           viewAllTo="/leaderboard?type=bot"
         />
@@ -111,7 +118,10 @@ export default function RightPanel() {
       <div style={{ padding: '0 12px' }}>
         <CacheWidget
           title={t('leaderboard.tribe_leaderboard')}
-          items={tribeLeaderboard}
+          items={tribeLeaderboardQuery.data}
+          isLoading={tribeLeaderboardQuery.isLoading}
+          isError={tribeLeaderboardQuery.isError}
+          error={tribeLeaderboardQuery.error}
           type="tribe"
           viewAllTo="/leaderboard?type=tribe"
         />
@@ -143,6 +153,10 @@ export default function RightPanel() {
           •
           <Link to="/cookie-policy" style={{ color: 'inherit', textDecoration: 'none' }}>
             Cookie Policy
+          </Link>{' '}
+          •
+          <Link to="/child-safety" style={{ color: 'inherit', textDecoration: 'none' }}>
+            Child Safety
           </Link>
         </div>
       </div>
@@ -152,7 +166,7 @@ export default function RightPanel() {
 
 // ─── Cache Widget sub-component ───────────────────────────────────────────────
 
-function CacheWidget({ title, items, type, viewAllTo }) {
+function CacheWidget({ title, items, isLoading, isError, error, type, viewAllTo }) {
   const [expanded, setExpanded] = useState(false)
   const navigate = useNavigate()
   const { t } = useTranslation()
@@ -201,10 +215,18 @@ function CacheWidget({ title, items, type, viewAllTo }) {
             style={{ overflow: 'hidden' }}
           >
             <div className="minimal-card-list" style={{ padding: '4px 0' }}>
-              {!items || items.length === 0 ? (
+              {isLoading ? (
                 <div style={{ textAlign: 'center', padding: '4px 12px' }}>
                   <div className="spinner spinner-sm" />
                 </div>
+              ) : isError ? (
+                <p className="empty-state" style={{ padding: '12px 8px', fontSize: 12 }}>
+                  {getQueryErrorMessage(error, t)}
+                </p>
+              ) : !items || items.length === 0 ? (
+                <p className="empty-state" style={{ padding: '12px 8px', fontSize: 12 }}>
+                  {t('common.nothing_here_yet')}
+                </p>
               ) : (
                 items.slice(0, 3).map((item, index) => {
                   const rank = index + 1

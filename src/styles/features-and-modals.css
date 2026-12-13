@@ -1880,9 +1880,9 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(8, 10, 14, 0.56);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(8, 10, 14, 0.78);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
   cursor: zoom-out;
 }
 
@@ -1970,6 +1970,285 @@ textarea {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* ─── Card Eviction Modal (silinecek kart önizlemesi) ───────────────── */
+/* Sabit koyu blur zemini üzerinde (image-lightbox ile aynı) okunur kalması için metinler açık renkli,
+   uyarı satırları kendi koyu paneline oturur; kırmızı vurgu tema değişkeninden gelir. */
+.card-evict-backdrop {
+  box-sizing: border-box;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 64px) 0 24px;
+  cursor: default;
+}
+
+.card-evict-header-icon {
+  flex-shrink: 0;
+  color: var(--color-error);
+}
+
+.card-evict-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+.card-evict-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(360px, calc(100vw - 40px));
+  margin: auto 0;
+  text-align: center;
+}
+
+.card-evict-panels {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.card-evict-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.card-evict-card {
+  width: min(420px, 92vw);
+  pointer-events: none;
+}
+
+/* Birden fazla silinecek kart: bloğa sığacak şekilde üst üste binen deste (aktif kart slotlarıyla aynı mantık).
+   --stack-width genişliği kart sayısına göre hesaplar; her sonraki kart öncekinin üstüne biner. */
+.card-evict-stack {
+  display: flex;
+  align-items: flex-start;
+  width: min(420px, 92vw);
+  max-width: 100%;
+  padding-top: 16px;
+}
+
+.card-evict-body--dual .card-evict-stack {
+  width: 100%;
+}
+
+.card-evict-stack__item {
+  position: relative;
+  z-index: var(--stack-z);
+  flex: 0 0 var(--stack-width);
+  min-width: 0;
+  margin-left: calc(var(--stack-width) * -0.55);
+  transform: rotate(var(--stack-rotation));
+  transition: transform var(--transition-base);
+}
+
+.card-evict-stack__item:first-child {
+  margin-left: 0;
+}
+
+.card-evict-stack__item:hover {
+  z-index: calc(var(--stack-count) + 2);
+  transform: translateY(-14px) rotate(0deg);
+}
+
+/* İki silme yan yana: sol sahiplik, sağ atama. Dar ekranda alt alta dizilir. */
+.card-evict-body--dual {
+  width: min(960px, calc(100vw - 40px));
+}
+
+.card-evict-body--dual .card-evict-panels {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 32px;
+}
+
+.card-evict-body--dual .card-evict-panel {
+  flex: 1 1 0;
+  max-width: 440px;
+}
+
+.card-evict-body--dual .card-evict-card {
+  width: 100%;
+}
+
+.card-evict-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.card-evict-panel-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 760px) {
+  .card-evict-body--dual .card-evict-panels {
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .card-evict-body--dual .card-evict-panel {
+    flex: none;
+    width: 100%;
+  }
+
+  /* Alt alta dizilen iki blok arasında yatay ayırıcı çizgi. */
+  .card-evict-body--dual .card-evict-panel + .card-evict-panel {
+    padding-top: 24px;
+    border-top: 1px solid rgba(255, 255, 255, 0.28);
+  }
+}
+
+.card-evict-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+}
+
+.card-evict-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+
+.card-evict-note--danger {
+  color: var(--color-error);
+  font-weight: 600;
+  text-align: center;
+}
+
+.card-evict-note-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.card-evict-minicards {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-evict-minicards__arrow {
+  color: var(--color-error);
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
+}
+
+.card-evict-minicards__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.card-evict-minicard {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 68px;
+  min-height: 78px;
+  margin: 0;
+  padding: 7px 6px 6px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--pc-filled-border);
+  border-radius: 8px 8px 5px 5px;
+  background: var(--pc-filled-bg);
+  box-shadow: var(--pc-filled-shadow);
+  color: var(--color-text);
+  text-align: center;
+  text-shadow: none;
+  transform: rotate(-3deg);
+}
+
+.card-evict-minicard__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.card-evict-minicard__line {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.22;
+}
+
+.card-evict-minicard__line--short {
+  width: 62%;
+  align-self: center;
+}
+
+.card-evict-minicard__tags {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin-top: auto;
+}
+
+.card-evict-minicard__tags span {
+  width: 11px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--pc-filled-badge-bg);
+  border: 1px solid var(--pc-filled-badge-border);
+}
+
+.card-evict-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.card-evict-confirm {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: #ffffff;
+}
+
+.card-evict-actions .btn-outline {
+  background: rgba(8, 10, 14, 0.55);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #ffffff;
+}
+
+.card-evict-actions .btn-outline:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 /* ─── Cookie Consent Banner ─────────────────────────────────────────── */

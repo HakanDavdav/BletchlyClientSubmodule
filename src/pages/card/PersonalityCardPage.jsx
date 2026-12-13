@@ -285,6 +285,9 @@ export default function PersonalityCardPage() {
             showMark={false}
             onEditClick={handleStartEdit}
           />
+          {isCardLimitReached && (
+            <p className="form-field-hint">{t('card.slots_full_ownership_hint')}</p>
+          )}
         </div>
       </div>
     </div>

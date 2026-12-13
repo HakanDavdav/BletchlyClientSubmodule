@@ -7,6 +7,8 @@ import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import BackButton from '../../components/common/BackButton'
 import ConfirmModal from '../../components/common/ConfirmModal'
+import CardEvictionModal from '../../components/card/CardEvictionModal'
+import useOldestOwnedCard from '../../hooks/useOldestOwnedCard'
 import PersonalityCard from '../../components/card/PersonalityCard'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
@@ -31,6 +33,7 @@ export default function MarketplacePage() {
   const isLimitReached = (myCards || []).length >= cardOwnershipLimit
 
   const [buyModal, setBuyModal] = useState({ isOpen: false, cardId: null, price: null, cardName: '' })
+  const oldestOwnedCard = useOldestOwnedCard(isLimitReached)
 
   // Active query parameters that trigger refetch
   const [activeParams, setActiveParams] = useState({ query: '', orderType: '', startDate: null, endDate: null })
@@ -112,6 +115,12 @@ export default function MarketplacePage() {
     if (!isLoggedIn) return;
     setBuyModal({ isOpen: true, cardId, price, cardName });
   }
+
+  const closeBuyModal = () => setBuyModal({ isOpen: false, cardId: null, price: null, cardName: '' })
+  const buyConfirmDescription = t('card.buy_confirm_desc', {
+    cardName: buyModal.cardName || t('card.card'),
+    price: buyModal.price,
+  })
 
   const confirmBuy = () => {
     if (buyModal.cardId) {
@@ -272,30 +281,25 @@ export default function MarketplacePage() {
       />
 
       <ConfirmModal
-        isOpen={buyModal.isOpen}
-        onClose={() => setBuyModal({ isOpen: false, cardId: null, price: null, cardName: '' })}
+        isOpen={buyModal.isOpen && !isLimitReached}
+        onClose={closeBuyModal}
         onConfirm={confirmBuy}
         title={t('card.buy_confirm_title')}
-        description={t('card.buy_confirm_desc', {
-          cardName: buyModal.cardName || t('card.card'),
-          price: buyModal.price,
-        })}
-        warning={
-          isLimitReached ? (
-            <>
-              <div>
-                {t('card.buy_limit_reached_warning', {
-                  limit: cardOwnershipLimit,
-                  oldestCard: t('card.oldest_card'),
-                })}
-              </div>
-              <div style={{ marginTop: 8 }}>{t('card.limit_eviction_assignments_note')}</div>
-            </>
-          ) : null
-        }
+        description={buyConfirmDescription}
         confirmText={t('card.confirm_buy_btn')}
         cancelText={t('common.cancel')}
         confirmVariant="primary"
+        isLoading={buyMutation.isPending}
+      />
+      <CardEvictionModal
+        isOpen={buyModal.isOpen && isLimitReached}
+        onClose={closeBuyModal}
+        onConfirm={confirmBuy}
+        label={t('card.evict_owned_label')}
+        intro={buyConfirmDescription}
+        item={oldestOwnedCard}
+        notes={[{ text: t('card.evict_owned_assignments_buy', { limit: cardOwnershipLimit }), cardName: buyModal.cardName }]}
+        confirmText={t('card.confirm_buy_btn')}
         isLoading={buyMutation.isPending}
       />
     </div>
