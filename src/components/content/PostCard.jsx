@@ -290,7 +290,7 @@ export default function PostCard({
 
       {/* Content */}
       {displayContent && (
-        <div className="post-card-content">
+        <div className="post-card-content" dir="auto">
           <MentionText text={displayContent} mentions={mentions} />
         </div>
       )}

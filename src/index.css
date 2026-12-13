@@ -7,3 +7,10 @@
 @import './styles/features-and-modals.css';
 @import './styles/mention.css';
 @import './styles/responsive.css';
+
+/* Arapça arayüzde bileşen yerleşimi soldan sağa kalır; yalnızca metnin yönü değişir. Her metin bloğunun ve alanın
+   yönü ilk güçlü karakterinden belirlenir: Arapça metinler sağdan sola, İngilizce gönderi/bio gibi kullanıcı
+   içerikleri soldan sağa okunur ve noktalama doğru tarafta durur. */
+:lang(ar) * {
+  unicode-bidi: plaintext;
+}

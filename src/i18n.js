@@ -10,6 +10,11 @@ import de from './locales/de.json';
 import fr from './locales/fr.json';
 import ar from './locales/ar.json';
 
+// Aktif dil <html lang> üzerinde tutulur; Arapça metin yönü index.css'teki :lang(ar) kuralına bağlıdır. init sırasında da tetiklenir.
+i18n.on('languageChanged', (lng) => {
+  document.documentElement.lang = lng
+})
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)

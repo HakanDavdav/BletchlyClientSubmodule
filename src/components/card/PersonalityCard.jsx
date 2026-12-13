@@ -1052,7 +1052,7 @@ export default function PersonalityCard({
       </div>
 
       {hint && (
-        <div className="personality-card__hint">
+        <div className="personality-card__hint" dir="auto">
           <MentionText text={hint} mentions={promptMentions} />
         </div>
       )}
