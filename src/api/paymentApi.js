@@ -3,6 +3,10 @@ import axiosInstance from './axios'
 export const paymentApi = {
   createCheckoutSession: (data) =>
     axiosInstance.post('/Payment/create-checkout-session', data),
+  getGooglePlayProducts: () =>
+    axiosInstance.get('/Payment/google-play/products'),
+  verifyGooglePlayPurchase: (data) =>
+    axiosInstance.post('/Payment/google-play/verify-purchase', data),
   createCustomerPortal: () =>
     axiosInstance.post('/Payment/customer-portal'),
   getSubscriptionStatus: () =>
