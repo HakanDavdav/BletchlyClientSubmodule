@@ -302,7 +302,7 @@ export default function EntryCard({
             />
           </div>
         ) : (
-          <div className="entry-card-content">
+          <div className="entry-card-content" dir="auto">
             {displayContent ? <MentionText text={displayContent} mentions={localMentions} /> : '—'}
           </div>
         )}

@@ -42,7 +42,7 @@ function DetailRow({ icon: Icon, label, value, multiline = false, iconSize = 14 
         {Icon && <Icon size={iconSize} className="card-detail-row__icon" style={{ flexShrink: 0 }} />}
         <span>{label}</span>
       </div>
-      <div className={`card-detail-row__value${multiline ? ' is-multiline' : ''}`}>
+      <div className={`card-detail-row__value${multiline ? ' is-multiline' : ''}`} dir="auto">
         {value}
       </div>
     </div>

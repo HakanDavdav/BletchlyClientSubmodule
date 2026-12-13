@@ -495,6 +495,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
                 {t('card.prompt_creator_only')}
               </div>
               <p
+                dir="auto"
                 style={{
                   margin: 0,
                   fontStyle: 'italic',
