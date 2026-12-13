@@ -33,6 +33,8 @@ import ElephantIcon from './icons/ElephantIcon'
 import SheepIcon from './icons/SheepIcon'
 import './MemoryTuningSlider.css'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Capacitor } from '@capacitor/core'
+import { NativePurchases, PURCHASE_TYPE } from '@capgo/native-purchases'
 import CardContingencyIcon from './icons/CardContingencyIcon'
 import BotFlashCardsIcon from './icons/BotFlashCardsIcon'
 import AngryBotWithSwordsIcon from './icons/AngryBotWithSwordsIcon'
@@ -52,7 +54,12 @@ import useContentCenterLeft from '../../hooks/useContentCenterLeft'
 import { derivePersonalityCardVars, derivePrimaryVars } from '../../utils/themeColor'
 import PersonalityCard from '../card/PersonalityCard'
 import ActorAvatar from '../actor/ActorAvatar'
-import { UserCapabilities } from '../../constants/enums'
+import {
+  PaymentProvider,
+  PaymentStatus,
+  PaymentType,
+  UserCapabilities,
+} from '../../constants/enums'
 import { trackBeginCheckout } from '../../utils/analytics'
 import { formatDate, formatDateLong } from '../../utils/formatDate'
 import { mentionsToPlainText } from '../content/mention/mentionUtils'
@@ -64,6 +71,10 @@ import {
 } from './ambiances'
 import { resolveBackendUrl } from '../../utils/apiUrl'
 const PREMIUM_MEDIA_BASE = resolveBackendUrl('/media/static/premium/v1')
+
+// Play Store'dan dağıtılan Android uygulaması dijital aboneliği yalnızca Google Play Billing ile satabilir;
+// web Polar checkout'unu kullanır. Uygulama içinde Polar'a (satın alma/portal) yönlendirme yapılmaz.
+const isGooglePlayBilling = Capacitor.getPlatform() === 'android'
 
 export function FramedThemeIcon({ type, isLocked = false, size = 20 }) {
   return (
@@ -258,15 +269,54 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     staleTime: 10000,
   })
 
+  // Android'de Premium abonelik ürünü ve base plan kimlikleri backend'den gelir (tek kaynak: GooglePlaySettings);
+  // uygulama sürümü çıkarmadan değiştirilebilir.
+  const { data: googlePlayProducts } = useQuery({
+    queryKey: ['googlePlayProducts'],
+    queryFn: async () => {
+      const res = await paymentApi.getGooglePlayProducts()
+      return res.data?.data
+    },
+    enabled: isGooglePlayBilling && (isOpen || variant === 'page'),
+    staleTime: Infinity,
+  })
+
+  const googlePlayBasePlanId = (paymentType) =>
+    paymentType === PaymentType.PremiumAnnual
+      ? googlePlayProducts.annualBasePlanId
+      : googlePlayProducts.monthlyBasePlanId
+
+  // Android'de fiyatlar Play Store'dan kullanıcının ülkesi ve para birimiyle gelir (base plan başına bir teklif).
+  const { data: playPrices } = useQuery({
+    queryKey: ['googlePlayPremiumPrices', googlePlayProducts?.productId],
+    queryFn: async () => {
+      const { products } = await NativePurchases.getProducts({
+        productIdentifiers: [googlePlayProducts.productId],
+        productType: PURCHASE_TYPE.SUBS,
+      })
+      const basePlanPrice = (paymentType) =>
+        products.find((p) => p.identifier === googlePlayBasePlanId(paymentType) && !p.offerId)
+          ?.priceString
+      return {
+        monthly: basePlanPrice(PaymentType.PremiumMonthly),
+        annual: basePlanPrice(PaymentType.PremiumAnnual),
+      }
+    },
+    enabled: Boolean(googlePlayProducts),
+    staleTime: Infinity,
+  })
+
   const isProfilePremium =
     ((userProfile?.userSettings?.userCapabilities ?? UserCapabilities.Default) &
       UserCapabilities.Premium) ===
     UserCapabilities.Premium
 
   const isPremiumActive =
-    Boolean(subStatus?.isPremium) || isProfilePremium || subStatus?.status === 1
+    Boolean(subStatus?.isPremium) || isProfilePremium || subStatus?.status === PaymentStatus.Completed
 
-  const isCanceledAtPeriodEnd = Boolean(subStatus?.cancelAtPeriodEnd) || subStatus?.status === 3
+  const isCanceledAtPeriodEnd =
+    Boolean(subStatus?.cancelAtPeriodEnd) || subStatus?.status === PaymentStatus.Canceled
+  const isGooglePlaySubscription = subStatus?.provider === PaymentProvider.GooglePlay
 
   const scrollRef = useRef(null)
   const rainbowRef = useRef(null)
@@ -426,6 +476,15 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     },
   })
 
+  // Abonelik yönetimi: web'de sağlayıcının portalı (Polar ya da Play Store abonelik sayfası), Android'de Play Store'un kendi ekranı
+  const handleManageSubscription = () => {
+    if (isGooglePlayBilling) {
+      NativePurchases.manageSubscriptions()
+      return
+    }
+    portalMutation.mutate()
+  }
+
   // Stripe Portal mutasyonu
   const portalMutation = useMutation({
     mutationFn: () => paymentApi.createCustomerPortal(),
@@ -533,20 +592,72 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
   }
   const previewBadgeColor = previewGradeColors[previewGradeLetter] || '#22C55E'
 
+  // Google Play satın alma ekranı hesap kimliğiyle (actorId → obfuscatedAccountId) açılır. Satın alma otomatik onaylanmaz:
+  // backend token'ı Google Play API'den doğrulayıp Premium'u açtıktan sonra onaylar (onaysız satın alma 3 günde iade edilir).
+  const handleGooglePlayPurchase = async (paymentType) => {
+    setIsLoading(true)
+    trackBeginCheckout({
+      plan: paymentType === PaymentType.PremiumAnnual ? 'premium_annual' : 'premium_monthly',
+      payment_type: 'google_play_subscription',
+    })
+
+    let transaction
+    try {
+      transaction = await NativePurchases.purchaseProduct({
+        productIdentifier: googlePlayProducts.productId,
+        planIdentifier: googlePlayBasePlanId(paymentType),
+        productType: PURCHASE_TYPE.SUBS,
+        appAccountToken: actorId,
+        autoAcknowledgePurchases: false,
+      })
+    } catch (err) {
+      // Bekleyen ödemede (ör. nakit) Premium, Google ödemeyi onaylayınca bildirimle açılır.
+      toast.error(
+        err.message === 'Purchase is pending'
+          ? t('premium.purchase_pending')
+          : t('premium.purchase_not_completed')
+      )
+      setIsLoading(false)
+      return
+    }
+
+    try {
+      await paymentApi.verifyGooglePlayPurchase({ purchaseToken: transaction.purchaseToken })
+      toast.success(t('premium.purchase_success'))
+      queryClient.invalidateQueries({ queryKey: ['subscriptionStatus'] })
+      queryClient.invalidateQueries({ queryKey: ['actorProfile'] })
+    } catch (err) {
+      toast.error(
+        err.response?.data?.errors?.[0]?.description ||
+          err.response?.data?.errors?.[0]?.message ||
+          t('premium.checkout_failed')
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const handleCheckout = async () => {
     if (!isLoggedIn) {
       navigate('/login')
       return
     }
 
+    const isAnnual = billingCycle === 'annual'
+    const paymentType = isAnnual ? PaymentType.PremiumAnnual : PaymentType.PremiumMonthly
+
+    if (isGooglePlayBilling) {
+      await handleGooglePlayPurchase(paymentType)
+      return
+    }
+
     try {
       setIsLoading(true)
-      const isAnnual = billingCycle === 'annual'
       trackBeginCheckout({
         plan: isAnnual ? 'premium_annual' : 'premium_monthly',
         payment_type: 'subscription',
       })
-      const res = await paymentApi.createCheckoutSession({ paymentType: isAnnual ? 1 : 0 })
+      const res = await paymentApi.createCheckoutSession({ paymentType })
       const checkoutUrl = res.data?.data?.checkoutUrl
       if (checkoutUrl) {
         window.location.href = checkoutUrl
@@ -625,13 +736,16 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
   const formattedPeriodEnd = formatDateLong(subStatus?.currentPeriodEnd, null)
 
-  const isAnnualPlan = subStatus?.paymentType === 1
+  const isAnnualPlan = subStatus?.paymentType === PaymentType.PremiumAnnual
   const planName = isAnnualPlan
     ? t('premium.plan_annual_label')
     : t('premium.plan_label')
-  const planPriceText = isAnnualPlan
-    ? t('premium.price_annual')
-    : t('premium.price_monthly')
+  const planPriceText =
+    isGooglePlaySubscription && isGooglePlayBilling
+      ? `${isAnnualPlan ? playPrices?.annual : playPrices?.monthly} / ${t(isAnnualPlan ? 'premium.year' : 'premium.month')}`
+      : isAnnualPlan
+        ? t('premium.price_annual')
+        : t('premium.price_monthly')
 
   const content = (
     <>
@@ -1025,7 +1139,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                 >
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
                     <span style={{ fontSize: 24, fontWeight: 800, color: 'var(--color-primary)' }}>
-                      $8
+                      {isGooglePlayBilling ? playPrices?.monthly : '$8'}
                     </span>
                     <span
                       style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-muted)' }}
@@ -1033,9 +1147,11 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                       / {t('premium.month')}
                     </span>
                   </div>
-                  <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                    $96 / {t('premium.year')}
-                  </span>
+                  {!isGooglePlayBilling && (
+                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>
+                      $96 / {t('premium.year')}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1106,17 +1222,19 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                 >
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
                     <span style={{ fontSize: 24, fontWeight: 800, color: 'var(--color-primary)' }}>
-                      $6
+                      {isGooglePlayBilling ? playPrices?.annual : '$6'}
                     </span>
                     <span
                       style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-muted)' }}
                     >
-                      / {t('premium.month')}
+                      / {t(isGooglePlayBilling ? 'premium.year' : 'premium.month')}
                     </span>
                   </div>
-                  <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                    $72 / {t('premium.year')} ({t('premium.upfront')})
-                  </span>
+                  {!isGooglePlayBilling && (
+                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>
+                      $72 / {t('premium.year')} ({t('premium.upfront')})
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -2140,11 +2258,12 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   gap: 10,
                 }}
               >
-                {/* Stripe Portal Butonu (Faturalar, Kart Güncelleme) */}
+                {/* Abonelik yönetimi (Faturalar, Kart Güncelleme). Android uygulamasında yalnızca Google Play aboneliği için, Play Store ekranıyla */}
+                {(!isGooglePlayBilling || isGooglePlaySubscription) && (
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
-                  onClick={() => portalMutation.mutate()}
+                  onClick={handleManageSubscription}
                   disabled={portalMutation.isPending}
                   style={{
                     display: 'flex',
@@ -2162,6 +2281,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   )}
                   {t('premium.manage_portal')}
                 </button>
+                )}
 
                 {/* EN ALTTADA ABONELİĞİ İPTAL ETME BUTONU */}
                 {isCanceledAtPeriodEnd ? (
@@ -2263,7 +2383,9 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   color: 'var(--color-text-muted)',
                 }}
               >
-                <span>{t('premium.secure_payment')}</span>
+                <span>
+                  {t(isGooglePlayBilling ? 'premium.secure_payment_google_play' : 'premium.secure_payment')}
+                </span>
               </div>
             </>
           )}

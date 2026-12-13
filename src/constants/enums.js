@@ -741,6 +741,26 @@ export const UserCapabilities = {
   Developer: 4,
 };
 
+// Backend PaymentType / PaymentStatus / PaymentProvider enum'larıyla aynı değerler.
+export const PaymentType = {
+  PremiumMonthly: 0,
+  PremiumAnnual: 1,
+}
+
+export const PaymentStatus = {
+  Pending: 0,
+  Completed: 1,
+  Failed: 2,
+  Canceled: 3,
+  PastDue: 4,
+  Refunded: 5,
+}
+
+export const PaymentProvider = {
+  Polar: 0,
+  GooglePlay: 1,
+}
+
 export const Status = {
   Pending: 0,
   Success: 1,
