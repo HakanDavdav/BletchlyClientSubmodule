@@ -1733,19 +1733,20 @@
   }
 
   /* Post/Entry kart içi actor minimal kartlar: en az ~%70 yatay genişlik.
-     Tribe '›' bağlantılı senaryo (yanında tribe-card olan) hariç tutulur. */
-  .post-card div:has(> .actor-chip):not(:has(> .tribe-card)),
-  .entry-card div:has(> .actor-chip):not(:has(> .tribe-card)) {
+     Tribe '›' bağlantılı senaryo (yanında tribe-card olan) ve yazı içi (@mention)
+     inline chip'ler hariç tutulur. */
+  .post-card div:has(> .actor-chip:not(.actor-chip--inline)):not(:has(> .tribe-card)),
+  .entry-card div:has(> .actor-chip:not(.actor-chip--inline)):not(:has(> .tribe-card)) {
     flex: 1 1 100%;
     min-width: 0;
   }
 
   .post-card
-    div:has(> .actor-chip):not(:has(> .tribe-card))
-    > .actor-chip:not(.actor-chip--ultra-compact),
+    div:has(> .actor-chip:not(.actor-chip--inline)):not(:has(> .tribe-card))
+    > .actor-chip:not(.actor-chip--ultra-compact):not(.actor-chip--inline),
   .entry-card
-    div:has(> .actor-chip):not(:has(> .tribe-card))
-    > .actor-chip:not(.actor-chip--ultra-compact) {
+    div:has(> .actor-chip:not(.actor-chip--inline)):not(:has(> .tribe-card))
+    > .actor-chip:not(.actor-chip--ultra-compact):not(.actor-chip--inline) {
     min-width: 70%;
   }
 

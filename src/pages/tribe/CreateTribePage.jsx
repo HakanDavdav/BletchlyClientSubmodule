@@ -19,6 +19,7 @@ import SelectionMarker from '../../components/common/SelectionMarker'
 import HowItWorksHelp from '../../components/common/HowItWorksHelp'
 import BotFlashCardsIcon from '../../components/common/icons/BotFlashCardsIcon'
 import PersonalityCard from '../../components/card/PersonalityCard'
+import SlotEvictionConfirm from '../../components/card/SlotEvictionConfirm'
 import AvatarUpload from '../../components/common/AvatarUpload'
 import ModelGlassToggle from '../../components/common/ModelGlassToggle'
 import MemoryTuningSlider, {
@@ -26,6 +27,8 @@ import MemoryTuningSlider, {
 } from '../../components/common/MemoryTuningSlider'
 import useIsMobile from '../../hooks/useIsMobile'
 import { normalizeCardId } from '../../utils/cardOwnership'
+import { previewSaveEviction } from '../../utils/cardEviction'
+import { useOwnershipEvictionTarget } from '../../hooks/useOldestOwnedCard'
 import { TopicSelectorPills } from '../../components/topic/TopicTag'
 import { UserCapabilities } from '../../constants/enums'
 import MentionEditor from '../../components/content/mention/MentionEditor'
@@ -123,6 +126,7 @@ export default function CreateTribePage() {
       queryClient.invalidateQueries({ queryKey: ['myTribes'] })
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
       useMyEntitiesStore.getState().fetchMyTribes()
+      useMyEntitiesStore.getState().fetchMyCards()
       setTimeout(() => {
         const newTribeId =
           typeof res.data?.data === 'string'
@@ -149,6 +153,8 @@ export default function CreateTribePage() {
     !mutation.isPending
 
   const [hasSubmitted, setHasSubmitted] = useState(false)
+  const [ownershipEviction, setOwnershipEviction] = useState(null)
+  const ownershipTarget = useOwnershipEvictionTarget(formData.personalityCardConfirmed)
   const [createStep, setCreateStep] = useState(1)
   const [showAdvancedMind, setShowAdvancedMind] = useState(true)
 
@@ -234,7 +240,7 @@ export default function CreateTribePage() {
       missionMentionDtos: _missionMentionDtos,
       ...payload
     } = formData
-    mutation.mutate({
+    const createPayload = {
       ...payload,
       assignedCardIds: selectedCardIds,
       lockedCardIds: lockedCardIds.filter((id) => selectedCardIds.includes(id)),
@@ -243,7 +249,34 @@ export default function CreateTribePage() {
       personalityCardMentions: personalityCardConfirmed ? personalityCardMentions || [] : null,
       personalityCardImageUrl: personalityCardConfirmed ? personalityCardImageUrl : null,
       lockPersonalityCard: personalityCardConfirmed ? Boolean(personalityCardLocked) : false,
+    }
+
+    // Yeni kart yaratılırken sahiplik limiti doluysa en eski sahiplik (ve atamaları) otomatik silinir; kaydetmeden önce onaylatılır.
+    const plan = previewSaveEviction({
+      ownershipTarget,
+      assignments: [],
+      editorActorId: actorId,
+      selectedCardIds,
+      lockedCardIds: createPayload.lockedCardIds,
+      newCardCount: personalityCardConfirmed ? 1 : 0,
     })
+    // Silinecek sahipliğin kartı aynı kayıtta seçiliyse atama listesinden çıkarılır (backend sahiplik silindikten sonra doğrulayamaz).
+    if (plan.conflict) {
+      createPayload.assignedCardIds = plan.selectedCardIds
+      createPayload.lockedCardIds = plan.lockedCardIds
+    }
+    if (plan.ownership) {
+      setOwnershipEviction({ ownership: plan.ownership, ownershipSelected: plan.conflict, payload: createPayload })
+      return
+    }
+
+    mutation.mutate(createPayload)
+  }
+
+  const confirmOwnershipEviction = () => {
+    const pendingPayload = ownershipEviction?.payload
+    setOwnershipEviction(null)
+    if (pendingPayload) mutation.mutate(pendingPayload)
   }
 
   const toggleCard = (cardId) => {
@@ -270,6 +303,10 @@ export default function CreateTribePage() {
       }
     })
   }
+
+  const hasAnyLockedCard =
+    Boolean(formData.personalityCardLocked) ||
+    lockedCardIds.some((id) => selectedCardIds.includes(id))
 
   const handleTopicToggle = (value) => {
     setFormData((prev) => {
@@ -421,6 +458,7 @@ export default function CreateTribePage() {
               </label>
               <PersonalityCard
                 variant="editor"
+                deferOwnershipEviction
                 editorCardName={formData.personalityCardName}
                 editorPrompt={formData.personalityCardPrompt}
                 editorMentions={formData.personalityCardMentionDtos}
@@ -442,6 +480,14 @@ export default function CreateTribePage() {
               <p className="form-field-hint">
                 {t('tribe_settings.primary_personality_desc')}
               </p>
+              {!hasAnyLockedCard && (
+                <p
+                  className="form-field-hint"
+                  style={{ color: 'var(--color-error)', fontWeight: 500, marginTop: 8 }}
+                >
+                  {t('card.unlocked_eviction_warning')}
+                </p>
+              )}
             </div>
 
             <div>
@@ -480,6 +526,14 @@ export default function CreateTribePage() {
               <p className="form-field-hint">
                 {t('tribe_settings.additional_personality_cards_desc')}
               </p>
+              {!hasAnyLockedCard && (
+                <p
+                  className="form-field-hint"
+                  style={{ color: 'var(--color-error)', fontWeight: 500, marginTop: 8 }}
+                >
+                  {t('card.unlocked_eviction_warning')}
+                </p>
+              )}
             </div>
 
             <div
@@ -750,6 +804,15 @@ export default function CreateTribePage() {
           </>
         )}
       </form>
+      <SlotEvictionConfirm
+        ownership={ownershipEviction?.ownership}
+        ownershipSelected={ownershipEviction?.ownershipSelected}
+        newCardName={formData.personalityCardName}
+        confirmText={t('card.confirm_create_btn')}
+        onClose={() => setOwnershipEviction(null)}
+        onConfirm={confirmOwnershipEviction}
+        isLoading={mutation.isPending}
+      />
     </div>
   )
 }

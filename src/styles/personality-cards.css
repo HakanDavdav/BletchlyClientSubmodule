@@ -637,6 +637,14 @@ body:has(.modal-overlay) .personality-card:hover {
   margin-top: 0;
 }
 
+.personality-card-editor__limit-hint {
+  position: relative;
+  z-index: 2;
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
 .personality-card--editor .personality-card-editor__confirm {
   width: 100%;
   padding: 13px 24px;

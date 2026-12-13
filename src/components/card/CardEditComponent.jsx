@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { personalityCardApi } from '../../api/personalityCardApi'
+import { actorApi } from '../../api/actorApi'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
@@ -13,6 +14,9 @@ import AvatarUpload from '../common/AvatarUpload'
 import ImageWithLoader from '../common/ImageWithLoader'
 import ConfirmModal from '../common/ConfirmModal'
 import PremiumModal from '../common/PremiumModal'
+import SlotEvictionConfirm from './SlotEvictionConfirm'
+import { previewAdditiveEviction } from '../../utils/cardEviction'
+import { normalizeCardId } from '../../utils/cardOwnership'
 import useAuthStore from '../../store/authStore'
 import useIsMobile from '../../hooks/useIsMobile'
 import { UserCapabilities } from '../../constants/enums'
@@ -50,6 +54,9 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
   const [promptEditorVersion, setPromptEditorVersion] = useState(0)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false)
+  // Kart açıldığındaki atanmış bot id'leri: kayıtta yeni eklenenleri (slot taşması olası) ayırt etmek için.
+  const [initialAssignedBotIds, setInitialAssignedBotIds] = useState([])
+  const [slotEviction, setSlotEviction] = useState(null)
 
   const storeSettings = useMyEntitiesStore((s) => s.mySettings)
   const isPremiumUser =
@@ -96,6 +103,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
       price: innerCardData.price !== undefined && innerCardData.price !== null ? String(innerCardData.price) : (card.price !== undefined && card.price !== null ? String(card.price) : ''),
       assignedBotIds,
     })
+    setInitialAssignedBotIds(assignedBotIds)
     setPromptEditorVersion((v) => v + 1)
     setIsConfirmed(false)
   }, [card])
@@ -108,6 +116,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
       queryClient.invalidateQueries({ queryKey: ['actorProfile'] })
       useMyEntitiesStore.getState().fetchMyBots()
+      useMyEntitiesStore.getState().fetchMyCards()
       onSaved?.()
       onClose?.()
     },
@@ -121,10 +130,69 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
       queryClient.invalidateQueries({ queryKey: ['myPersonalityCards'] })
       queryClient.invalidateQueries({ queryKey: ['actorProfile'] })
       useMyEntitiesStore.getState().fetchMyBots()
+      useMyEntitiesStore.getState().fetchMyCards()
       onSaved?.()
       onClose?.()
     },
   })
+
+  // Yeni bota atama, o botun slotları doluysa en eski kilitsiz atamasını (sahibi kim olursa olsun) siler.
+  // Kayıttan önce eklenen botların güncel profilleri çekilir ve backend ile aynı kurallarla hesaplanır.
+  const previewMutation = useMutation({
+    mutationFn: async ({ addedBotIds }) => {
+      const profiles = await Promise.all(
+        addedBotIds.map((botId) =>
+          queryClient.fetchQuery({
+            queryKey: ['actorProfile', botId],
+            queryFn: () => actorApi.getProfile(botId).then((res) => res.data?.data),
+            staleTime: 0,
+          })
+        )
+      )
+      return profiles
+        .filter(
+          (profile) =>
+            !(profile.assignedCards || []).some(
+              (assignment) => normalizeCardId(assignment) === normalizeCardId(cardId)
+            )
+        )
+        .map((profile) => ({
+          bot: profile,
+          eviction: previewAdditiveEviction({
+            assignments: profile.assignedCards,
+            limit: profile.botSettings?.botAssignmentLimit,
+          }),
+        }))
+        .filter(({ eviction }) => eviction)
+    },
+    meta: { showErrorToast: true },
+    onSuccess: (affected, { payload }) => {
+      if (affected.length === 0) {
+        editMutation.mutate(payload)
+        return
+      }
+      setSlotEviction({
+        payload,
+        eviction: {
+          limit: affected[0].eviction.limit,
+          evicted: affected.flatMap(({ eviction }) => eviction.evicted),
+          droppedCount: affected.reduce((sum, { eviction }) => sum + eviction.droppedCount, 0),
+        },
+        notes: affected
+          .filter(({ eviction }) => eviction.evicted.length > 0)
+          .map(
+            ({ bot, eviction }) =>
+              `${bot.profileName}: ${eviction.evicted.map((assignment) => assignment.card?.cardName).join(', ')}`
+          ),
+      })
+    },
+  })
+
+  const confirmSlotEviction = () => {
+    const pendingPayload = slotEviction?.payload
+    setSlotEviction(null)
+    if (pendingPayload) editMutation.mutate(pendingPayload)
+  }
 
   const handleSave = () => {
     if (!cardId) return
@@ -149,6 +217,13 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
       } else {
         payload.price = null
       }
+    }
+
+    const initialIds = new Set(initialAssignedBotIds.map((id) => String(id).toLowerCase()))
+    const addedBotIds = payload.assignedBotIds.filter((id) => !initialIds.has(String(id).toLowerCase()))
+    if (addedBotIds.length > 0) {
+      previewMutation.mutate({ addedBotIds, payload })
+      return
     }
 
     editMutation.mutate(payload)
@@ -755,6 +830,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
               onClick={handleSave}
               disabled={
                 editMutation.isPending ||
+                previewMutation.isPending ||
                 deleteMutation.isPending ||
                 (isCreator &&
                   (!editFormData.cardName.trim() || !editFormData.personalityPrompt.trim()))
@@ -768,7 +844,7 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
                 gap: 6,
               }}
             >
-              {editMutation.isPending ? (
+              {editMutation.isPending || previewMutation.isPending ? (
                 <>
                   <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} />
                   {t('common.saving')}
@@ -807,6 +883,14 @@ export default function CardEditComponent({ card, myBots = [], onClose, onSaved 
         confirmText={t('action.delete')}
         confirmVariant="danger"
         isLoading={deleteMutation.isPending}
+      />
+      <SlotEvictionConfirm
+        eviction={slotEviction?.eviction}
+        notes={slotEviction?.notes}
+        hint={t('card.evict_slot_hint_bots')}
+        onClose={() => setSlotEviction(null)}
+        onConfirm={confirmSlotEviction}
+        isLoading={editMutation.isPending}
       />
       <PremiumModal
         isOpen={isPremiumModalOpen}

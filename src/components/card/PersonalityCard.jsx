@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -27,7 +27,8 @@ import FossilTogglePill from '../common/FossilTogglePill'
 import BotIcon from '../common/icons/BotIcon'
 import AvatarUpload from '../common/AvatarUpload'
 import ImageWithLoader from '../common/ImageWithLoader'
-import ConfirmModal from '../common/ConfirmModal'
+import CardEvictionModal from './CardEvictionModal'
+import useOldestOwnedCard from '../../hooks/useOldestOwnedCard'
 import PremiumModal from '../common/PremiumModal'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import useAuthStore from '../../store/authStore'
@@ -62,6 +63,7 @@ export default function PersonalityCard({
   showValidation = false,
   onEditorChange,
   onEditorConfirm,
+  deferOwnershipEviction = false,
   onEditorEdit,
   onEditClick = null,
   lockable = false,
@@ -96,21 +98,8 @@ export default function PersonalityCard({
 
   const cardOwnershipLimit = storeSettings?.cardOwnershipLimit || 10
 
-  const oldestOwnedCard = useMemo(() => {
-    if (!myOwnedCards || myOwnedCards.length === 0) return null
-    return [...myOwnedCards].sort((a, b) => {
-      const dateA = new Date(a.acquiredAt || a.card?.createdAt || 0).getTime()
-      const dateB = new Date(b.acquiredAt || b.card?.createdAt || 0).getTime()
-      return dateA - dateB
-    })[0]
-  }, [myOwnedCards])
-
-  const oldestCardName =
-    oldestOwnedCard?.card?.cardName ||
-    oldestOwnedCard?.cardName ||
-    t('card.oldest_card')
-
   const isCardLimitReached = (myOwnedCards || []).length >= cardOwnershipLimit
+  const oldestOwnedCard = useOldestOwnedCard(isCardLimitReached && variant === 'editor' && !deferOwnershipEviction)
 
   if (variant === 'distribute') {
     const actorData = actor || card?.actor || card?.winnerActor || {}
@@ -214,7 +203,7 @@ export default function PersonalityCard({
       }
       if (!canConfirm) return
 
-      if (isCardLimitReached) {
+      if (isCardLimitReached && !deferOwnershipEviction) {
         setIsEditorConfirmModalOpen(true)
       } else {
         onEditorConfirm?.()
@@ -411,31 +400,23 @@ export default function PersonalityCard({
           </button>
         </div>
 
-        <ConfirmModal
+        {isCardLimitReached && (
+          <p className="form-field-hint personality-card-editor__limit-hint">
+            {t('card.slots_full_ownership_hint')}
+          </p>
+        )}
+
+        <CardEvictionModal
           isOpen={isCardLimitReached && isEditorConfirmModalOpen}
           onClose={() => setIsEditorConfirmModalOpen(false)}
           onConfirm={() => {
             setIsEditorConfirmModalOpen(false)
             onEditorConfirm?.()
           }}
-          title={t('card.create_confirm_title')}
-          description={t('card.create_confirm_desc', {
-            cardName: editorCardName,
-          })}
-          warning={
-            <>
-              <div>
-                {t('card.create_limit_reached_warning', {
-                  limit: cardOwnershipLimit,
-                  oldestCard: oldestCardName,
-                })}
-              </div>
-              <div style={{ marginTop: 8 }}>{t('card.limit_eviction_assignments_note')}</div>
-            </>
-          }
+          label={t('card.evict_owned_label')}
+          item={oldestOwnedCard}
+          notes={[{ text: t('card.evict_owned_assignments', { limit: cardOwnershipLimit }), cardName: editorCardName }]}
           confirmText={t('card.confirm_create_btn')}
-          cancelText={t('common.cancel')}
-          confirmVariant="danger"
           isLoading={disabled}
         />
 
