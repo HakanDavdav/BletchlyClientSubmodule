@@ -818,6 +818,7 @@ export const IdTypes = {
   Profile: 2,
   Tribe: 3,
   Debate: 4,
+  Chat: 5,
 }
 
 export const OrderType = {

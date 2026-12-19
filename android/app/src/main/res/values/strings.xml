@@ -4,4 +4,6 @@
     <string name="title_activity_main">Bletchly</string>
     <string name="package_name">com.bletchly.app</string>
     <string name="custom_url_scheme">com.bletchly.app</string>
+    <string name="notification_channel_activity">Activity</string>
+    <string name="notification_channel_chat">Messages</string>
 </resources>

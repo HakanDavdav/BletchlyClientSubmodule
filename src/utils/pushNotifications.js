@@ -82,6 +82,31 @@ export function setupNativePushListeners(onNavigate) {
   }).catch(() => {})
 }
 
+const CHAT_NOTIFICATION_GROUP = 'bletchly_chat'
+const CHAT_SUMMARY_TAG = 'bletchly_chat_summary'
+
+/**
+ * Removes the delivered chat notification of a conversation (tag "bletchly_chat_{actorId}", set by the backend).
+ * The group's summary goes too when no other conversation is left in the shade.
+ */
+export async function clearChatNotification(actorId) {
+  if (!isNativePushSupported() || !actorId) return
+
+  const { notifications } = await PushNotifications.getDeliveredNotifications()
+  const conversationTag = `bletchly_chat_${actorId}`
+  const toRemove = notifications.filter((n) => n.tag === conversationTag)
+  if (toRemove.length === 0) return
+
+  const otherChatsLeft = notifications.some(
+    (n) => n.group === CHAT_NOTIFICATION_GROUP && !n.groupSummary && n.tag !== conversationTag
+  )
+  if (!otherChatsLeft) {
+    toRemove.push(...notifications.filter((n) => n.tag === CHAT_SUMMARY_TAG))
+  }
+
+  await PushNotifications.removeDeliveredNotifications({ notifications: toRemove })
+}
+
 export async function enableAndSyncNativePush({ requestPermission = true } = {}) {
   if (!isNativePushSupported()) return false
 

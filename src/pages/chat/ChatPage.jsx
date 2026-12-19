@@ -10,6 +10,7 @@ import NewChatModal from '../../components/chat/NewChatModal'
 import { chatApi } from '../../api/chatApi'
 import { useChatHub } from '../../hooks/useChatHub'
 import useAuthStore from '../../store/authStore'
+import { clearChatNotification } from '../../utils/pushNotifications'
 import './ChatPage.css'
 
 function normalizeSignalMessage(signal) {
@@ -55,6 +56,13 @@ export default function ChatPage({
     const queryActorId = initialTargetActorId || (!embedded ? searchParams.get('actorId') : null) || null
     setSelectedActorId(queryActorId)
   }, [initialTargetActorId, searchParams, embedded])
+
+  // Açılan sohbetin bildirim panelindeki push bildirimini kaldır
+  useEffect(() => {
+    if (selectedActorId && (!embedded || isOpen)) {
+      clearChatNotification(selectedActorId)
+    }
+  }, [selectedActorId, embedded, isOpen])
 
   // Embedded (PC CenterDeck) modunda deck kapandığında seçili sohbeti sıfırla
   useEffect(() => {
