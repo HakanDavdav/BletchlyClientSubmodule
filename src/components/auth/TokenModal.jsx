@@ -74,12 +74,12 @@ export default function TokenModal({
   }, [isOpen])
 
   const handleChange = (e) => {
-    setToken(e.target.value)
+    setToken(e.target.value.replace(/\D/g, '').slice(0, 6))
   }
 
   const [hasSubmitted, setHasSubmitted] = useState(false)
 
-  const canSubmit = token.trim() !== '' && !isPending
+  const canSubmit = token.length === 6 && !isPending
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -88,7 +88,7 @@ export default function TokenModal({
       return
     }
     if (onSubmit) {
-      onSubmit(token.trim())
+      onSubmit(token)
     }
   }
 
@@ -102,7 +102,7 @@ export default function TokenModal({
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
   const progressPct = (countdown / totalSeconds) * 100
   const isLowTime = countdown <= 60
-  const hasPasted = token.length > 10
+  const isComplete = token.length === 6
 
   if (!isOpen) return null
 
@@ -148,20 +148,25 @@ export default function TokenModal({
                 <input
                   ref={textareaRef}
                   type="text"
-                  className={`input w-full auth-modal-input ${hasSubmitted && !token.trim() ? 'error' : ''}`}
+                  className={`input w-full auth-modal-input ${hasSubmitted && !isComplete ? 'error' : ''}`}
                   value={token}
                   onChange={handleChange}
                   placeholder={t('auth.enter_code')}
                   spellCheck={false}
-                  autoComplete="off"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   required
                   style={{
                     textAlign: 'center',
-                    letterSpacing: 0.5,
-                    paddingRight: hasPasted ? '60px' : '14px',
+                    fontSize: token ? 22 : undefined,
+                    fontWeight: token ? 600 : undefined,
+                    letterSpacing: token ? 8 : 0.5,
+                    paddingRight: isComplete ? '60px' : '14px',
                   }}
                 />
-                {hasPasted && (
+                {isComplete && (
                   <span style={{
                     position: 'absolute', top: '50%', right: 14,
                     transform: 'translateY(-50%)',
@@ -211,7 +216,7 @@ export default function TokenModal({
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={isPending}
+                disabled={!canSubmit}
                 style={{ minWidth: 120 }}
               >
                 {isPending ? t('common.verifying') : t('action.verify')}

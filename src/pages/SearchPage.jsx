@@ -85,20 +85,10 @@ export default function SearchPage() {
   const finalOrderType = orderType || 'None'
   const { t } = useTranslation()
 
-  console.log('SearchPage params:', { query, mode, orderType: finalOrderType, startDate, endDate })
-
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['search', mode, query, finalOrderType, startDate, endDate],
     queryFn: () => {
       if (!query && mode === 'general') return []
-
-      console.log('API call params:', {
-        query,
-        mode,
-        orderType: finalOrderType,
-        startDate,
-        endDate,
-      })
 
       switch (mode) {
         case 'posts':
@@ -116,7 +106,6 @@ export default function SearchPage() {
         default:
           return searchApi.general(query).then((r) => {
             const data = r.data?.data
-            console.log('General search response:', data)
             return {
               posts: data?.posts || data?.Posts || [],
               actors: data?.actors || data?.Actors || [],

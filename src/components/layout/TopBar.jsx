@@ -32,6 +32,7 @@ import { tribeApi } from '../../api/tribeApi'
 import { searchApi } from '../../api/searchApi'
 import { actorApi } from '../../api/actorApi'
 import { identityApi } from '../../api/identityApi'
+import { unregisterNativePushDeviceToken } from '../../utils/pushNotifications'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { OrderType, OrderTypeLabels, TopicColors, UserCapabilities } from '../../constants/enums'
 import { TopicTypes } from '../../constants/TopicTypes'
@@ -386,7 +387,10 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
   }, [isPaletteOpen, commitCustomColor])
 
   const logoutMutation = useMutation({
-    mutationFn: () => identityApi.logout(),
+    mutationFn: async () => {
+      await unregisterNativePushDeviceToken()
+      return identityApi.logout()
+    },
     meta: { showErrorToast: true },
     onSuccess: () => {
       storeLogout()
@@ -497,8 +501,6 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
       setRecentSearches(getRecentSearches())
     }
 
-    console.log('handleSearch - filterOrderType:', filterOrderType)
-
     const params =
       searchMode === 'general'
         ? { query: searchQuery, mode: searchMode }
@@ -509,8 +511,6 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
             startDate: filterStartDate || null,
             endDate: filterEndDate || null,
           }
-
-    console.log('handleSearch - params:', params)
 
     // Transform search parameters to URL query params
     const searchParams = new URLSearchParams()

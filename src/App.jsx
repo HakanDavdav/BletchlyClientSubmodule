@@ -63,8 +63,13 @@ import InvitationModal from './components/debate/InvitationModal'
 import CookieConsentBanner from './components/common/CookieConsentBanner'
 import { useInvitationHub } from './hooks/useInvitationHub'
 
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { initGA, trackPageView } from './utils/analytics'
+import {
+  isNativePushSupported,
+  setupNativePushListeners,
+  enableAndSyncNativePush,
+} from './utils/pushNotifications'
 import { formatPageTitle } from './config/site'
 import { isDynamicTitleRoute, resolveStaticPageTitle } from './config/pageTitles'
 
@@ -147,13 +152,27 @@ export default function App() {
   const { incomingInvitation, isInvitationModalOpen, openInvitationModal, closeInvitation } =
     useInvitationHub()
   const location = useLocation()
+  const navigate = useNavigate()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
+  const isProfileCreated = useAuthStore((s) => s.isProfileCreated)
   const hasFetchedOnce = useMyEntitiesStore((s) => s.hasFetchedOnce)
   const mySettings = useMyEntitiesStore((s) => s.mySettings)
 
   useEffect(() => {
     initGA()
   }, [])
+
+  useEffect(() => {
+    if (!isNativePushSupported()) return
+    setupNativePushListeners((route) => navigate(route))
+  }, [navigate])
+
+  useEffect(() => {
+    if (!isNativePushSupported() || !isLoggedIn || !isProfileCreated || !hasFetchedOnce) return
+    if (mySettings?.socialNotificationPreference !== false) {
+      enableAndSyncNativePush({ requestPermission: false })
+    }
+  }, [isLoggedIn, isProfileCreated, hasFetchedOnce, mySettings?.socialNotificationPreference])
 
   // Yetki doğrulama: kullanıcı premium değilse (veya oturum kapalıysa) ve aktif tema rengi
   // bir premium renkse güvenli varsayılan olan yeşile çeker.

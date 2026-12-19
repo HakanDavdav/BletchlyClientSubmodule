@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, MoreHorizontal, Pin } from 'lucide-react'
+import { ArrowLeft, MoreHorizontal, Pin, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -54,6 +54,9 @@ export default function ChatThread({
   const otherActor = thread?.otherActor
   const [replyTo, setReplyTo] = useState(null)
   const [menuState, setMenuState] = useState(null)
+  const [pendingJumpId, setPendingJumpId] = useState(null)
+  const [highlightedId, setHighlightedId] = useState(null)
+  const pinnedMessage = thread?.pinnedMessage
 
   const lastMessageId = messages[messages.length - 1]?.chatMessageId
 
@@ -96,7 +99,34 @@ export default function ChatThread({
   useEffect(() => {
     setReplyTo(null)
     setMenuState(null)
+    setPendingJumpId(null)
+    setHighlightedId(null)
   }, [targetActorId])
+
+  // Jump to the pinned message: scroll when it is loaded, otherwise load older pages until it is.
+  useEffect(() => {
+    if (!pendingJumpId) return
+    const element = scrollRef.current?.querySelector(`[data-message-id="${pendingJumpId}"]`)
+    if (element) {
+      element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      setHighlightedId(pendingJumpId)
+      setPendingJumpId(null)
+      return
+    }
+    if (loadingOlder) return
+    if (!hasMore) {
+      setPendingJumpId(null)
+      return
+    }
+    onLoadOlder()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingJumpId, messages.length, loadingOlder, hasMore])
+
+  useEffect(() => {
+    if (!highlightedId) return
+    const timer = setTimeout(() => setHighlightedId(null), 1600)
+    return () => clearTimeout(timer)
+  }, [highlightedId])
 
   const handleScroll = () => {
     const element = scrollRef.current
@@ -239,6 +269,31 @@ export default function ChatThread({
         )}
       </header>
 
+      {pinnedMessage && (
+        <div className="chat-thread__pinned">
+          <button
+            type="button"
+            className="chat-thread__pinned-jump"
+            onClick={() => setPendingJumpId(pinnedMessage.chatMessageId)}
+          >
+            <Pin size={14} className="chat-thread__pinned-icon" />
+            <span className="chat-thread__pinned-body">
+              <span className="chat-thread__pinned-label">{t('chat.pinned_message')}</span>
+              <span className="chat-thread__pinned-text"><TwemojiText text={pinnedMessage.content} /></span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="chat-thread__pinned-close"
+            onClick={() => handlePin(pinnedMessage)}
+            aria-label={t('chat.unpin')}
+            title={t('chat.unpin')}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       <div className="chat-thread__messages" ref={scrollRef} onScroll={handleScroll}>
         {messages.length > 0 && (
           <>
@@ -269,7 +324,7 @@ export default function ChatThread({
             const previous = messages[index - 1]
             const showDay = !previous || dayKey(previous.createdAt) !== dayKey(message.createdAt)
             return (
-              <div key={message.chatMessageId}>
+              <div key={message.chatMessageId} data-message-id={message.chatMessageId}>
                 {showDay && (
                   <div className="chat-thread__day">
                     <span className="date-text">{formatDateLong(message.createdAt)}</span>
@@ -286,7 +341,12 @@ export default function ChatThread({
                       hideBadge
                     />
                   )}
-                  <span className="chat-message__time date-text">{formatTimeOnly(message.createdAt)}</span>
+                  <span className="chat-message__time date-text">
+                    {message.isPinned && (
+                      <Pin size={11} className="chat-message__pin" aria-label={t('chat.pinned_message')} />
+                    )}
+                    {formatTimeOnly(message.createdAt)}
+                  </span>
                   <div className="chat-message__bubble-wrap">
                     {!message.isDeleted && (
                       <button
@@ -305,12 +365,7 @@ export default function ChatThread({
                         <MoreHorizontal size={14} />
                       </button>
                     )}
-                    <div className={`chat-message__bubble${message.isPinned ? ' is-pinned' : ''}`}>
-                      {message.isPinned && (
-                        <span className="chat-message__pin" title={t('chat.pinned_message')}>
-                          <Pin size={10} />
-                        </span>
-                      )}
+                    <div className={`chat-message__bubble${highlightedId === message.chatMessageId ? ' is-highlighted' : ''}`}>
                       {message.replyToChatMessageId && (
                         <div className="chat-message__reply-quote">
                           <strong>

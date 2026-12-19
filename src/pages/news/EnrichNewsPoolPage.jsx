@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import BackButton from '../../components/common/BackButton'
 import HowItWorksHelp from '../../components/common/HowItWorksHelp'
 import { useTranslation } from 'react-i18next'
+import useAuthStore from '../../store/authStore'
 
 const FEED_SOURCES = [
   {
@@ -150,6 +151,7 @@ export default function EnrichNewsPoolPage() {
   const [content, setContent] = useState('')
   const navigate = useNavigate()
   const { t } = useTranslation()
+  const { isLoggedIn } = useAuthStore()
 
   const [randomPlaceholderKey] = useState(() => {
     const randomIndex = Math.floor(Math.random() * RANDOM_PLACEHOLDER_KEYS.length)
@@ -157,7 +159,7 @@ export default function EnrichNewsPoolPage() {
   })
 
   const mutation = useMutation({
-    mutationFn: (text) => actorApi.enrichNewsPool(text),
+    mutationFn: (text) => actorApi.enrichNewsPool({ content: text }),
     meta: { showErrorToast: true },
     onSuccess: () => {
       toast.success(t('common.success'), { duration: 3000 })
@@ -204,7 +206,17 @@ export default function EnrichNewsPoolPage() {
         />
       </div>
 
-      {/* Form */}
+      {!isLoggedIn ? (
+        <div className="card-surface" style={{ textAlign: 'center', padding: '24px 16px' }}>
+          <p style={{ color: 'var(--color-error)', marginBottom: 12 }}>
+            {t('news.login_to_enrich')}
+          </p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+            <button className="btn btn-outline btn-sm" onClick={() => navigate('/login')}>{t('common.login')}</button>
+            <button className="btn btn-primary btn-sm" onClick={() => navigate('/register')}>{t('common.register')}</button>
+          </div>
+        </div>
+      ) : (
       <form
         noValidate
         onSubmit={handleSubmit}
@@ -324,6 +336,7 @@ export default function EnrichNewsPoolPage() {
           )}
         </button>
       </form>
+      )}
     </div>
   )
 }

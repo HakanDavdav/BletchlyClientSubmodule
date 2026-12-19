@@ -4,6 +4,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import BackButton from '../components/common/BackButton'
 import SelectionMarker from '../components/common/SelectionMarker'
+import useMyEntitiesStore from '../store/myEntitiesStore'
+import {
+  isNativePushSupported,
+  enableAndSyncNativePush,
+  disableNativePush,
+} from '../utils/pushNotifications'
 import { identityApi } from '../api/identityApi'
 import { actorApi } from '../api/actorApi'
 
@@ -48,29 +54,45 @@ export default function AccountSettingsPage() {
     select: (res) => Boolean(res.data?.data),
   })
 
+  const isNativeApp = isNativePushSupported()
   const currentEmailPref = profile?.userSettings?.socialEmailPreference ?? profile?.socialEmailPreference ?? true
+  const currentPushPref = profile?.userSettings?.socialNotificationPreference ?? profile?.socialNotificationPreference ?? true
   const currentTwoFactor = serverTwoFactor ?? false
   const [savedCookieConsent, setSavedCookieConsent] = useState(() => getCookieConsent() === 'granted')
 
   const [draftEmailPref, setDraftEmailPref] = useState(null)
+  const [draftPushPref, setDraftPushPref] = useState(null)
   const [draftTwoFactor, setDraftTwoFactor] = useState(null)
   const [draftCookies, setDraftCookies] = useState(null)
 
   const emailPref = draftEmailPref !== null ? draftEmailPref : currentEmailPref
+  const pushPref = draftPushPref !== null ? draftPushPref : currentPushPref
   const twoFactorEnabled = draftTwoFactor !== null ? draftTwoFactor : currentTwoFactor
   const cookiesGranted = draftCookies !== null ? draftCookies : savedCookieConsent
 
   const emailChanged = emailPref !== currentEmailPref
+  const pushChanged = isNativeApp && pushPref !== currentPushPref
   const twoFactorChanged = !isExternalAuth && twoFactorEnabled !== currentTwoFactor
   const cookiesChanged = cookiesGranted !== savedCookieConsent
-  const hasUnsavedChanges = emailChanged || twoFactorChanged || cookiesChanged
+  const hasUnsavedChanges = emailChanged || pushChanged || twoFactorChanged || cookiesChanged
 
   const savePreferencesMutation = useMutation({
     mutationFn: async () => {
-      if (emailChanged) {
-        const res = await identityApi.switchNotification({ emailPreference: emailPref })
+      if (emailChanged || pushChanged) {
+        const res = await identityApi.switchNotification({
+          ...(emailChanged ? { emailPreference: emailPref } : {}),
+          ...(pushChanged ? { pushPreference: pushPref } : {}),
+        })
         if (res.data?.succeeded === false) {
-          throw new Error(res.data?.errors?.[0]?.description || 'Failed to update email notifications')
+          throw new Error(res.data?.errors?.[0]?.description || 'Failed to update notification preferences')
+        }
+      }
+
+      if (pushChanged) {
+        if (pushPref) {
+          await enableAndSyncNativePush()
+        } else {
+          await disableNativePush()
         }
       }
 
@@ -83,11 +105,15 @@ export default function AccountSettingsPage() {
         }
       }
 
-      return { emailChanged, twoFactorChanged, cookiesChanged, cookiesGranted }
+      return { emailChanged, pushChanged, twoFactorChanged, cookiesChanged, cookiesGranted }
     },
     onSuccess: (summary) => {
-      if (summary.emailChanged) {
-        setDraftEmailPref(null)
+      if (summary.emailChanged || summary.pushChanged) {
+        if (summary.emailChanged) setDraftEmailPref(null)
+        if (summary.pushChanged) {
+          setDraftPushPref(null)
+          useMyEntitiesStore.getState().fetchMySettings()
+        }
         queryClient.invalidateQueries({ queryKey: ['actorProfile', actorId] })
       }
       if (summary.twoFactorChanged) {
@@ -201,6 +227,28 @@ export default function AccountSettingsPage() {
             </div>
           </SelectionMarker>
         </div>
+
+        {/* Anlık Push Bildirimleri (Yalnızca Capacitor Mobil Uygulama) */}
+        {isNativeApp && (
+          <div className="mobile-band" style={toggleCardStyle}>
+            <SelectionMarker
+              checked={pushPref}
+              disabled={isLoadingProfile || savePreferencesMutation.isPending}
+              onChange={(e) => setDraftPushPref(e.target.checked)}
+              label={t('settings.push_notifications')}
+              style={{ alignItems: 'center', width: '100%' }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginLeft: 12 }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                  {t('settings.push_notifications')}
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+                  {t('settings.push_notifications_desc')}
+                </span>
+              </div>
+            </SelectionMarker>
+          </div>
+        )}
 
         {/* Çerez Tercihleri */}
         <div className="mobile-band" style={toggleCardStyle}>

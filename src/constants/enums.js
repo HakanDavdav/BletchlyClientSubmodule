@@ -846,6 +846,12 @@ export const DistributionLabels = {
   [Distributions.Push]: 'Push Bildirimi',
 }
 
+export const Platforms = {
+  Web: 0,
+  Android: 1,
+  Ios: 2,
+}
+
 export const Theme = {
   None: 0,
   MemoryMap: 1,
