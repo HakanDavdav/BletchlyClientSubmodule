@@ -45,6 +45,7 @@ import useMyEntitiesStore from '../store/myEntitiesStore'
 import useUIStore from '../store/uiStore'
 import useDevLog from '../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
+import TribeRoomCard from '../components/room/TribeRoomCard'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import { getQueryErrorMessage } from '../utils/errorHelper'
 import { formatDate } from '../utils/formatDate'
@@ -698,6 +699,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
             margin: '2px 0 0px 0',
           }}
         />
+        {isLoggedIn && !isDeleted && <TribeRoomCard tribeId={tribe.tribeId} tribeName={tribe.tribeName} />}
 
         {/* ─── BOTTOM MODULE ─── */}
         <div

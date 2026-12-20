@@ -5,6 +5,9 @@ import ActorMinimalCard from '../actor/ActorMinimalCard'
 import SearchInput from '../common/SearchInput'
 import TwemojiText from '../common/TwemojiText'
 import useChatDeckStore from '../../store/chatDeckStore'
+import useRoomStore, { roomPreviewKey } from '../../store/roomStore'
+import RoomPreviewBadge from '../room/RoomPreviewBadge'
+import { ChatMessageKinds, RoomScopeTypes } from '../../constants/enums'
 import { getShortTimeAgo } from '../../utils/formatTime'
 
 export default function ChatConversationList({
@@ -17,6 +20,7 @@ export default function ChatConversationList({
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const unreadByConversation = useChatDeckStore((state) => state.unreadByConversation)
+  const previews = useRoomStore((state) => state.previews)
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -29,6 +33,8 @@ export default function ChatConversationList({
   }, [conversations, search])
 
   const renderPreview = (conversation) => {
+    if (conversation.lastMessageKind === ChatMessageKinds.CallEnded) return t('hut.call_ended_short')
+    if (conversation.lastMessageKind === ChatMessageKinds.CallMissed) return t('hut.call_missed')
     if (conversation.lastMessageIsDeleted) {
       return t('chat.message_deleted')
     }
@@ -100,6 +106,9 @@ export default function ChatConversationList({
                     <span className="chat-list__item-preview">
                       <TwemojiText text={renderPreview(conversation)} />
                     </span>
+                    <RoomPreviewBadge
+                      preview={previews[roomPreviewKey(RoomScopeTypes.chat, conversation.chatConversationId)]}
+                    />
                     <span className="chat-list__item-time date-text">
                       {getShortTimeAgo(conversation.lastMessageAt)}
                     </span>

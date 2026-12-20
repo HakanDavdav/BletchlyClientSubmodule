@@ -2,4 +2,5 @@
 <resources>
     <string name="notification_channel_activity">Etkinlikler</string>
     <string name="notification_channel_chat">Mesajlar</string>
+    <string name="notification_channel_call">Hut aramaları</string>
 </resources>

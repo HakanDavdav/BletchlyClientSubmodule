@@ -19,6 +19,8 @@ function normalizeSignalMessage(signal) {
     chatConversationId: signal.conversationId,
     senderActorId: signal.senderId,
     content: signal.content,
+    kind: signal.kind,
+    callDurationSeconds: signal.callDurationSeconds ?? null,
     replyToChatMessageId: signal.replyToChatMessageId || null,
     replyToContent: signal.replyToContent || null,
     replyToSenderActorId: signal.replyToSenderActorId || null,

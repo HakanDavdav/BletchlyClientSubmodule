@@ -860,3 +860,26 @@ export const Theme = {
   Bots: 3,
   Rainbow: 4,
 }
+
+// ─── Hut (sesli odalar) ─────────────────────────────────────────────────────
+// ChatMessageKinds — backend int enum (ChatMessage.Kind, ChatConversation.LastMessageKind)
+export const ChatMessageKinds = {
+  Text: 0,
+  CallEnded: 1,
+  CallMissed: 2,
+}
+
+// RoomScopeTypes — signals and RoomJoinDto carry the name
+export const RoomScopeTypes = {
+  chat: 'chat',
+  tribe: 'tribe',
+}
+
+// RoomInviteStatuses — room_invite_response signals carry the name
+export const RoomInviteStatuses = {
+  Pending: 'Pending',
+  Accepted: 'Accepted',
+  Declined: 'Declined',
+  Cancelled: 'Cancelled',
+  Expired: 'Expired',
+}

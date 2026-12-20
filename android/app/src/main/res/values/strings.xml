@@ -6,4 +6,5 @@
     <string name="custom_url_scheme">com.bletchly.app</string>
     <string name="notification_channel_activity">Activity</string>
     <string name="notification_channel_chat">Messages</string>
+    <string name="notification_channel_call">Hut calls</string>
 </resources>

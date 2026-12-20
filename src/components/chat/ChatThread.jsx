@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, MoreHorizontal, Pin, X } from 'lucide-react'
+import { ArrowLeft, MoreHorizontal, Phone, PhoneMissed, Pin, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -16,6 +16,10 @@ import BotIcon from '../common/icons/BotIcon'
 import { chatApi } from '../../api/chatApi'
 import { buildReportMessage } from '../../utils/contentActions'
 import { formatDateLong, formatTimeOnly } from '../../utils/formatDate'
+import HutIcon from '../room/HutIcon'
+import RoomJoinBanner from '../room/RoomJoinBanner'
+import { startChatCall } from '../../utils/livekitRoom'
+import { ChatMessageKinds } from '../../constants/enums'
 
 function getActionErrorMessage(err, t) {
   return (
@@ -24,6 +28,14 @@ function getActionErrorMessage(err, t) {
     err?.message ||
     t('chat.action_failed')
   )
+}
+
+function formatCallDuration(seconds) {
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
+    : `${minutes}:${String(rest).padStart(2, '0')}`
 }
 
 function dayKey(value) {
@@ -267,7 +279,22 @@ export default function ChatThread({
             <span className="chat-thread__identity-sub">{t('chat.private_chat')}</span>
           </div>
         )}
+        {otherActor && otherActor.discriminator !== 'Bot' && (
+          <button
+            type="button"
+            className="btn-icon chat-thread__call-btn"
+            onClick={() => startChatCall(otherActor)}
+            aria-label={t('hut.call')}
+            title={t('hut.call')}
+          >
+            <HutIcon size={20} />
+          </button>
+        )}
       </header>
+
+      {thread?.chatConversationId && (
+        <RoomJoinBanner conversationId={thread.chatConversationId} peer={otherActor} />
+      )}
 
       {pinnedMessage && (
         <div className="chat-thread__pinned">
@@ -330,6 +357,17 @@ export default function ChatThread({
                     <span className="date-text">{formatDateLong(message.createdAt)}</span>
                   </div>
                 )}
+                {message.kind !== ChatMessageKinds.Text ? (
+                  <div className="chat-call-log">
+                    <span className={`chat-call-log__pill${message.kind === ChatMessageKinds.CallMissed ? ' is-missed' : ''}`}>
+                      {message.kind === ChatMessageKinds.CallMissed ? <PhoneMissed size={14} /> : <Phone size={14} />}
+                      {message.kind === ChatMessageKinds.CallMissed
+                        ? t('hut.call_missed')
+                        : t('hut.call_ended', { duration: formatCallDuration(message.callDurationSeconds ?? 0) })}
+                      <span className="date-text">{formatTimeOnly(message.createdAt)}</span>
+                    </span>
+                  </div>
+                ) : (
                 <div className={`chat-message${isMine ? ' is-mine' : ''}${message.isDeleted ? ' is-deleted' : ''}`}>
                   {!isMine && otherActor && (
                     <ActorAvatar
@@ -389,6 +427,7 @@ export default function ChatThread({
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             )
           })

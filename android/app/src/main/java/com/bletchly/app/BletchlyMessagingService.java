@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.app.Notification;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -14,6 +15,8 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -38,6 +41,8 @@ import java.util.Map;
  *   <li>activity: one expandable notification per activity (unique tag), stacked in one group.</li>
  *   <li>chat: one notification per conversation (tag bletchly_chat_{senderId}) whose MessagingStyle accumulates the
  *   conversation's messages with the sender's avatar; conversations are stacked in one group.</li>
+ *   <li>call: a ringing Hut call (tag bletchly_call_{inviteId}) on the calls channel; it rings until answered elsewhere
+ *   (call_cancel withdraws it), until it times out (ttlSeconds), or until call_missed replaces it under the same tag.</li>
  * </ul>
  * Taps reopen MainActivity with "google.message_id" and "route" extras, which the push plugin forwards to JS as
  * pushNotificationActionPerformed.
@@ -47,6 +52,7 @@ public class BletchlyMessagingService extends MessagingService {
     private static final String TAG = "BletchlyPush";
     static final String CHANNEL_ACTIVITY = "activity";
     static final String CHANNEL_CHAT = "chat";
+    static final String CHANNEL_CALL = "calls";
     private static final int AVATAR_PX = 96;
     // Every chat line carries its sender's avatar bitmap; capping the lines keeps the notification parcel small.
     private static final int MAX_CHAT_LINES = 10;
@@ -62,6 +68,15 @@ public class BletchlyMessagingService extends MessagingService {
             CHANNEL_ACTIVITY, context.getString(R.string.notification_channel_activity), NotificationManager.IMPORTANCE_DEFAULT));
         manager.createNotificationChannel(new NotificationChannel(
             CHANNEL_CHAT, context.getString(R.string.notification_channel_chat), NotificationManager.IMPORTANCE_HIGH));
+
+        // Hut calls ring with the phone's ringtone, at ringtone volume.
+        NotificationChannel calls = new NotificationChannel(
+            CHANNEL_CALL, context.getString(R.string.notification_channel_call), NotificationManager.IMPORTANCE_HIGH);
+        calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build());
+        manager.createNotificationChannel(calls);
     }
 
     @Override
@@ -71,12 +86,20 @@ public class BletchlyMessagingService extends MessagingService {
 
         Map<String, String> data = remoteMessage.getData();
         String kind = data.get("kind");
-        // While the app is open the user sees the change in the app itself (SignalR); no system notification.
-        if (kind == null || isAppInForeground()) return;
+        if (kind == null) return;
 
-        ensureChannels(this);
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         String tag = data.get("tag");
+        // The call was answered, declined or cancelled: stop the ringing notification whether or not the app is open.
+        if ("call_cancel".equals(kind)) {
+            manager.cancel(tag, 0);
+            return;
+        }
+
+        // While the app is open the user sees the change in the app itself (SignalR); no system notification.
+        if (isAppInForeground()) return;
+
+        ensureChannels(this);
         String group = data.get("group");
         String title = data.get("title");
         String body = data.get("body");
@@ -84,6 +107,10 @@ public class BletchlyMessagingService extends MessagingService {
 
         if ("chat".equals(kind)) {
             showChat(manager, tag, group, title, body, data.get("image"), remoteMessage.getSentTime(), contentIntent);
+        } else if ("call".equals(kind)) {
+            showCall(manager, tag, group, title, body, data.get("image"), Long.parseLong(data.get("ttlSeconds")), contentIntent);
+        } else if ("call_missed".equals(kind)) {
+            showMissedCall(manager, tag, group, title, body, data.get("image"), contentIntent);
         } else if ("activity".equals(kind)) {
             showActivity(manager, tag, group, title, body, "true".equals(data.get("silent")), contentIntent);
         }
@@ -135,6 +162,47 @@ public class BletchlyMessagingService extends MessagingService {
             .setGroup(group)
             // The conversation's first message alerts; later ones are added to it silently.
             .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent);
+
+        manager.notify(tag, 0, builder.build());
+        manager.notify(group + "_summary", 0, buildGroupSummary(CHANNEL_CHAT, group).build());
+    }
+
+    private void showCall(NotificationManager manager, String tag, String group, String title, String body,
+                          String imageUrl, long ttlSeconds, PendingIntent contentIntent) {
+        Notification notification = new NotificationCompat.Builder(this, CHANNEL_CALL)
+            .setSmallIcon(R.drawable.ic_stat_hut)
+            .setColor(AVATAR_INITIAL)
+            .setLargeIcon(loadAvatar(imageUrl, title))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setGroup(group)
+            .setOngoing(true)
+            .setAutoCancel(true)
+            // The invite expires on the backend after ttlSeconds; the ring stops with it even if no push arrives.
+            .setTimeoutAfter(ttlSeconds * 1000)
+            .setContentIntent(contentIntent)
+            .build();
+        // Repeats the ringtone until the notification is tapped, cancelled or times out.
+        notification.flags |= Notification.FLAG_INSISTENT;
+
+        manager.notify(tag, 0, notification);
+    }
+
+    /** Replaces the ringing notification (same tag) with a regular one in the chat channel. */
+    private void showMissedCall(NotificationManager manager, String tag, String group, String title, String body,
+                                String imageUrl, PendingIntent contentIntent) {
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_CHAT)
+            .setSmallIcon(R.drawable.ic_stat_hut)
+            .setColor(AVATAR_INITIAL)
+            .setLargeIcon(loadAvatar(imageUrl, title))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+            .setGroup(group)
             .setAutoCancel(true)
             .setContentIntent(contentIntent);
 

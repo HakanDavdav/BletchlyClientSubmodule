@@ -62,6 +62,8 @@ import ChatPage from './pages/chat/ChatPage'
 import InvitationModal from './components/debate/InvitationModal'
 import CookieConsentBanner from './components/common/CookieConsentBanner'
 import { useInvitationHub } from './hooks/useInvitationHub'
+import { useRoomHub } from './hooks/useRoomHub'
+import RoomLayer from './components/room/RoomLayer'
 
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { initGA, trackPageView } from './utils/analytics'
@@ -151,6 +153,7 @@ export default function App() {
   const { isDarkMode, isGreenMode, customColor } = useThemeStore()
   const { incomingInvitation, isInvitationModalOpen, openInvitationModal, closeInvitation } =
     useInvitationHub()
+  useRoomHub()
   const location = useLocation()
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
@@ -435,6 +438,7 @@ export default function App() {
         invitation={isInvitationModalOpen ? incomingInvitation : null}
         onClose={closeInvitation}
       />
+      <RoomLayer />
       <CookieConsentBanner />
     </>
   )
