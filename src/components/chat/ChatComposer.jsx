@@ -148,7 +148,7 @@ export default function ChatComposer({ targetActorId, onSend, disabled, replyTo,
           disabled={isDisabled}
           aria-label={t('chat.send')}
         >
-          {sending ? <div className="spinner spinner-sm" /> : <Send size={18} />}
+          {sending ? <div className="spinner spinner-sm" /> : <Send size={16} className="chat-composer__send-icon" />}
         </button>
       </div>
     </div>

@@ -10,6 +10,7 @@ import FooterBar from './FooterBar'
 import MobileTabBar from './MobileTabBar'
 import MobileDrawerExtras from './MobileDrawerExtras'
 import CenterDeck from './CenterDeck'
+import RoomView from '../room/RoomView'
 import useUIStore from '../../store/uiStore'
 import useDevLog from '../../utils/useDevLog'
 import { useQuery } from '@tanstack/react-query'
@@ -310,6 +311,11 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
 
           {/* Orta ve Sağ Panel ile Footer'ı Saran Konteyner */}
           <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+            {/* Hut odası masaüstünde orta ve sağ bloğun üstünü kaplar; mobilde tam ekran açılır */}
+            <div className="layout-stage">
+              <RoomView />
+            </div>
+
             {/* Sadece Orta ve Sağ Panelin Yanyana Olduğu Kısım */}
             <div style={{ display: 'flex', flex: 1, minWidth: 0 }}>
               {/* Merkez İçerik */}

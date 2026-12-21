@@ -46,6 +46,7 @@ import useUIStore from '../../store/uiStore'
 import useThemeStore from '../../store/themeStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import useIsMobile from '../../hooks/useIsMobile'
+import useChatNavigation from '../../hooks/useChatNavigation'
 import useDevLog from '../../utils/useDevLog'
 import BotFlashCardsIcon from '../common/icons/BotFlashCardsIcon'
 import IconActionButton from '../common/IconActionButton'
@@ -137,11 +138,12 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
 
   const { t, i18n } = useTranslation()
   const isMobile = useIsMobile()
-  const { isOpen: isChatDeckOpen, openChatDeck, closeChatDeck, totalChatUnreadCount } = useChatDeckStore()
+  const totalChatUnreadCount = useChatDeckStore((state) => state.totalChatUnreadCount)
+  const chatNav = useChatNavigation()
   const handleChatClick = () => {
     if (!isMobile && isChatDeckEligible(location.pathname)) {
-      if (isChatDeckOpen) closeChatDeck()
-      else openChatDeck()
+      if (chatNav.deckOpen) chatNav.closeDeck()
+      else chatNav.openDeck()
       return
     }
     navigate('/chat')

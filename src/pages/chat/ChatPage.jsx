@@ -5,11 +5,16 @@ import { useTranslation } from 'react-i18next'
 import BackButton from '../../components/common/BackButton'
 import ChatBubbleIcon from '../../components/common/icons/ChatBubbleIcon'
 import ChatConversationList from '../../components/chat/ChatConversationList'
+import ChatListResizer from '../../components/chat/ChatListResizer'
 import ChatThread from '../../components/chat/ChatThread'
 import NewChatModal from '../../components/chat/NewChatModal'
+import { HutOnboardingPanel } from '../../components/room/HutOnboarding'
 import { chatApi } from '../../api/chatApi'
 import { useChatHub } from '../../hooks/useChatHub'
+import useChatNavigation from '../../hooks/useChatNavigation'
 import useAuthStore from '../../store/authStore'
+import useMyEntitiesStore from '../../store/myEntitiesStore'
+import { CHAT_PARAM } from '../../utils/chatDeck'
 import { clearChatNotification } from '../../utils/pushNotifications'
 import './ChatPage.css'
 
@@ -33,19 +38,19 @@ function normalizeSignalMessage(signal) {
   }
 }
 
-export default function ChatPage({
-  embedded = false,
-  isOpen = true,
-  initialTargetActorId = null,
-  onBack,
-}) {
+export default function ChatPage({ embedded = false, isOpen = true }) {
   const { t } = useTranslation()
   const { isLoggedIn, actorId } = useAuthStore()
   const queryClient = useQueryClient()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [selectedActorId, setSelectedActorId] = useState(
-    initialTargetActorId || (!embedded ? searchParams.get('actorId') : null) || null
-  )
+  const chatNav = useChatNavigation()
+  const [searchParams] = useSearchParams()
+  // The open chat is in the URL: ?chat=<actorId> in the deck, ?actorId= on the chat page
+  const selectParam = embedded ? CHAT_PARAM : 'actorId'
+  const routeActorId = searchParams.get(selectParam) || null
+  // A closing deck has already lost its URL: it keeps showing its chat until the slide is over
+  const [closingActorId, setClosingActorId] = useState(null)
+  const selectedActorId = embedded && !isOpen ? closingActorId : routeActorId
+  const hutOnboarded = useMyEntitiesStore((state) => Boolean(state.mySettings?.hutOnboardedAt))
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [userQuery, setUserQuery] = useState('')
   const [debouncedUserQuery, setDebouncedUserQuery] = useState('')
@@ -53,11 +58,17 @@ export default function ChatPage({
   selectedActorIdRef.current = selectedActorId
   const isOpenRef = useRef(isOpen)
   isOpenRef.current = isOpen
+  const shellRef = useRef(null)
 
   useEffect(() => {
-    const queryActorId = initialTargetActorId || (!embedded ? searchParams.get('actorId') : null) || null
-    setSelectedActorId(queryActorId)
-  }, [initialTargetActorId, searchParams, embedded])
+    if (!embedded) return undefined
+    if (isOpen) {
+      setClosingActorId(routeActorId)
+      return undefined
+    }
+    const timer = setTimeout(() => setClosingActorId(null), 300)
+    return () => clearTimeout(timer)
+  }, [embedded, isOpen, routeActorId])
 
   // Açılan sohbetin bildirim panelindeki push bildirimini kaldır
   useEffect(() => {
@@ -65,16 +76,6 @@ export default function ChatPage({
       clearChatNotification(selectedActorId)
     }
   }, [selectedActorId, embedded, isOpen])
-
-  // Embedded (PC CenterDeck) modunda deck kapandığında seçili sohbeti sıfırla
-  useEffect(() => {
-    if (embedded && !isOpen) {
-      const timer = setTimeout(() => {
-        setSelectedActorId(null)
-      }, 300)
-      return () => clearTimeout(timer)
-    }
-  }, [embedded, isOpen])
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedUserQuery(userQuery.trim()), 300)
@@ -106,6 +107,9 @@ export default function ChatPage({
       messages: [...pages].reverse().flatMap((page) => page.messages || []),
     }
   }, [threadQuery.data])
+
+  // &hut=setup: the first call's Hut setup takes the chat's place until the user is onboarded
+  const inHutSetup = chatNav.hutSetup && !hutOnboarded && Boolean(thread?.otherActor)
 
   const usersQuery = useQuery({
     queryKey: ['chat', 'users', debouncedUserQuery],
@@ -175,39 +179,14 @@ export default function ChatPage({
 
   const { sendMessage } = useChatHub(handleSignal)
 
+  // Opening a chat from the list is a history step; switching to another chat replaces it, so back still leads to the list
   const handleSelect = (targetId) => {
-    setSelectedActorId(targetId)
     setNewChatOpen(false)
-    if (!embedded) {
-      setSearchParams({ actorId: targetId })
-    }
+    if (targetId === routeActorId) return
+    const change = { [selectParam]: targetId }
+    if (routeActorId) chatNav.replace(change)
+    else chatNav.push(change)
   }
-
-  const handleThreadBack = useCallback(() => {
-    setSelectedActorId(null)
-    if (!embedded) {
-      setSearchParams({}, { replace: true })
-    }
-  }, [embedded, setSearchParams])
-
-  // Bottom bar ve sistem geri aksiyonunu yakala:
-  // Chat odasındayken geri basılırsa actor listesine dön; actor listesindeyken chat'ten çık
-  useEffect(() => {
-    const handleBackNav = (e) => {
-      if (newChatOpen) {
-        e.preventDefault()
-        setNewChatOpen(false)
-        return
-      }
-      if (selectedActorId) {
-        e.preventDefault()
-        handleThreadBack()
-      }
-    }
-
-    window.addEventListener('app-back-navigation', handleBackNav)
-    return () => window.removeEventListener('app-back-navigation', handleBackNav)
-  }, [newChatOpen, selectedActorId, handleThreadBack])
 
   const handleSend = async (content, replyToChatMessageId = null) => {
     const result = await sendMessage(selectedActorId, content, replyToChatMessageId)
@@ -245,32 +224,35 @@ export default function ChatPage({
   return (
     <div className={`chat-page${embedded ? ' chat-page--embedded' : ''}`}>
       <div className="chat-page__header-row">
-        <BackButton
-          onClick={embedded ? onBack : undefined}
-          style={{ marginBottom: 0 }}
-        />
+        <BackButton style={{ marginBottom: 0 }} />
       </div>
 
-      <div className={`chat-shell${selectedActorId ? ' has-selection' : ''}`}>
-        <ChatConversationList
-          conversations={conversations}
-          selectedActorId={selectedActorId}
-          onSelect={handleSelect}
-          onNewChat={() => setNewChatOpen(true)}
-          loading={conversationsQuery.isLoading}
-        />
-        <ChatThread
-          thread={thread}
-          targetActorId={selectedActorId}
-          currentActorId={actorId}
-          loading={threadQuery.isLoading}
-          hasMore={threadQuery.hasNextPage}
-          loadingOlder={threadQuery.isFetchingNextPage}
-          onLoadOlder={() => threadQuery.fetchNextPage()}
-          onBack={handleThreadBack}
-          onSend={handleSend}
-        />
-      </div>
+      {inHutSetup ? (
+        <div className="chat-shell chat-shell--hut-setup">
+          <HutOnboardingPanel peer={thread.otherActor} />
+        </div>
+      ) : (
+        <div ref={shellRef} className={`chat-shell${selectedActorId ? ' has-selection' : ''}`}>
+          <ChatConversationList
+            conversations={conversations}
+            selectedActorId={selectedActorId}
+            onSelect={handleSelect}
+            onNewChat={() => setNewChatOpen(true)}
+            loading={conversationsQuery.isLoading}
+          />
+          <ChatThread
+            thread={thread}
+            targetActorId={selectedActorId}
+            currentActorId={actorId}
+            loading={threadQuery.isLoading}
+            hasMore={threadQuery.hasNextPage}
+            loadingOlder={threadQuery.isFetchingNextPage}
+            onLoadOlder={() => threadQuery.fetchNextPage()}
+            onSend={handleSend}
+          />
+          <ChatListResizer shellRef={shellRef} />
+        </div>
+      )}
 
       <NewChatModal
         open={newChatOpen}

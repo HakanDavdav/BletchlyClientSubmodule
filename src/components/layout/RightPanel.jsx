@@ -131,35 +131,6 @@ export default function RightPanel() {
 
       {/* ─── Reklam Alanı (AdSense: RightBlockAd) ────── */}
       <AdSenseSlot slot={ADSENSE_SLOTS.rightBlock} layout="display" desktopOnly style={{ margin: '0 12px' }} />
-
-      {/* Mini Footer */}
-      <div style={{ padding: '0 12px', marginTop: 24 }}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 8,
-            fontSize: 11,
-            color: 'var(--color-text-faint)',
-          }}
-        >
-          <Link to="/privacy" style={{ color: 'inherit', textDecoration: 'none' }}>
-            Privacy Policy
-          </Link>{' '}
-          •
-          <Link to="/terms" style={{ color: 'inherit', textDecoration: 'none' }}>
-            Terms of Service
-          </Link>{' '}
-          •
-          <Link to="/cookie-policy" style={{ color: 'inherit', textDecoration: 'none' }}>
-            Cookie Policy
-          </Link>{' '}
-          •
-          <Link to="/child-safety" style={{ color: 'inherit', textDecoration: 'none' }}>
-            Child Safety
-          </Link>
-        </div>
-      </div>
     </aside>
   )
 }

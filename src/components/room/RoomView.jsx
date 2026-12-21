@@ -1,17 +1,57 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
-import { ChevronDown, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, UserPlus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import HutIcon from './HutIcon'
 import ParticipantTile from './ParticipantTile'
 import ScreenShareStage from './ScreenShareStage'
 import InvitePicker from './InvitePicker'
+import MicrophoneMenu from './MicrophoneMenu'
 import useRoomStore from '../../store/roomStore'
-import { leaveRoom, toggleMicrophone, toggleScreenShare } from '../../utils/livekitRoom'
+import { hangUp, toggleMicrophone, toggleScreenShare } from '../../utils/livekitRoom'
 import { RoomScopeTypes } from '../../constants/enums'
 
 // The native app can watch a shared screen but not share its own.
 const canShareScreen = !Capacitor.isNativePlatform() && Boolean(navigator.mediaDevices?.getDisplayMedia)
+
+/** The mic toggle and, behind its small arrow, the microphone menu. */
+function MicControl({ micEnabled, disabled }) {
+  const { t } = useTranslation()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const micRef = useRef(null)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+
+  return (
+    <>
+      <div className="hut-mic" ref={micRef}>
+        <button
+          type="button"
+          className={`hut-control${micEnabled ? '' : ' is-off'}`}
+          onClick={toggleMicrophone}
+          disabled={disabled}
+          aria-label={micEnabled ? t('hut.mute') : t('hut.unmute')}
+          title={micEnabled ? t('hut.mute') : t('hut.unmute')}
+        >
+          {micEnabled ? <Mic size={20} /> : <MicOff size={20} />}
+        </button>
+        <button
+          type="button"
+          className="hut-mic__more"
+          onClick={() => setMenuOpen((open) => !open)}
+          disabled={disabled}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={t('hut.microphone_settings')}
+          title={t('hut.microphone_settings')}
+        >
+          <ChevronUp size={12} strokeWidth={3} />
+        </button>
+      </div>
+      {/* Placed in the controls bar, which positions it */}
+      {menuOpen && !disabled && <MicrophoneMenu anchorRef={micRef} onClose={closeMenu} />}
+    </>
+  )
+}
 
 export default function RoomView() {
   const { t } = useTranslation()
@@ -25,6 +65,7 @@ export default function RoomView() {
   const isScreenSharing = useRoomStore((state) => state.isScreenSharing)
   const canModerate = useRoomStore((state) => state.canModerate)
   const outgoingInvites = useRoomStore((state) => state.outgoingInvites)
+  const screenShare = useRoomStore((state) => state.screenShare)
   const closeView = useRoomStore((state) => state.closeView)
 
   if (!isViewOpen || status === 'idle') return null
@@ -53,7 +94,7 @@ export default function RoomView() {
         </button>
       </header>
 
-      <div className="hut-view__body">
+      <div className={`hut-view__body${screenShare ? ' hut-view__body--sharing' : ''}`}>
         <ScreenShareStage />
         <div className="hut-view__grid">
           {participants.map((participant) => (
@@ -64,16 +105,7 @@ export default function RoomView() {
       </div>
 
       <footer className="hut-view__controls">
-        <button
-          type="button"
-          className={`hut-control${micEnabled ? '' : ' is-off'}`}
-          onClick={toggleMicrophone}
-          disabled={status !== 'connected'}
-          aria-label={micEnabled ? t('hut.mute') : t('hut.unmute')}
-          title={micEnabled ? t('hut.mute') : t('hut.unmute')}
-        >
-          {micEnabled ? <Mic size={20} /> : <MicOff size={20} />}
-        </button>
+        <MicControl micEnabled={micEnabled} disabled={status !== 'connected'} />
         {canShareScreen && (
           <button
             type="button"
@@ -96,7 +128,7 @@ export default function RoomView() {
         >
           <UserPlus size={20} />
         </button>
-        <button type="button" className="hut-control hut-control--leave" onClick={leaveRoom} aria-label={t('hut.leave')} title={t('hut.leave')}>
+        <button type="button" className="hut-control hut-control--leave" onClick={hangUp} aria-label={t('hut.leave')} title={t('hut.leave')}>
           <PhoneOff size={20} />
         </button>
       </footer>

@@ -1,4 +1,4 @@
-import { DisconnectReason, Room, RoomEvent, Track } from 'livekit-client'
+import { DisconnectReason, Room, RoomEvent, Track, createAudioAnalyser } from 'livekit-client'
 import { toast } from 'react-hot-toast'
 import i18n from '../i18n'
 import roomApi from '../api/roomApi'
@@ -12,6 +12,7 @@ import { RoomInviteStatuses, RoomScopeTypes } from '../constants/enums'
  */
 
 export const AUDIO_INPUT_STORAGE_KEY = 'hut.audioInput'
+const VOLUMES_STORAGE_KEY = 'hut.volumes'
 
 let room = null
 let audioSink = null
@@ -83,6 +84,15 @@ export function playSpeakerTestTone() {
 
 const playJoinTone = () => playNotes([{ frequencies: [520], duration: 0.09, gap: 0.03 }, { frequencies: [780], duration: 0.12 }], 0.06)
 const playLeaveTone = () => playNotes([{ frequencies: [780], duration: 0.09, gap: 0.03 }, { frequencies: [520], duration: 0.12 }], 0.06)
+const playHangUpTone = () =>
+  playNotes(
+    [
+      { frequencies: [620], duration: 0.12, gap: 0.05 },
+      { frequencies: [465], duration: 0.12, gap: 0.05 },
+      { frequencies: [350], duration: 0.22 },
+    ],
+    0.09
+  )
 
 // ─── Store mirroring ─────────────────────────────────────────────────────────
 
@@ -153,7 +163,7 @@ function cleanup() {
   store.endSession()
   if (showOnboarding) {
     store.setOnboardingAfterCall(false)
-    store.requestOnboarding(null)
+    store.requestOnboarding({ resume: null })
   }
 }
 
@@ -198,8 +208,9 @@ async function connect(join, meta) {
     .on(RoomEvent.ActiveSpeakersChanged, syncParticipants)
     .on(RoomEvent.TrackMuted, syncParticipants)
     .on(RoomEvent.TrackUnmuted, syncParticipants)
-    .on(RoomEvent.TrackSubscribed, (track) => {
+    .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       if (track.kind === Track.Kind.Audio) attachAudio(track)
+      if (publication.source === Track.Source.Microphone) participant.setVolume(getParticipantVolume(participant.identity))
       syncParticipants()
       syncScreenShare()
     })
@@ -244,6 +255,12 @@ async function connect(join, meta) {
   updateRingback()
 }
 
+/** The red leave buttons: the hang-up tone, then leaving the room. */
+export function hangUp() {
+  playHangUpTone()
+  return leaveRoom()
+}
+
 /** Leaves the room; invites this user is still ringing are cancelled so the callee's phone stops. */
 export async function leaveRoom() {
   const store = useRoomStore.getState()
@@ -277,14 +294,61 @@ export async function toggleScreenShare() {
   syncParticipants()
 }
 
+// ─── Microphone and per-person volume ────────────────────────────────────────
+
+/** The microphones the browser offers and the one the call is using now. */
+export async function listMicrophones() {
+  const devices = await Room.getLocalDevices('audioinput')
+  return { devices, activeId: room?.getActiveDevice('audioinput') ?? null }
+}
+
+/** Moves the call to another microphone; the choice is also used by the next calls. */
+export async function switchMicrophone(deviceId) {
+  if (!room) return
+  await room.switchActiveDevice('audioinput', deviceId)
+  localStorage.setItem(AUDIO_INPUT_STORAGE_KEY, deviceId)
+}
+
+/** Reports the published microphone's input level (0–1) every frame; returns the function that stops it. */
+export function watchMicrophoneLevel(onLevel) {
+  const track = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack
+  if (!track) return () => {}
+  const analyser = createAudioAnalyser(track)
+  let frame = 0
+  const tick = () => {
+    onLevel(analyser.calculateVolume())
+    frame = requestAnimationFrame(tick)
+  }
+  tick()
+  return () => {
+    cancelAnimationFrame(frame)
+    analyser.cleanup()
+  }
+}
+
+const readVolumes = () => JSON.parse(localStorage.getItem(VOLUMES_STORAGE_KEY) || '{}')
+
+/** How loud this user hears a participant's voice (0–1): set on this device only and remembered per person. */
+export function getParticipantVolume(identity) {
+  return readVolumes()[identity] ?? 1
+}
+
+export function setParticipantVolume(identity, volume) {
+  const volumes = readVolumes()
+  if (volume === 1) delete volumes[identity]
+  else volumes[identity] = volume
+  localStorage.setItem(VOLUMES_STORAGE_KEY, JSON.stringify(volumes))
+  room?.remoteParticipants.get(identity)?.setVolume(volume)
+}
+
 // ─── Hut onboarding gate ─────────────────────────────────────────────────────
 
 const isOnboarded = () => Boolean(useMyEntitiesStore.getState().mySettings?.hutOnboardedAt)
 
-/** Runs action now if the user has completed Hut onboarding; otherwise opens onboarding and runs it afterwards. */
+/** Runs action now if the user has completed Hut onboarding; otherwise opens the onboarding modal and runs it afterwards. */
 function withOnboarding(action) {
   if (isOnboarded()) return action()
-  useRoomStore.getState().requestOnboarding(action)
+  useRoomStore.getState().requestOnboarding({ resume: action })
   return Promise.resolve()
 }
 
@@ -297,17 +361,16 @@ export async function completeOnboarding() {
 
 // ─── Entry points ────────────────────────────────────────────────────────────
 
-export function startChatCall(peer) {
-  return withOnboarding(async () => {
-    try {
-      const response = await roomApi.startChatCall(peer.actorId)
-      const join = response.data.data
-      await connect(join, { title: peer.profileName, peerActorId: peer.actorId, outgoing: true })
-      useRoomStore.getState().openView()
-    } catch (err) {
-      if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
-    }
-  })
+/** Calls peer. The chat thread holds the first call until onboarding is done: the Hut setup takes the chat's place. */
+export async function startChatCall(peer) {
+  try {
+    const response = await roomApi.startChatCall(peer.actorId)
+    const join = response.data.data
+    await connect(join, { title: peer.profileName, peerActorId: peer.actorId, outgoing: true })
+    useRoomStore.getState().openView()
+  } catch (err) {
+    if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
+  }
 }
 
 export function joinTribeRoom(tribe) {

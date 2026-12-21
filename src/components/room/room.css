@@ -66,6 +66,10 @@
   background: rgb(255 255 255 / 0.18);
   color: #fff;
   cursor: pointer;
+  transition:
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast),
+    filter var(--transition-fast);
 }
 
 .hut-bar__btn.is-off {
@@ -77,24 +81,73 @@
   background: var(--color-error);
 }
 
-/* Room view: right panel on desktop, full screen on mobile */
+.hut-bar__btn--accept {
+  background: var(--color-success);
+}
+
+/* Incoming call: the voice bar's look and place, pulsing in the theme colour; kept above modals and the mobile full
+   screen call view */
+.hut-bar--ring {
+  z-index: 100003;
+  animation:
+    hut-bar-in 0.25s ease-out,
+    hut-bar-ring 1.4s ease-out 0.25s infinite;
+}
+
+.hut-bar--ring .hut-bar__main {
+  cursor: default;
+}
+
+/* During a call: above the voice bar (48px + gap), or above the open view's controls (12px margin + 73px bar + gap) */
+.hut-bar--ring.is-stacked {
+  bottom: 76px;
+}
+
+.hut-bar--ring.is-over-view {
+  bottom: 97px;
+}
+
+@keyframes hut-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@keyframes hut-bar-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 60%, transparent), var(--shadow-xl);
+  }
+  to {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-primary) 0%, transparent), var(--shadow-xl);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hut-bar--ring {
+    animation: none;
+  }
+}
+
+/* Room view: on desktop it sits in .layout-stage and covers the center and right columns; full screen on mobile */
 .hut-view {
-  position: fixed;
-  top: 72px;
-  right: 16px;
-  bottom: 16px;
-  z-index: 960;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  height: calc(100vh - var(--topbar-height) - 24px);
   display: flex;
   flex-direction: column;
-  width: 380px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-bg);
-  box-shadow: var(--shadow-xl);
+  /* The page-coloured ring covers the 12px margin, so the page underneath does not show around the view */
+  box-shadow: 0 0 0 12px var(--color-bg), var(--shadow-xl);
   overflow: hidden;
 }
 
-.hut-view__header {
+.hut-view__header,
+.hut-tribe-room__header {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -102,7 +155,8 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.hut-view__title {
+.hut-view__title,
+.hut-tribe-room__title {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -110,29 +164,48 @@
   line-height: 1.25;
 }
 
-.hut-view__title span {
+.hut-view__title span,
+.hut-tribe-room__title span {
   font-size: 12px;
 }
 
 .hut-view__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 14px;
 }
 
+/* Participants fill the body, centered; while a screen is shared they become a strip under the stage */
 .hut-view__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 12px;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 150px));
+  justify-content: center;
+  align-content: center;
+  gap: 20px 16px;
+}
+
+.hut-view__body--sharing .hut-view__grid {
+  flex: none;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 112px;
+  justify-content: safe center;
+  overflow-x: auto;
 }
 
 .hut-view__privacy {
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 11px;
   text-align: center;
 }
 
 .hut-view__controls {
+  position: relative;
   display: flex;
   justify-content: center;
   gap: 14px;
@@ -151,11 +224,12 @@
   background: var(--color-surface, var(--color-bg));
   color: var(--color-text);
   cursor: pointer;
-  transition: transform 0.12s ease;
-}
-
-.hut-control:active {
-  transform: scale(0.94);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast),
+    filter var(--transition-fast);
 }
 
 .hut-control:disabled {
@@ -176,10 +250,104 @@
   color: #fff;
 }
 
-.hut-control--accept {
-  background: var(--color-success);
-  border-color: var(--color-success);
-  color: #fff;
+.hut-control:focus-visible,
+.hut-bar__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Hover only where a pointer can hover, so it does not stick after a tap */
+@media (hover: hover) {
+  .hut-control:not(:disabled):hover,
+  .hut-bar__btn:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Neutral buttons take the app's icon-button hover; filled ones keep their colour and brighten */
+  .hut-control:not(:disabled, .is-off, .is-active, .hut-control--leave):hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .hut-control:is(.is-off, .is-active, .hut-control--leave):not(:disabled):hover,
+  .hut-bar__btn:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.hut-control:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+/* Mic toggle with the microphone menu's arrow on its corner */
+.hut-mic {
+  position: relative;
+  display: inline-flex;
+}
+
+.hut-mic__more {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--color-bg);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.hut-mic__more[aria-expanded='true'] {
+  background: var(--color-primary);
+  color: var(--color-bg);
+}
+
+.hut-mic__more:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hut-mic__more:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .hut-mic__more:not(:disabled, [aria-expanded='true']):hover {
+    color: var(--color-primary);
+  }
+}
+
+/* Opens above the controls bar, centred in it */
+.hut-mic-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 2;
+  width: 280px;
+  max-height: min(360px, 60vh);
+  margin-left: -140px;
+  overflow-y: auto;
+}
+
+.hut-mic-menu__level {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
 
 /* Participant tile */
@@ -189,6 +357,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  padding: 6px;
 }
 
 .hut-tile__avatar {
@@ -213,36 +382,164 @@
   color: #fff;
 }
 
+.hut-tile--remote {
+  border: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color var(--transition-fast);
+}
+
+.hut-tile--remote.is-open {
+  background: var(--color-surface-2);
+}
+
+.hut-tile--remote:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .hut-tile--remote:hover {
+    background: var(--color-surface-2);
+  }
+}
+
 .hut-tile__name {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 100%;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.hut-tile__actions {
-  display: flex;
-  gap: 2px;
+/* Participant menu: opens at the pointer, above the room view */
+.hut-menu {
+  position: fixed;
+  z-index: 100002;
+  width: 248px;
 }
 
-/* Screen share stage */
+.hut-menu__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 14px;
+}
+
+.hut-mic-menu .truncate,
+.hut-menu__head .truncate {
+  min-width: 0;
+}
+
+.hut-menu__volume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+
+.hut-menu__volume .form-field-hint {
+  margin-top: 0;
+}
+
+.hut-menu__volume-row {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.hut-menu__volume input {
+  width: 100%;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.hut-menu__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+.dropdown-option-btn.hut-menu__danger {
+  color: var(--color-error);
+}
+
+.dropdown-option-btn.hut-menu__danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+}
+
+.hut-menu__confirm {
+  gap: 8px;
+  padding: 8px 6px 2px;
+  font-size: 13px;
+}
+
+.hut-menu__confirm p {
+  margin: 0;
+}
+
+.hut-menu__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Screen share stage: takes the space the participant strip leaves; a click enlarges it */
 .hut-stage {
   position: relative;
-  margin-bottom: 14px;
+  flex: 1;
+  width: 100%;
+  min-height: 180px;
+  padding: 0;
+  border: none;
   border-radius: var(--radius-lg);
   background: #000;
   overflow: hidden;
+  cursor: zoom-in;
 }
 
-.hut-stage__video {
-  display: block;
+.hut-stage:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* While enlarged only the big copy shows; this one would show through the dimmed backdrop */
+.hut-stage.is-enlarged {
+  visibility: hidden;
+}
+
+.hut-stage video {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 50vh;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Enlarged: the image lightbox's backdrop, above the room view (full screen on mobile) */
+.image-lightbox-backdrop.hut-stage-full {
+  z-index: 100001;
+  padding: calc(env(safe-area-inset-top, 0px) + 56px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+.hut-stage-full video {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
@@ -255,65 +552,6 @@
   background: rgb(0 0 0 / 0.6);
   color: #fff;
   font-size: 11px;
-}
-
-/* Incoming call */
-.hut-ring {
-  position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 100001;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: min(420px, calc(100vw - 24px));
-  padding: 14px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-bg);
-  box-shadow: var(--shadow-xl);
-  animation: hut-ring-in 0.25s ease-out;
-}
-
-@keyframes hut-ring-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -12px);
-  }
-}
-
-.hut-ring__caller {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.hut-ring__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.hut-ring__text strong {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.hut-ring__text span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-}
-
-.hut-ring__actions {
-  display: flex;
-  gap: 10px;
 }
 
 /* Badges, banners, cards */
@@ -343,36 +581,73 @@
   flex: 1;
 }
 
-.hut-tribe-card {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+/* Tribe page: the Hut as a compact room view; who is inside stays current */
+.hut-tribe-room {
   margin: 12px 0;
-  padding: 12px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-bg));
+  border-radius: var(--radius-xl);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
 
-.hut-tribe-card__text {
+.hut-tribe-room__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  color: var(--color-success);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hut-tribe-room__live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: hut-live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes hut-live-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hut-tribe-room__live::before {
+    animation: none;
+  }
+}
+
+.hut-tribe-room__body {
   display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 140px;
-  line-height: 1.3;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 12px;
+  padding: 18px 14px;
 }
 
-.hut-tribe-card__text span {
-  font-size: 12px;
+.hut-tribe-room__tile {
+  width: 84px;
 }
 
-.hut-tribe-card__avatars {
+.hut-tribe-room__empty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 13px;
+  text-align: center;
+}
+
+.hut-tribe-room__footer {
   display: flex;
-}
-
-.hut-tribe-card__avatars > * + * {
-  margin-inline-start: -8px;
+  justify-content: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--color-border);
 }
 
 .hut-invite-row {
@@ -383,34 +658,27 @@
 }
 
 .chat-thread__call-btn {
+  position: relative;
   margin-inline-start: auto;
+  /* The phone badge's ring takes the colour behind the button, so it cuts the Hut mark cleanly */
+  --call-btn-ring: var(--color-bg);
 }
 
-/* Call log lines in a chat thread */
-.chat-call-log {
-  display: flex;
-  justify-content: center;
-  margin: 10px 0;
+.chat-thread__call-btn:hover {
+  --call-btn-ring: var(--color-surface-2);
 }
 
-.chat-call-log__pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid var(--color-border);
+/* A phone on the Hut mark's lower left says the button calls */
+.chat-thread__call-phone {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  box-sizing: content-box;
+  padding: 2.5px;
   border-radius: var(--radius-full);
-  background: var(--color-bg);
-  font-size: 13px;
-}
-
-.chat-call-log__pill.is-missed {
-  color: var(--color-error);
-}
-
-.chat-call-log__pill .date-text {
-  color: var(--color-text-muted);
-  font-size: 11px;
+  background: var(--color-primary);
+  color: var(--color-bg);
+  box-shadow: 0 0 0 2px var(--call-btn-ring);
 }
 
 /* Onboarding */
@@ -462,6 +730,122 @@
 
 .hut-onboarding__icon {
   color: var(--color-primary);
+}
+
+/* From a chat call the setup fills the chat block, in place of the list and thread: its content centred, no card. It
+   opens softly (the shared scaleIn) inside the chat frame, which stays where it was. */
+.hut-onboarding-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px;
+  overflow-y: auto;
+  animation: scaleIn 0.3s ease-out;
+}
+
+.hut-onboarding--panel {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100%);
+}
+
+/* The Hut mark, a word on joining Hut, then the button */
+.hut-onboarding__intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+/* The Hut mark draws itself from the floor up, at one pen speed: each wall with its run of floor, the door, the eyes,
+   the ears once the walls reach them, the roof from the middle of the eaves to the top (both sides meet there), then
+   the antenna. Every path in HutLogo.svg is pathLength 1 and starts at its lower end. */
+.hut-onboarding__mark {
+  margin-bottom: 14px;
+}
+
+.hut-onboarding__mark path {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.05;
+  animation: hut-mark-draw 0.48s linear 0.1s forwards;
+}
+
+.hut-onboarding__mark .hut-mark__wall-right {
+  animation-delay: 0.29s;
+  animation-duration: 0.29s;
+}
+
+.hut-onboarding__mark .hut-mark__door {
+  animation-duration: 0.26s;
+}
+
+.hut-onboarding__mark .hut-mark__eye,
+.hut-onboarding__mark .hut-mark__ear,
+.hut-onboarding__mark .hut-mark__antenna {
+  animation-timing-function: ease-out;
+}
+
+.hut-onboarding__mark .hut-mark__eye {
+  animation-delay: 0.4s;
+  animation-duration: 0.18s;
+}
+
+.hut-onboarding__mark .hut-mark__ear {
+  animation-delay: 0.53s;
+  animation-duration: 0.18s;
+}
+
+.hut-onboarding__mark .hut-mark__roof-right {
+  animation-delay: 0.58s;
+  animation-duration: 0.62s;
+}
+
+.hut-onboarding__mark .hut-mark__roof-left {
+  animation-delay: 0.58s;
+  animation-duration: 0.38s;
+}
+
+/* Above the gap in the left slope: starts when the pen would have crossed the gap */
+.hut-onboarding__mark .hut-mark__roof-top {
+  animation-delay: 1.05s;
+  animation-duration: 0.14s;
+}
+
+.hut-onboarding__mark .hut-mark__antenna {
+  animation-delay: 1.2s;
+  animation-duration: 0.26s;
+}
+
+@keyframes hut-mark-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hut-onboarding-panel {
+    animation: none;
+  }
+
+  .hut-onboarding__mark path {
+    stroke-dasharray: none;
+    animation: none;
+  }
+}
+
+.hut-onboarding__intro h3,
+.hut-onboarding__intro p {
+  margin: 0;
+}
+
+.hut-onboarding__intro .btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 18px;
 }
 
 .hut-onboarding__error {
@@ -520,16 +904,21 @@
     bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 10px);
   }
 
+  .hut-bar--ring.is-stacked {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 10px + 56px);
+  }
+
+  .hut-bar--ring.is-over-view {
+    bottom: calc(85px + env(safe-area-inset-bottom, 0px));
+  }
+
   .hut-view {
+    position: fixed;
     inset: 0;
-    width: auto;
+    height: auto;
     border: none;
     border-radius: 0;
     padding-top: env(safe-area-inset-top, 0px);
     z-index: 100000;
-  }
-
-  .hut-ring {
-    top: calc(env(safe-area-inset-top, 0px) + 10px);
   }
 }

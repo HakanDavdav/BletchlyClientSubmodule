@@ -5,8 +5,9 @@ import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import ModalPortal from '../common/ModalPortal'
 import HutIcon from './HutIcon'
+import useChatNavigation from '../../hooks/useChatNavigation'
 import useRoomStore from '../../store/roomStore'
-import { AUDIO_INPUT_STORAGE_KEY, completeOnboarding, playSpeakerTestTone } from '../../utils/livekitRoom'
+import { AUDIO_INPUT_STORAGE_KEY, completeOnboarding, playSpeakerTestTone, startChatCall } from '../../utils/livekitRoom'
 import { enableAndSyncNativePush, isNativePushSupported } from '../../utils/pushNotifications'
 
 const STEPS = ['microphone', 'devices', 'notifications', 'rules', 'done']
@@ -181,19 +182,11 @@ function DoneStep({ onFinish, finishing }) {
   )
 }
 
-/** First-entry Hut setup: microphone, devices, call notifications, rules; records HutOnboardedAt at the end. */
-export default function HutOnboarding() {
+/** The setup steps one at a time: microphone, devices, call notifications, rules. The last one records HutOnboardedAt, then onFinish goes on with what the setup was opened for. */
+function OnboardingSteps({ onFinish }) {
   const { t } = useTranslation()
-  const onboarding = useRoomStore((state) => state.onboarding)
-  const closeOnboarding = useRoomStore((state) => state.closeOnboarding)
   const [step, setStep] = useState(0)
   const [finishing, setFinishing] = useState(false)
-
-  useEffect(() => {
-    if (onboarding) setStep(0)
-  }, [onboarding])
-
-  if (!onboarding) return null
 
   const next = () => setStep((current) => Math.min(current + 1, STEPS.length - 1))
 
@@ -201,13 +194,43 @@ export default function HutOnboarding() {
     setFinishing(true)
     try {
       await completeOnboarding()
-      closeOnboarding()
-      await onboarding.resume?.()
+      await onFinish()
     } catch {
       toast.error(t('hut.error_generic'))
     } finally {
       setFinishing(false)
     }
+  }
+
+  return (
+    <>
+      <div className="hut-onboarding__steps" aria-hidden="true">
+        {STEPS.map((name, index) => (
+          <span key={name} className={index <= step ? 'is-done' : ''} />
+        ))}
+      </div>
+      <div className="hut-onboarding__body">
+        {STEPS[step] === 'microphone' && <MicrophoneStep onNext={next} />}
+        {STEPS[step] === 'devices' && <DevicesStep onNext={next} />}
+        {STEPS[step] === 'notifications' && <NotificationsStep onNext={next} />}
+        {STEPS[step] === 'rules' && <RulesStep onNext={next} />}
+        {STEPS[step] === 'done' && <DoneStep onFinish={finish} finishing={finishing} />}
+      </div>
+    </>
+  )
+}
+
+/** First-entry Hut setup as a modal over any page: a tribe Hut, or the rest of the setup after a first answered call. */
+export default function HutOnboarding() {
+  const { t } = useTranslation()
+  const onboarding = useRoomStore((state) => state.onboarding)
+  const closeOnboarding = useRoomStore((state) => state.closeOnboarding)
+
+  if (!onboarding) return null
+
+  const finish = async () => {
+    closeOnboarding()
+    await onboarding.resume?.()
   }
 
   return (
@@ -223,20 +246,44 @@ export default function HutOnboarding() {
               <X size={18} />
             </button>
           </div>
-          <div className="hut-onboarding__steps" aria-hidden="true">
-            {STEPS.map((name, index) => (
-              <span key={name} className={index <= step ? 'is-done' : ''} />
-            ))}
-          </div>
-          <div className="hut-onboarding__body">
-            {STEPS[step] === 'microphone' && <MicrophoneStep onNext={next} />}
-            {STEPS[step] === 'devices' && <DevicesStep onNext={next} />}
-            {STEPS[step] === 'notifications' && <NotificationsStep onNext={next} />}
-            {STEPS[step] === 'rules' && <RulesStep onNext={next} />}
-            {STEPS[step] === 'done' && <DoneStep onFinish={finish} finishing={finishing} />}
-          </div>
+          <OnboardingSteps onFinish={finish} />
         </div>
       </div>
     </ModalPortal>
+  )
+}
+
+/**
+ * First-entry Hut setup from a chat call (&hut=setup), inside the chat block in place of the list and thread: the Hut
+ * mark (drawn from the floor up as the block fades in), a word on joining Hut and "connect account", then the steps in
+ * the same place. Back closes it like any step; when it is done it leaves the history and the call to peer starts.
+ */
+export function HutOnboardingPanel({ peer }) {
+  const { t } = useTranslation()
+  const chatNav = useChatNavigation()
+  const [confirmed, setConfirmed] = useState(false)
+
+  const finish = async () => {
+    chatNav.back()
+    await startChatCall(peer)
+  }
+
+  return (
+    <section className="hut-onboarding-panel" aria-label={t('hut.onboarding.title')}>
+      <div className="hut-onboarding hut-onboarding--panel">
+        {confirmed ? (
+          <OnboardingSteps onFinish={finish} />
+        ) : (
+          <div className="hut-onboarding__intro">
+            <HutIcon size={112} color="var(--color-primary)" className="hut-onboarding__mark" />
+            <h3>{t('hut.onboarding.intro_title')}</h3>
+            <p className="text-muted">{t('hut.onboarding.intro_desc')}</p>
+            <button type="button" className="btn btn-primary" onClick={() => setConfirmed(true)}>
+              {t('hut.onboarding.connect_account')}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }

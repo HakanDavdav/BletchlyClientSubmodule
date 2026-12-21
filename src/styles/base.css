@@ -152,6 +152,15 @@ select {
   min-width: 0;
 }
 
+/* Overlay slot above the center and right columns (Hut room view); sticks under the topbar like the side panels.
+   z-index: above center content (<= 50), below the topbar (100) */
+.layout-stage {
+  position: sticky;
+  top: var(--topbar-height);
+  height: 0;
+  z-index: 60;
+}
+
 .layout-right {
   position: sticky;
   top: var(--topbar-height);

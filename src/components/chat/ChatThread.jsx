@@ -10,6 +10,7 @@ import ChatComposer from './ChatComposer'
 import ChatMessageMenu from './ChatMessageMenu'
 import InfiniteScrollStatus from '../common/InfiniteScrollStatus'
 import useInfiniteScroll from '../../hooks/useInfiniteScroll'
+import useChatNavigation from '../../hooks/useChatNavigation'
 import TwemojiText from '../common/TwemojiText'
 import ChatBubbleIcon from '../common/icons/ChatBubbleIcon'
 import BotIcon from '../common/icons/BotIcon'
@@ -18,8 +19,10 @@ import { buildReportMessage } from '../../utils/contentActions'
 import { formatDateLong, formatTimeOnly } from '../../utils/formatDate'
 import HutIcon from '../room/HutIcon'
 import RoomJoinBanner from '../room/RoomJoinBanner'
+import useRoomStore from '../../store/roomStore'
+import useMyEntitiesStore from '../../store/myEntitiesStore'
 import { startChatCall } from '../../utils/livekitRoom'
-import { ChatMessageKinds } from '../../constants/enums'
+import { ChatMessageKinds, RoomScopeTypes } from '../../constants/enums'
 
 function getActionErrorMessage(err, t) {
   return (
@@ -51,11 +54,11 @@ export default function ChatThread({
   hasMore,
   loadingOlder,
   onLoadOlder,
-  onBack,
   onSend,
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const chatNav = useChatNavigation()
   const queryClient = useQueryClient()
   const scrollRef = useRef(null)
   const previousScrollHeightRef = useRef(0)
@@ -64,6 +67,13 @@ export default function ChatThread({
   const previousTargetRef = useRef(null)
   const messages = thread?.messages || []
   const otherActor = thread?.otherActor
+  // Already talking with this person: the call button brings the call screen back. Calling again would reconnect,
+  // and the other side, alone for that moment, would leave the call.
+  const inCallWithPeer = useRoomStore(
+    (state) => state.status !== 'idle' && state.scopeType === RoomScopeTypes.chat && state.peerActorId === otherActor?.actorId
+  )
+  const openCallView = useRoomStore((state) => state.openView)
+  const hutOnboarded = useMyEntitiesStore((state) => Boolean(state.mySettings?.hutOnboardedAt))
   const [replyTo, setReplyTo] = useState(null)
   const [menuState, setMenuState] = useState(null)
   const [pendingJumpId, setPendingJumpId] = useState(null)
@@ -240,6 +250,13 @@ export default function ChatThread({
     setReplyTo(null)
   }
 
+  // Before the first call the Hut setup takes the chat's place (a step back closes it); after that the call starts at once
+  const handleCall = () => {
+    if (inCallWithPeer) openCallView()
+    else if (hutOnboarded) startChatCall(otherActor)
+    else chatNav.openHutSetup()
+  }
+
   if (!targetActorId) {
     return (
       <section className="chat-thread chat-thread--empty">
@@ -256,7 +273,7 @@ export default function ChatThread({
         <BotIcon size={180} />
       </div>
       <header className="chat-thread__header">
-        <button type="button" className="chat-thread__back" onClick={onBack} aria-label={t('common.go_back')}>
+        <button type="button" className="chat-thread__back" onClick={chatNav.back} aria-label={t('common.go_back')}>
           <ArrowLeft size={18} />
         </button>
         {otherActor ? (
@@ -283,17 +300,18 @@ export default function ChatThread({
           <button
             type="button"
             className="btn-icon chat-thread__call-btn"
-            onClick={() => startChatCall(otherActor)}
-            aria-label={t('hut.call')}
-            title={t('hut.call')}
+            onClick={handleCall}
+            aria-label={inCallWithPeer ? t('hut.return_to_call') : t('hut.call')}
+            title={inCallWithPeer ? t('hut.return_to_call') : t('hut.call')}
           >
-            <HutIcon size={20} />
+            <HutIcon size={26} />
+            <Phone size={9} className="chat-thread__call-phone" fill="currentColor" strokeWidth={0} />
           </button>
         )}
       </header>
 
       {thread?.chatConversationId && (
-        <RoomJoinBanner conversationId={thread.chatConversationId} peer={otherActor} />
+        <RoomJoinBanner conversationId={thread.chatConversationId} peer={otherActor} onJoin={handleCall} />
       )}
 
       {pinnedMessage && (
@@ -348,6 +366,9 @@ export default function ChatThread({
         ) : (
           messages.map((message, index) => {
             const isMine = message.senderActorId === currentActorId
+            // A call log is a message from the caller: same bubble, no actions
+            const isCall = message.kind !== ChatMessageKinds.Text
+            const isMissed = message.kind === ChatMessageKinds.CallMissed
             const previous = messages[index - 1]
             const showDay = !previous || dayKey(previous.createdAt) !== dayKey(message.createdAt)
             return (
@@ -357,17 +378,6 @@ export default function ChatThread({
                     <span className="date-text">{formatDateLong(message.createdAt)}</span>
                   </div>
                 )}
-                {message.kind !== ChatMessageKinds.Text ? (
-                  <div className="chat-call-log">
-                    <span className={`chat-call-log__pill${message.kind === ChatMessageKinds.CallMissed ? ' is-missed' : ''}`}>
-                      {message.kind === ChatMessageKinds.CallMissed ? <PhoneMissed size={14} /> : <Phone size={14} />}
-                      {message.kind === ChatMessageKinds.CallMissed
-                        ? t('hut.call_missed')
-                        : t('hut.call_ended', { duration: formatCallDuration(message.callDurationSeconds ?? 0) })}
-                      <span className="date-text">{formatTimeOnly(message.createdAt)}</span>
-                    </span>
-                  </div>
-                ) : (
                 <div className={`chat-message${isMine ? ' is-mine' : ''}${message.isDeleted ? ' is-deleted' : ''}`}>
                   {!isMine && otherActor && (
                     <ActorAvatar
@@ -386,7 +396,7 @@ export default function ChatThread({
                     {formatTimeOnly(message.createdAt)}
                   </span>
                   <div className="chat-message__bubble-wrap">
-                    {!message.isDeleted && (
+                    {!message.isDeleted && !isCall && (
                       <button
                         type="button"
                         className="chat-message__more"
@@ -419,7 +429,14 @@ export default function ChatThread({
                           </span>
                         </div>
                       )}
-                      {message.isDeleted ? (
+                      {isCall ? (
+                        <p className={`chat-message__call${isMissed ? ' is-missed' : ''}`}>
+                          {isMissed ? <PhoneMissed size={14} /> : <Phone size={14} />}
+                          {isMissed
+                            ? t('hut.call_missed')
+                            : t('hut.call_ended', { duration: formatCallDuration(message.callDurationSeconds ?? 0) })}
+                        </p>
+                      ) : message.isDeleted ? (
                         <p className="chat-message__deleted-text">{t('chat.message_deleted')}</p>
                       ) : (
                         <p><TwemojiText text={message.content} /></p>
@@ -427,7 +444,6 @@ export default function ChatThread({
                     </div>
                   </div>
                 </div>
-                )}
               </div>
             )
           })

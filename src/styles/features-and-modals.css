@@ -296,8 +296,50 @@
   font-size: var(--font-size-sm);
   font-weight: 600;
   color: var(--color-text-muted);
+  white-space: nowrap;
   cursor: pointer;
   transition: all var(--transition-fast) ease;
+}
+
+/* Masaüstü: sağda sayfa seçici ya da fosil butonu varken sekmeler biraz küçülür; sayılar alt satıra kaymaz */
+@media (min-width: 901px) {
+  .profile-tabs-container:has(> .pagination-controls, > .vtree-fossil-pill) .profile-tab-group {
+    gap: var(--space-2);
+  }
+
+  .profile-tabs-container:has(> .pagination-controls, > .vtree-fossil-pill) .profile-tab-btn {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
+  /* Dar masaüstünde yine sığmazsa sekmeler mobildeki gibi yatay kayar; sayfa seçici yerinde kalır */
+  .profile-tab-group-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .profile-tab-group {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    /* Sekme alt çizgisi çubuğun alt kenarına biner; bu boşluk onu kaydırma kutusunun içinde tutar */
+    padding-bottom: 1px;
+    margin-bottom: -1px;
+  }
+
+  .profile-tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .profile-tabs-scrollbar {
+    display: block;
+    position: relative;
+    height: 1px;
+    margin: 0 0 3px;
+    background: var(--color-border);
+  }
 }
 
 .profile-tab-btn:hover {

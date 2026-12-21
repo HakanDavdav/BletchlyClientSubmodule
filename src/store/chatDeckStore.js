@@ -1,15 +1,10 @@
 import { create } from 'zustand'
 import chatApi from '../api/chatApi'
 
+// Chat unread counts. Whether the chat deck is open, and on which chat, is in the URL (hooks/useChatNavigation).
 const useChatDeckStore = create((set, get) => ({
-  isOpen: false,
-  targetActorId: null,
   totalChatUnreadCount: 0,
   unreadByConversation: {},
-  openChatDeck: (targetActorId = null) => set({ isOpen: true, targetActorId }),
-  closeChatDeck: () => set({ isOpen: false, targetActorId: null }),
-  toggleChatDeck: () =>
-    set((state) => ({ isOpen: !state.isOpen, targetActorId: state.isOpen ? null : state.targetActorId })),
   setTotalChatUnreadCount: (count) => set({ totalChatUnreadCount: Math.max(0, count ?? 0) }),
   setConversationUnread: (conversationId, count) =>
     set((state) => {

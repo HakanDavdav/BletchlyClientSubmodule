@@ -27,8 +27,13 @@
 }
 
 .chat-shell {
+  position: relative;
+  /* The list's width: a little left of centre by default; ChatListResizer sets --chat-list-width, the clamp keeps
+     both the list and the thread usable */
+  --chat-list-width: 40%;
+  --chat-list-track: clamp(230px, var(--chat-list-width), calc(100% - 280px));
   display: grid;
-  grid-template-columns: minmax(255px, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--chat-list-track) minmax(0, 1fr);
   min-height: 520px;
   height: calc(100vh - var(--topbar-height) - var(--footer-height) - 152px);
   border: 1px solid var(--chat-accent);
@@ -37,6 +42,11 @@
     linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 4%, var(--color-bg)), var(--color-bg) 220px);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
+}
+
+/* The first-call Hut setup in place of the list and thread */
+.chat-shell--hut-setup {
+  display: flex;
 }
 
 .chat-page--embedded .chat-shell {
@@ -500,6 +510,17 @@
   color: color-mix(in srgb, #fff 70%, transparent) !important;
 }
 
+/* A call log in its bubble: the phone icon, then what happened */
+.chat-message__call {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chat-message:not(.is-mine) .chat-message__call.is-missed svg {
+  color: var(--color-error);
+}
+
 .chat-message__pin {
   flex-shrink: 0;
   color: var(--color-text-faint);
@@ -951,6 +972,11 @@
   box-shadow: 0 4px 12px color-mix(in srgb, var(--color-primary) 28%, transparent);
 }
 
+/* The paper plane's weight sits up and right of its box; this puts it in the middle of the circle */
+.chat-composer__send-icon {
+  transform: translate(-1px, 1px);
+}
+
 .chat-composer__send:hover:not(:disabled) {
   background: var(--color-primary-hover);
   transform: translateY(-1px);
@@ -1033,13 +1059,45 @@
   padding: 8px 12px;
 }
 
-@media (max-width: 1200px) {
-  .chat-shell {
-    grid-template-columns: minmax(230px, 285px) minmax(0, 1fr);
-  }
+/* The line between the list and the thread: a grab area centred on the list's border */
+.chat-shell__resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--chat-list-track) - 5px);
+  z-index: 6;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.chat-shell__resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  transition: background-color var(--transition-fast);
+}
+
+.chat-shell__resizer:hover::after,
+.chat-shell.is-resizing .chat-shell__resizer::after {
+  background: var(--color-primary);
+}
+
+.chat-shell.is-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 @media (max-width: 900px) {
+  /* Mobilde liste ve sohbet ayrı ekranlarda: sürükleme çizgisi yok */
+  .chat-shell__resizer {
+    display: none;
+  }
+
   /* Mobilde chat sayfası açıkken pencerenin (window/body) kaymasını engelle */
   html:has(.chat-page:not(.chat-page--embedded)),
   body:has(.chat-page:not(.chat-page--embedded)) {

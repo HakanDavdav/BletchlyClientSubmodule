@@ -23,7 +23,7 @@ const useRoomStore = create((set) => ({
   incomingInvites: [],
   previews: {},
   isViewOpen: false,
-  onboarding: null, // { resume } while HutOnboarding is open
+  onboarding: null, // { resume } while the Hut onboarding modal is open (a chat call's setup is in the URL: &hut=setup)
   onboardingAfterCall: false,
 
   beginSession: ({ roomId, scopeType, scopeId, title, peerActorId, canModerate }) =>
@@ -74,7 +74,7 @@ const useRoomStore = create((set) => ({
   openView: () => set({ isViewOpen: true }),
   closeView: () => set({ isViewOpen: false }),
 
-  requestOnboarding: (resume) => set({ onboarding: { resume } }),
+  requestOnboarding: (onboarding) => set({ onboarding }),
   closeOnboarding: () => set({ onboarding: null }),
   setOnboardingAfterCall: (onboardingAfterCall) => set({ onboardingAfterCall }),
 }))

@@ -11,6 +11,7 @@ import AngryBotWithSwordsIcon from '../common/icons/AngryBotWithSwordsIcon'
 import ChatBubbleIcon from '../common/icons/ChatBubbleIcon'
 import useChatDeckStore from '../../store/chatDeckStore'
 import MobilBottomMiddleBotSvg from '../../assets/FigmaNew/MobilBottomMiddleBot.svg?react'
+import { navigateBack } from '../../utils/backNavigation'
 
 /**
  * MobileTabBar — yalnızca mobil (≤900px) ekranlarda görünen alt gezinme çubuğu.
@@ -76,23 +77,12 @@ export default function MobileTabBar() {
   const goBack = () => {
     closeDrawers()
 
-    // Sayfa-içi özel geri yöneticisi varsa (örneğin ChatPage: chat odası -> actor listesi)
+    // Açık bir katman (modal, önizleme, 2. kat bar) geri aksiyonunu kendisi kapatarak yakalar
     const event = new CustomEvent('app-back-navigation', { cancelable: true })
     const handled = !window.dispatchEvent(event)
     if (handled) return
 
-    // Güvenlik yedeği: Chat sayfasında query'de actorId varken doğrudan actor listesine geç
-    const searchActorId = new URLSearchParams(location.search).get('actorId')
-    if (path === '/chat' && searchActorId) {
-      navigate('/chat', { replace: true })
-      return
-    }
-
-    if (location.key !== 'default') {
-      navigate(-1)
-    } else if (path !== '/') {
-      navigate('/')
-    }
+    navigateBack(navigate, location)
   }
 
   const isActive = (...paths) => paths.some((p) => path === p || path.startsWith(p + '/'))

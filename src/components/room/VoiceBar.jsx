@@ -2,7 +2,7 @@ import { Mic, MicOff, PhoneOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import HutIcon from './HutIcon'
 import useRoomStore from '../../store/roomStore'
-import { leaveRoom, toggleMicrophone } from '../../utils/livekitRoom'
+import { hangUp, toggleMicrophone } from '../../utils/livekitRoom'
 import { RoomScopeTypes } from '../../constants/enums'
 
 /** The minimized Hut: one bar for every call state, above the mobile tab bar. */
@@ -46,7 +46,7 @@ export default function VoiceBar() {
       >
         {micEnabled ? <Mic size={18} /> : <MicOff size={18} />}
       </button>
-      <button type="button" className="hut-bar__btn hut-bar__btn--leave" onClick={leaveRoom} aria-label={t('hut.leave')}>
+      <button type="button" className="hut-bar__btn hut-bar__btn--leave" onClick={hangUp} aria-label={t('hut.leave')}>
         <PhoneOff size={18} />
       </button>
     </div>

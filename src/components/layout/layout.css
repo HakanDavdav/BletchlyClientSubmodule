@@ -595,6 +595,13 @@
     padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
+  /* The Hut room view is full screen here (fixed); no sticky stacking context may cap its z-index */
+  .layout-stage {
+    position: static;
+    height: auto;
+    z-index: auto;
+  }
+
   /* Sol kenar drawer rayı (0 konum + 18px genişlik) sayfa içeriğinin
      üstüne binmesin diye içerik sağa kaydırılır (inline padding'i ezer) */
   .layout-center-inner {

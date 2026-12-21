@@ -1,15 +1,18 @@
 import { useContext, useLayoutEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PageTopDockContext, PageTopDockSlotContext } from '../layout/PageTopDockContext'
+import { navigateBack } from '../../utils/backNavigation'
 
 /**
- * BackButton — Standardized back button for pages.
+ * BackButton — Standardized back button for pages: one step back in the history, the chat deck's steps included.
+ * onClick replaces it where back is not a history step (a page's own collapse toggle).
  * PageTopDock mevcutsa buton doğrudan dock DOM'u içine kaydedilir (portal yok).
  */
 export default function BackButton({ onClick, style = { marginBottom: 16 }, plain = false }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { t } = useTranslation()
   const dockContext = useContext(PageTopDockContext)
   const dockSlot = useContext(PageTopDockSlotContext)
@@ -20,7 +23,7 @@ export default function BackButton({ onClick, style = { marginBottom: 16 }, plai
     if (onClick) {
       onClick()
     } else {
-      navigate(-1)
+      navigateBack(navigate, location)
     }
   }
 

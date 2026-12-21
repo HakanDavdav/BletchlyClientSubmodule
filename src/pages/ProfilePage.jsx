@@ -30,8 +30,8 @@ import KingIcon from '../components/common/icons/KingIcon'
 import FossilIcon from '../components/common/icons/FossilIcon'
 import AngryBotWithSwordsIcon from '../components/common/icons/AngryBotWithSwordsIcon'
 import ChatBubbleIcon from '../components/common/icons/ChatBubbleIcon'
-import useChatDeckStore from '../store/chatDeckStore'
 import useIsMobile from '../hooks/useIsMobile'
+import useChatNavigation from '../hooks/useChatNavigation'
 import useCollapsibleHeader from '../hooks/useCollapsibleHeader'
 import { isChatDeckEligible } from '../utils/chatDeck'
 import AmbientBots from '../components/common/ambiances/AmbientBots'
@@ -91,7 +91,7 @@ export default function ProfilePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const isMobile = useIsMobile()
-  const openChatDeck = useChatDeckStore((s) => s.openChatDeck)
+  const chatNav = useChatNavigation()
   const [activeTab, setActiveTab] = useState('bots')
   // Fosil (dormant) bot/klanlar bu sayfada varsayılan olarak gizli.
   const [showFossilProfileBots, setShowFossilProfileBots] = useState(false)
@@ -1206,7 +1206,7 @@ export default function ProfilePage() {
                     className="btn btn-outline btn-sm"
                     onClick={() => {
                       if (!isMobile && isChatDeckEligible(location.pathname)) {
-                        openChatDeck(actorId)
+                        chatNav.openDeck(actorId)
                         return
                       }
                       navigate('/chat?actorId=' + actorId)

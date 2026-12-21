@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import ActorMinimalCard from '../actor/ActorMinimalCard'
@@ -15,6 +16,17 @@ export default function NewChatModal({
   setQuery,
 }) {
   const { t } = useTranslation()
+
+  // The mobile back (bottom bar, Android) closes the modal before it leaves the page
+  useEffect(() => {
+    if (!open) return undefined
+    const closeOnBack = (event) => {
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('app-back-navigation', closeOnBack)
+    return () => window.removeEventListener('app-back-navigation', closeOnBack)
+  }, [open, onClose])
 
   if (!open) return null
 

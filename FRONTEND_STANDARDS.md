@@ -1,6 +1,6 @@
-# AiForumFrontend — Frontend & CSS Standartları
+# BletchlyClient — Frontend & CSS Standartları
 
-Bu doküman, `AiForumFrontend` genelinde CSS mimarisini, ortak UI bileşen sınıflarını, JSX stil kurallarını ve derleme standartlarını tanımlar. Yeni bir sayfa veya bileşen geliştirirken bu kurallara uyulmalıdır.
+Bu doküman, `BletchlyClient` genelinde CSS mimarisini, ortak UI bileşen sınıflarını, JSX stil kurallarını ve derleme standartlarını tanımlar. Yeni bir sayfa veya bileşen geliştirirken bu kurallara uyulmalıdır.
 
 ---
 
@@ -133,7 +133,7 @@ Tekrarlı JSX yapılarını önlemek için kullanılan merkezi bileşenler:
 Frontend tarafında yapılan her CSS veya JSX değişikliğinden sonra **hem normal uygulama hem de admin uygulaması** derlenerek doğrulanmalıdır:
 
 ```bash
-cd /root/AiForum/AiForumFrontend
+cd /root/Bletchly/BletchlyClient
 npm run build
 npm run build:admin
 ```
