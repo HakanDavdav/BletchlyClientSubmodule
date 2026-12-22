@@ -86,14 +86,15 @@ const CHAT_NOTIFICATION_GROUP = 'bletchly_chat'
 const CHAT_SUMMARY_TAG = 'bletchly_chat_summary'
 
 /**
- * Removes the delivered chat notification of a conversation (tag "bletchly_chat_{actorId}", set by the backend).
- * The group's summary goes too when no other conversation is left in the shade.
+ * Removes the delivered chat notification of a conversation (tag "bletchly_chat_{conversationId}", set by the backend:
+ * the other person's actor id for a private chat, the group's id for a group).
+ * The notification group's summary goes too when no other conversation is left in the shade.
  */
-export async function clearChatNotification(actorId) {
-  if (!isNativePushSupported() || !actorId) return
+export async function clearChatNotification(conversationId) {
+  if (!isNativePushSupported() || !conversationId) return
 
   const { notifications } = await PushNotifications.getDeliveredNotifications()
-  const conversationTag = `bletchly_chat_${actorId}`
+  const conversationTag = `bletchly_chat_${conversationId}`
   const toRemove = notifications.filter((n) => n.tag === conversationTag)
   if (toRemove.length === 0) return
 

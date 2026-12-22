@@ -1,15 +1,17 @@
 import { useTranslation } from 'react-i18next'
 import HutIcon from './HutIcon'
 import useRoomStore, { roomPreviewKey } from '../../store/roomStore'
-import { RoomScopeTypes } from '../../constants/enums'
 
-/** Above a chat thread while its call runs without this user: one tap joins it (onJoin: the thread's call action). */
-export default function RoomJoinBanner({ conversationId, peer, onJoin }) {
+/**
+ * Above a chat thread while its call (a private chat's or a group's) runs without this user: one tap joins it (onJoin:
+ * the thread's call action).
+ */
+export default function RoomJoinBanner({ scopeType, scopeId, onJoin }) {
   const { t } = useTranslation()
-  const preview = useRoomStore((state) => state.previews[roomPreviewKey(RoomScopeTypes.chat, conversationId)])
+  const preview = useRoomStore((state) => state.previews[roomPreviewKey(scopeType, scopeId)])
   const currentRoomId = useRoomStore((state) => state.roomId)
 
-  if (!preview?.active || preview.roomId === currentRoomId || !peer) return null
+  if (!preview?.active || preview.roomId === currentRoomId) return null
 
   return (
     <div className="hut-join-banner">

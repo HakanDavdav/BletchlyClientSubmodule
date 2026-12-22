@@ -461,7 +461,7 @@
   .hierarchy-header-right > .hierarchy-heartbeat {
     position: fixed !important;
     right: 14px;
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px) + 10px);
+    bottom: calc(var(--mobile-bars-height) + 40px + 10px);
     width: 52px;
     height: 52px;
     z-index: 90;
@@ -493,13 +493,13 @@
 
 @media (min-width: 641px) and (max-width: 900px) {
   .hierarchy-page-root {
-    height: calc(100vh - var(--topbar-height) - 96px - env(safe-area-inset-bottom, 0px)) !important;
+    height: calc(100vh - var(--topbar-height) - var(--mobile-bars-height) - 40px) !important;
   }
 }
 
 @media (max-width: 640px) {
   .hierarchy-page-root {
-    height: calc(100vh - var(--topbar-height) - 84px - env(safe-area-inset-bottom, 0px)) !important;
+    height: calc(100vh - var(--topbar-height) - var(--mobile-bars-height) - 28px) !important;
   }
 }
 
@@ -1626,7 +1626,7 @@
   }
 
   .hierarchy-header-right > .hierarchy-heartbeat {
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 10px);
+    bottom: calc(var(--mobile-bars-height) + 28px + 10px);
   }
 
 
@@ -1893,10 +1893,10 @@
   animation: pageScrollBounce 2s ease-in-out infinite;
 }
 
-/* Mobilde buton, alt tab bar'ın üstünde kalsın */
+/* Mobilde buton, alttaki sabit barların (tab bar, aramada Hut satırı) üstünde kalsın */
 @media (max-width: 900px) {
   .page-scroll-btn {
-    --page-scroll-btn-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 14px);
+    --page-scroll-btn-bottom: calc(var(--mobile-bars-height) + 14px);
   }
 }
 

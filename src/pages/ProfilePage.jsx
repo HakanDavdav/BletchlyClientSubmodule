@@ -1053,7 +1053,7 @@ export default function ProfilePage() {
                 </div>
               </>
             ) : (
-              <div className="text-muted" dir="auto" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
+              <div className="text-muted wrap-anywhere" dir="auto" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
                 {profile.bio ? <MentionText text={profile.bio} mentions={profile.bioMentions} /> : t('profile.no_bio')}
               </div>
             )}

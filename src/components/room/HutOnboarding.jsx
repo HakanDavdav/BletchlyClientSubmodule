@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { BellRing, Check, Mic, ShieldCheck, Volume2, X } from 'lucide-react'
+import { BellRing, Check, Mic, ShieldCheck, Volume2 } from 'lucide-react'
 import { Room, createAudioAnalyser, createLocalAudioTrack } from 'livekit-client'
 import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
-import ModalPortal from '../common/ModalPortal'
+import { DropdownCaret, DropdownOption, DropdownPanel } from '../common/Dropdown'
+import BackButton from '../common/BackButton'
+import { PageTopDock, PageTopDockProvider } from '../layout/PageTopDock'
 import HutIcon from './HutIcon'
 import useChatNavigation from '../../hooks/useChatNavigation'
+import useDismiss from '../../hooks/useDismiss'
 import useRoomStore from '../../store/roomStore'
 import { AUDIO_INPUT_STORAGE_KEY, completeOnboarding, playSpeakerTestTone, startChatCall } from '../../utils/livekitRoom'
 import { enableAndSyncNativePush, isNativePushSupported } from '../../utils/pushNotifications'
@@ -44,7 +47,10 @@ function DevicesStep({ onNext }) {
   const [devices, setDevices] = useState([])
   const [deviceId, setDeviceId] = useState(localStorage.getItem(AUDIO_INPUT_STORAGE_KEY) || '')
   const [level, setLevel] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const pickerRef = useRef(null)
   const frameRef = useRef(0)
+  useDismiss(pickerRef, () => setMenuOpen(false))
 
   useEffect(() => {
     Room.getLocalDevices('audioinput').then(setDevices).catch(() => setDevices([]))
@@ -79,6 +85,7 @@ function DevicesStep({ onNext }) {
   }, [deviceId])
 
   const choose = (value) => {
+    setMenuOpen(false)
     setDeviceId(value)
     if (value) localStorage.setItem(AUDIO_INPUT_STORAGE_KEY, value)
     else localStorage.removeItem(AUDIO_INPUT_STORAGE_KEY)
@@ -89,17 +96,40 @@ function DevicesStep({ onNext }) {
       <Volume2 size={36} className="hut-onboarding__icon" />
       <h3>{t('hut.onboarding.devices_title')}</h3>
       <p className="text-muted">{t('hut.onboarding.devices_desc')}</p>
-      <label className="hut-onboarding__field">
+      <div className="hut-onboarding__field">
         <span>{t('hut.onboarding.microphone')}</span>
-        <select className="input" value={deviceId} onChange={(event) => choose(event.target.value)}>
-          <option value="">{t('hut.onboarding.default_device')}</option>
-          {devices.map((device) => (
-            <option key={device.deviceId} value={device.deviceId}>
-              {device.label || device.deviceId}
-            </option>
-          ))}
-        </select>
-      </label>
+        <div className="hut-device" ref={pickerRef}>
+          <button
+            type="button"
+            className="input hut-device__trigger"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-haspopup="listbox"
+            aria-expanded={menuOpen}
+            aria-label={t('hut.onboarding.microphone')}
+          >
+            <span className="truncate">
+              {devices.find((device) => device.deviceId === deviceId)?.label || t('hut.onboarding.default_device')}
+            </span>
+            <DropdownCaret open={menuOpen} />
+          </button>
+          <DropdownPanel open={menuOpen} className="hut-device__menu" role="listbox" aria-label={t('hut.onboarding.microphone')}>
+            <DropdownOption role="option" aria-selected={!deviceId} active={!deviceId} onClick={() => choose('')}>
+              <span className="truncate">{t('hut.onboarding.default_device')}</span>
+            </DropdownOption>
+            {devices.map((device) => (
+              <DropdownOption
+                key={device.deviceId}
+                role="option"
+                aria-selected={device.deviceId === deviceId}
+                active={device.deviceId === deviceId}
+                onClick={() => choose(device.deviceId)}
+              >
+                <span className="truncate">{device.label || device.deviceId}</span>
+              </DropdownOption>
+            ))}
+          </DropdownPanel>
+        </div>
+      </div>
       <div className="hut-meter" aria-label={t('hut.onboarding.input_level')}>
         <div className="hut-meter__fill" style={{ width: `${Math.min(100, Math.round(level * 140))}%` }} />
       </div>
@@ -154,6 +184,7 @@ function RulesStep({ onNext }) {
       <h3>{t('hut.onboarding.rules_title')}</h3>
       <ul className="hut-onboarding__rules">
         <li>{t('hut.onboarding.rule_not_recorded')}</li>
+        <li>{t('hut.onboarding.rule_no_recording')}</li>
         <li>{t('hut.onboarding.rule_respect')}</li>
         <li>{t('hut.onboarding.rule_moderation')}</li>
         <li>{t('hut.onboarding.rule_capacity')}</li>
@@ -220,59 +251,16 @@ function OnboardingSteps({ onFinish }) {
   )
 }
 
-/** First-entry Hut setup as a modal over any page: a tribe Hut, or the rest of the setup after a first answered call. */
-export default function HutOnboarding() {
+/** The setup as a block, its content centred: every first entry starts with the Hut mark, a word on joining Hut and "connect account", then the steps in the same place. */
+function OnboardingBlock({ onFinish }) {
   const { t } = useTranslation()
-  const onboarding = useRoomStore((state) => state.onboarding)
-  const closeOnboarding = useRoomStore((state) => state.closeOnboarding)
-
-  if (!onboarding) return null
-
-  const finish = async () => {
-    closeOnboarding()
-    await onboarding.resume?.()
-  }
-
-  return (
-    <ModalPortal>
-      <div className="modal-overlay" role="presentation">
-        <div className="modal-box hut-onboarding" role="dialog" aria-modal="true" aria-label={t('hut.onboarding.title')}>
-          <div className="modal-header">
-            <div className="hut-onboarding__brand">
-              <HutIcon size={22} color="var(--color-primary)" />
-              <h2 className="modal-title">{t('hut.onboarding.title')}</h2>
-            </div>
-            <button type="button" className="btn-icon" onClick={closeOnboarding} aria-label={t('common.close')}>
-              <X size={18} />
-            </button>
-          </div>
-          <OnboardingSteps onFinish={finish} />
-        </div>
-      </div>
-    </ModalPortal>
-  )
-}
-
-/**
- * First-entry Hut setup from a chat call (&hut=setup), inside the chat block in place of the list and thread: the Hut
- * mark (drawn from the floor up as the block fades in), a word on joining Hut and "connect account", then the steps in
- * the same place. Back closes it like any step; when it is done it leaves the history and the call to peer starts.
- */
-export function HutOnboardingPanel({ peer }) {
-  const { t } = useTranslation()
-  const chatNav = useChatNavigation()
   const [confirmed, setConfirmed] = useState(false)
-
-  const finish = async () => {
-    chatNav.back()
-    await startChatCall(peer)
-  }
 
   return (
     <section className="hut-onboarding-panel" aria-label={t('hut.onboarding.title')}>
-      <div className="hut-onboarding hut-onboarding--panel">
+      <div className="hut-onboarding">
         {confirmed ? (
-          <OnboardingSteps onFinish={finish} />
+          <OnboardingSteps onFinish={onFinish} />
         ) : (
           <div className="hut-onboarding__intro">
             <HutIcon size={112} color="var(--color-primary)" className="hut-onboarding__mark" />
@@ -286,4 +274,59 @@ export function HutOnboardingPanel({ peer }) {
       </div>
     </section>
   )
+}
+
+/** First-entry Hut setup from an own chat call, inside the chat block in place of the list and thread. When it is done it leaves the history and the call to peer starts. */
+export function ChatCallOnboarding({ peer }) {
+  const chatNav = useChatNavigation()
+
+  const finish = async () => {
+    chatNav.back()
+    await startChatCall(peer)
+  }
+
+  return <OnboardingBlock onFinish={finish} />
+}
+
+/** The setup over the page, in the room view's place, with the chat block's bar and back button on top. */
+function StageOnboarding({ onboarding }) {
+  const { t } = useTranslation()
+  const chatNav = useChatNavigation()
+  const closeOnboarding = useRoomStore((state) => state.closeOnboarding)
+  const stepRef = useRef('new') // new | pushed | shown
+
+  // The setup is a layer over the page, so a step in the history (&hut=setup); any way out of that step closes it
+  useEffect(() => {
+    if (chatNav.hutSetup) {
+      stepRef.current = 'shown'
+    } else if (stepRef.current === 'new') {
+      stepRef.current = 'pushed'
+      chatNav.openHutSetup()
+    } else if (stepRef.current === 'shown') {
+      closeOnboarding()
+      onboarding.cancel?.()
+    }
+  })
+
+  const finish = async () => {
+    closeOnboarding()
+    chatNav.back()
+    await onboarding.resume()
+  }
+
+  return (
+    <PageTopDockProvider>
+      <div className="hut-view hut-view--setup">
+        <PageTopDock onToggle={chatNav.back} isOpen closeLabel={t('common.go_back')} handleTabIndex={0} showHint={false} inset />
+        <BackButton />
+        <OnboardingBlock onFinish={finish} />
+      </div>
+    </PageTopDockProvider>
+  )
+}
+
+/** First-entry Hut setup for an answered ring or a Tribe Hut: the room then opens in the same place. */
+export default function HutOnboarding() {
+  const onboarding = useRoomStore((state) => state.onboarding)
+  return onboarding && <StageOnboarding onboarding={onboarding} />
 }

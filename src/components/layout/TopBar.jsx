@@ -2342,12 +2342,7 @@ function MobileTopbarControls() {
             alt={activeLangObj.code}
             style={{ width: 21, height: 16, borderRadius: 2 }}
           />
-          <span
-            aria-hidden="true"
-            className={`topbar-mobile-controls__caret${isLangOpen ? ' is-open' : ''}`}
-          >
-            ▼
-          </span>
+          <DropdownCaret open={isLangOpen} />
         </button>
 
         {isLangOpen &&

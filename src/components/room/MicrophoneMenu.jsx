@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
+import { AudioLines } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { DropdownHeader, DropdownOption, DropdownPanel } from '../common/Dropdown'
 import useDismiss from '../../hooks/useDismiss'
-import { listMicrophones, switchMicrophone, watchMicrophoneLevel } from '../../utils/livekitRoom'
+import useRoomStore from '../../store/roomStore'
+import { listMicrophones, switchMicrophone, toggleNoiseSuppression, watchMicrophoneLevel } from '../../utils/livekitRoom'
+import { isNoiseSuppressionSupported } from '../../utils/noiseSuppression'
 
-/** In-call microphone choice with a live input meter, above the call controls. */
+/** In-call microphone choice, optional AI noise suppression, and a live input meter, above the call controls. */
 export default function MicrophoneMenu({ anchorRef, onClose }) {
   const { t } = useTranslation()
   const panelRef = useDismiss(anchorRef, onClose)
+  const noiseSuppression = useRoomStore((state) => state.noiseSuppression)
   const [devices, setDevices] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [level, setLevel] = useState(0)
+  const [togglingNoise, setTogglingNoise] = useState(false)
 
   useEffect(() => {
     listMicrophones().then((result) => {
@@ -20,13 +25,23 @@ export default function MicrophoneMenu({ anchorRef, onClose }) {
     })
   }, [])
 
-  // Started again after a switch: the meter has to read the new microphone's track.
-  useEffect(() => watchMicrophoneLevel(setLevel), [activeId])
+  // Started again after a device switch or processor toggle so the meter reads the current audio track.
+  useEffect(() => watchMicrophoneLevel(setLevel), [activeId, noiseSuppression])
 
   const choose = (deviceId) => {
     switchMicrophone(deviceId)
       .then(() => setActiveId(deviceId))
       .catch(() => toast.error(t('hut.mic_switch_failed')))
+  }
+
+  const handleToggleNoise = async () => {
+    if (togglingNoise) return
+    setTogglingNoise(true)
+    try {
+      await toggleNoiseSuppression()
+    } finally {
+      setTogglingNoise(false)
+    }
   }
 
   return (
@@ -43,6 +58,21 @@ export default function MicrophoneMenu({ anchorRef, onClose }) {
           <span className="truncate">{device.label || t('hut.onboarding.default_device')}</span>
         </DropdownOption>
       ))}
+      {isNoiseSuppressionSupported && (
+        <div className="hut-mic-menu__group">
+          <DropdownOption
+            role="menuitemcheckbox"
+            aria-checked={noiseSuppression}
+            className="hut-mic-menu__toggle"
+            disabled={togglingNoise}
+            onClick={handleToggleNoise}
+          >
+            <AudioLines size={15} className="hut-mic-menu__toggle-icon" aria-hidden="true" />
+            <span className="truncate">{t('hut.noise_suppression')}</span>
+            <span className={`hut-switch${noiseSuppression ? ' is-on' : ''}`} aria-hidden="true" />
+          </DropdownOption>
+        </div>
+      )}
       <div className="hut-mic-menu__level">
         <span>{t('hut.onboarding.input_level')}</span>
         <div className="hut-meter">

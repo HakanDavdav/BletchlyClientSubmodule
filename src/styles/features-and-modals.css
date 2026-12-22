@@ -1188,9 +1188,10 @@ textarea {
 }
 
 .dropdown-caret {
-  display: inline-block;
-  font-size: 9px;
-  line-height: 1;
+  flex-shrink: 0;
+  width: 8px;
+  height: 6px;
+  vertical-align: middle;
   transition: transform 0.2s;
 }
 

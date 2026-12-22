@@ -1,0 +1,66 @@
+/* The line between two panes: a grab area centred on the left pane's edge, which the container gives as --pane-track */
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--pane-track) - 5px);
+  z-index: 6;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pane-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  transition: background-color var(--transition-fast);
+}
+
+.pane-resizer:hover::after,
+.is-resizing > .pane-resizer::after {
+  background: var(--color-primary);
+}
+
+/* The grip in the middle of the line shows that it can be dragged */
+.pane-resizer__grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 50%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  transform: translate(-50%, -50%);
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.pane-resizer:hover .pane-resizer__grip,
+.is-resizing > .pane-resizer .pane-resizer__grip {
+  background: var(--color-primary);
+  color: var(--color-bg);
+}
+
+.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* On phones the panes are separate screens: no line to drag */
+@media (max-width: 900px) {
+  .pane-resizer {
+    display: none;
+  }
+}

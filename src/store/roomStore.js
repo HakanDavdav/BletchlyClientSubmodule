@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { isMobileViewport } from '../hooks/useIsMobile'
+import { readNoiseSuppression } from '../utils/noiseSuppression'
 
 // The current Hut session; reset whenever the user leaves a room.
 const initialSession = {
@@ -11,9 +13,16 @@ const initialSession = {
   canModerate: false,
   participants: [],
   micEnabled: true,
+  isDeafened: false, // headphones off: this user hears nobody
+  isSpeakerOn: false, // the call's sound on the loudspeaker (Android app only)
   isScreenSharing: false,
-  screenShare: null, // { identity, track } of the share on stage
+  screenShares: [], // { identity, name, imageUrl, isLocal, track } of every shared screen, in the order they started
+  watchedShareIdentity: null, // the screen in front of the deck; only it plays
   outgoingInvites: {}, // inviteId -> { inviteeId, status }
+  isBarMinimized: false, // the voice bar folded to its Hut mark
+  isChatOpen: false, // the Hut's chat in the room view
+  unreadChat: 0, // Hut chat messages that came while the chat was out of sight
+  reconnects: 0, // times LiveKit had to restore the connection
 }
 
 export const roomPreviewKey = (scopeType, scopeId) => `${scopeType}:${scopeId}`
@@ -23,17 +32,36 @@ const useRoomStore = create((set) => ({
   incomingInvites: [],
   previews: {},
   isViewOpen: false,
-  onboarding: null, // { resume } while the Hut onboarding modal is open (a chat call's setup is in the URL: &hut=setup)
-  onboardingAfterCall: false,
+  noiseSuppression: readNoiseSuppression(),
+  // { resume, cancel } while the Hut setup for an answered ring or a Tribe Hut is open (a first own chat call's needs none)
+  onboarding: null,
 
   beginSession: ({ roomId, scopeType, scopeId, title, peerActorId, canModerate }) =>
-    set({ ...initialSession, status: 'connecting', roomId, scopeType, scopeId, title, peerActorId, canModerate }),
+    set({
+      ...initialSession,
+      status: 'connecting',
+      roomId,
+      scopeType,
+      scopeId,
+      title,
+      peerActorId,
+      canModerate,
+      // A desktop has room for the chat beside the people; on a phone it takes their place
+      isChatOpen: !isMobileViewport(),
+    }),
   endSession: () => set({ ...initialSession, isViewOpen: false }),
+  // A private Hut that a third person joined became a group's Hut
+  rescope: ({ scopeType, scopeId }) => set({ scopeType, scopeId, peerActorId: null }),
+  setTitle: (title) => set({ title }),
   setStatus: (status) => set({ status }),
   setParticipants: (participants) => set({ participants }),
   setMicEnabled: (micEnabled) => set({ micEnabled }),
+  setNoiseSuppression: (noiseSuppression) => set({ noiseSuppression }),
+  setDeafened: (isDeafened) => set({ isDeafened }),
+  setSpeakerOn: (isSpeakerOn) => set({ isSpeakerOn }),
   setScreenSharing: (isScreenSharing) => set({ isScreenSharing }),
-  setScreenShare: (screenShare) => set({ screenShare }),
+  setScreenShares: (screenShares, watchedShareIdentity) => set({ screenShares, watchedShareIdentity }),
+  setWatchedShare: (watchedShareIdentity) => set({ watchedShareIdentity }),
 
   addOutgoingInvite: (inviteId, inviteeId) =>
     set((state) => ({ outgoingInvites: { ...state.outgoingInvites, [inviteId]: { inviteeId, status: 'Pending' } } })),
@@ -71,12 +99,17 @@ const useRoomStore = create((set) => ({
       return { previews }
     }),
 
-  openView: () => set({ isViewOpen: true }),
+  openView: () => set((state) => ({ isViewOpen: true, unreadChat: state.isChatOpen ? 0 : state.unreadChat })),
   closeView: () => set({ isViewOpen: false }),
+  setBarMinimized: (isBarMinimized) => set({ isBarMinimized }),
+  openChat: () => set({ isViewOpen: true, isChatOpen: true, unreadChat: 0 }),
+  closeChat: () => set({ isChatOpen: false }),
+  countChatMessage: () =>
+    set((state) => (state.isViewOpen && state.isChatOpen ? {} : { unreadChat: state.unreadChat + 1 })),
+  countReconnect: () => set((state) => ({ reconnects: state.reconnects + 1 })),
 
   requestOnboarding: (onboarding) => set({ onboarding }),
   closeOnboarding: () => set({ onboarding: null }),
-  setOnboardingAfterCall: (onboardingAfterCall) => set({ onboardingAfterCall }),
 }))
 
 export default useRoomStore

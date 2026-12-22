@@ -1,16 +1,15 @@
-import { CHAT_PARAM, HUT_PARAM, withSearch } from './chatDeck'
+import { CHAT_PARAM, GROUP_PARAM, HUT_PARAM, withSearch } from './chatDeck'
 
 /**
- * Where back goes when this tab has no earlier entry (the site was opened right on this URL): one level up. The chat
- * steps come off one at a time (the Hut setup, the chat, then the deck), a chat on the chat page goes to its list, any
- * other page to the home page.
+ * Where back goes when this tab has no earlier entry (the site was opened right on this URL): one level up. The Hut
+ * setup goes to the chat under it, the chat deck to its page, a chat on the chat page to its list, any other page to the
+ * home page.
  */
 export function parentLocation(location) {
   const params = new URLSearchParams(location.search)
   if (params.has(HUT_PARAM)) return withSearch(location, { [HUT_PARAM]: null })
-  if (params.get(CHAT_PARAM)) return withSearch(location, { [CHAT_PARAM]: '' })
-  if (params.has(CHAT_PARAM)) return withSearch(location, { [CHAT_PARAM]: null })
-  if (location.pathname === '/chat' && params.has('actorId')) return { pathname: '/chat', search: '' }
+  if (params.has(CHAT_PARAM)) return withSearch(location, { [CHAT_PARAM]: null, [GROUP_PARAM]: null })
+  if (location.pathname === '/chat' && (params.has('actorId') || params.has(GROUP_PARAM))) return { pathname: '/chat', search: '' }
   return { pathname: '/', search: '' }
 }
 

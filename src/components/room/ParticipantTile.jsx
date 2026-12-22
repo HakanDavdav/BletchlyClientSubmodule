@@ -4,8 +4,11 @@ import { useTranslation } from 'react-i18next'
 import ActorAvatar from '../actor/ActorAvatar'
 import ParticipantMenu from './ParticipantMenu'
 
-/** A person in the Hut. Someone else's tile opens their menu (volume, moderation) on click, right click or long press. */
-export default function ParticipantTile({ participant, canModerate }) {
+/**
+ * A person in a Hut, one row of its list; compact on the tribe page. Someone else's row opens their menu (volume,
+ * moderation) on click, right click or long press, as long as this user is in the Hut too.
+ */
+export default function ParticipantTile({ participant, canModerate = false, compact = false, inRoom = true }) {
   const { t } = useTranslation()
   const tileRef = useRef(null)
   const [menuAt, setMenuAt] = useState(null)
@@ -18,24 +21,20 @@ export default function ParticipantTile({ participant, canModerate }) {
           imageUrl={participant.imageUrl}
           actorId={participant.identity}
           discriminator="User"
-          size="xl"
+          size={compact ? 'sm' : 'md'}
           hideBadge
         />
-        {participant.isMuted && (
-          <span className="hut-tile__badge" title={t('hut.muted')}>
-            <MicOff size={12} />
-          </span>
-        )}
       </div>
-      <span className="hut-tile__name">
-        {participant.isLocal ? t('chat.you') : participant.name}
-        {participant.isScreenSharing && <MonitorUp size={12} aria-label={t('hut.sharing_screen')} />}
+      <span className="hut-tile__name">{participant.isLocal ? t('chat.you') : participant.name}</span>
+      <span className="hut-tile__status">
+        {participant.isScreenSharing && <MonitorUp size={16} aria-label={t('hut.sharing_screen')} />}
+        {participant.isMuted && <MicOff size={16} className="hut-tile__muted" aria-label={t('hut.muted')} />}
       </span>
     </>
   )
 
   const speaking = participant.isSpeaking ? ' is-speaking' : ''
-  if (participant.isLocal) return <div className={`hut-tile${speaking}`}>{content}</div>
+  if (participant.isLocal || !inRoom) return <div className={`hut-tile${speaking}`}>{content}</div>
 
   const toggleMenu = (event) => {
     if (menuAt) {

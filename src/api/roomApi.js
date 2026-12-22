@@ -4,6 +4,7 @@ import api from './axios'
 export const roomApi = {
   startChatCall: (targetActorId) => api.post(`/rooms/chat/${targetActorId}/call`),
   joinTribeRoom: (tribeId) => api.post(`/rooms/tribe/${tribeId}/join`),
+  startGroupCall: (groupId) => api.post(`/rooms/groups/${groupId}/call`),
   invite: (roomId, inviteeActorId) => api.post(`/rooms/${roomId}/invites/${inviteeActorId}`),
   acceptInvite: (inviteId) => api.post(`/rooms/invites/${inviteId}/accept`),
   declineInvite: (inviteId) => api.post(`/rooms/invites/${inviteId}/decline`),

@@ -873,6 +873,7 @@ export const ChatMessageKinds = {
 export const RoomScopeTypes = {
   chat: 'chat',
   tribe: 'tribe',
+  group: 'group',
 }
 
 // RoomInviteStatuses — room_invite_response signals carry the name

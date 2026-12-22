@@ -231,7 +231,6 @@ export default function AvatarCropModal({
         if (hasDraggedFiles(e)) e.preventDefault()
       }}
       style={{
-        zIndex: 10000,
         animation: 'avatarCropFadeIn 0.2s ease',
       }}
     >

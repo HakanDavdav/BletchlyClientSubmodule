@@ -39,8 +39,9 @@ import java.util.Map;
  * group; this class only renders them:
  * <ul>
  *   <li>activity: one expandable notification per activity (unique tag), stacked in one group.</li>
- *   <li>chat: one notification per conversation (tag bletchly_chat_{senderId}) whose MessagingStyle accumulates the
- *   conversation's messages with the sender's avatar; conversations are stacked in one group.</li>
+ *   <li>chat: one notification per conversation (tag bletchly_chat_{senderId}, or bletchly_chat_{groupId} for a group
+ *   whose lines read "sender: message") whose MessagingStyle accumulates the conversation's messages with the sender's
+ *   (or group's) avatar; conversations are stacked in one group.</li>
  *   <li>call: a ringing Hut call (tag bletchly_call_{inviteId}) on the calls channel; it rings until answered elsewhere
  *   (call_cancel withdraws it), until it times out (ttlSeconds), or until call_missed replaces it under the same tag.</li>
  * </ul>

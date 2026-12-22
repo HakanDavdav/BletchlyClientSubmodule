@@ -387,7 +387,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
                 <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>{tribe.tribeName}</h1>
               </div>
 
-              <div className="text-muted" dir="auto" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
+              <div className="text-muted wrap-anywhere" dir="auto" style={{ margin: '8px 0', lineHeight: 1.5, maxWidth: 600 }}>
                 {tribe.mission ? <MentionText text={tribe.mission} mentions={tribe.missionMentions} /> : t('tribe.no_mission')}
               </div>
 

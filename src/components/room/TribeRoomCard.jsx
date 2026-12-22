@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import ActorAvatar from '../actor/ActorAvatar'
+import { DropdownCaret } from '../common/Dropdown'
+import HutControls from './HutControls'
 import HutIcon from './HutIcon'
+import ParticipantTile from './ParticipantTile'
 import roomApi from '../../api/roomApi'
 import useAuthStore from '../../store/authStore'
 import useRoomStore, { roomPreviewKey } from '../../store/roomStore'
@@ -9,12 +11,19 @@ import { joinTribeRoom } from '../../utils/livekitRoom'
 import { unwatchTribeRoom, watchTribeRoom } from '../../hooks/useRoomHub'
 import { RoomScopeTypes } from '../../constants/enums'
 
-/** The tribe's single Hut as a small live room: who is inside, kept current while the page is open. Open to everyone, member or not. */
+/**
+ * The tribe's single Hut on its page, the room view made compact: who is inside, kept current while the page is open.
+ * Open to everyone, member or not. Once this user is inside it is the live Hut itself, with its controls.
+ */
 export default function TribeRoomCard({ tribeId, tribeName }) {
   const { t } = useTranslation()
   const actorId = useAuthStore((state) => state.actorId)
   const preview = useRoomStore((state) => state.previews[roomPreviewKey(RoomScopeTypes.tribe, tribeId)])
-  const currentRoomId = useRoomStore((state) => state.roomId)
+  const inRoom = useRoomStore(
+    (state) => state.status === 'connected' && state.scopeType === RoomScopeTypes.tribe && state.scopeId === tribeId
+  )
+  const liveParticipants = useRoomStore((state) => state.participants)
+  const canModerate = useRoomStore((state) => state.canModerate)
   const openView = useRoomStore((state) => state.openView)
 
   useEffect(() => {
@@ -26,9 +35,15 @@ export default function TribeRoomCard({ tribeId, tribeName }) {
     return () => unwatchTribeRoom(tribeId)
   }, [tribeId])
 
-  const participants = preview?.active ? preview.participants : []
+  // From outside the server's preview tells who is inside, from inside LiveKit does, with who speaks and who is muted
+  const previewed = (preview?.active ? preview.participants : []).map((participant) => ({
+    identity: participant.actorId,
+    name: participant.profileName,
+    imageUrl: participant.imageUrl,
+    isLocal: participant.actorId === actorId,
+  }))
+  const participants = inRoom ? liveParticipants : previewed
   const isLive = participants.length > 0
-  const isHere = Boolean(preview?.active && preview.roomId === currentRoomId)
 
   return (
     <section className="hut-tribe-room" aria-label={t('hut.tribe_hut')}>
@@ -40,42 +55,39 @@ export default function TribeRoomCard({ tribeId, tribeName }) {
             {isLive ? `${tribeName} · ${t('hut.participant_count', { count: participants.length })}` : tribeName}
           </span>
         </div>
-        {isLive && <span className="hut-tribe-room__live">{t('hut.live')}</span>}
+        {isLive && !inRoom && <span className="hut-tribe-room__live">{t('hut.live')}</span>}
+        {inRoom && (
+          <button type="button" className="btn-icon hut-view__toggle" onClick={openView} aria-label={t('hut.open')} title={t('hut.open')}>
+            <DropdownCaret open />
+          </button>
+        )}
       </header>
 
-      <div className="hut-tribe-room__body">
-        {isLive ? (
-          participants.map((participant) => (
-            <div key={participant.actorId} className="hut-tile hut-tribe-room__tile">
-              <div className="hut-tile__avatar">
-                <ActorAvatar
-                  profileName={participant.profileName}
-                  imageUrl={participant.imageUrl}
-                  actorId={participant.actorId}
-                  discriminator="User"
-                  size="lg"
-                  hideBadge
-                />
-              </div>
-              <span className="hut-tile__name">{participant.actorId === actorId ? t('chat.you') : participant.profileName}</span>
-            </div>
-          ))
-        ) : (
-          <p className="hut-tribe-room__empty text-muted">{t('hut.tribe_hut_empty')}</p>
-        )}
-      </div>
+      {isLive ? (
+        <div className="hut-list">
+          {participants.map((participant) => (
+            <ParticipantTile
+              key={participant.identity}
+              participant={participant}
+              canModerate={canModerate}
+              compact
+              inRoom={inRoom}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="hut-tribe-room__empty text-muted">{t('hut.tribe_hut_empty')}</p>
+      )}
 
-      <footer className="hut-tribe-room__footer">
-        {isHere ? (
-          <button type="button" className="btn btn-outline btn-sm" onClick={openView}>
-            {t('hut.open')}
-          </button>
-        ) : (
+      {inRoom ? (
+        <HutControls />
+      ) : (
+        <footer className="hut-tribe-room__footer">
           <button type="button" className="btn btn-primary btn-sm" onClick={() => joinTribeRoom({ tribeId, name: tribeName })}>
             {t('hut.join')}
           </button>
-        )}
-      </footer>
+        </footer>
+      )}
     </section>
   )
 }

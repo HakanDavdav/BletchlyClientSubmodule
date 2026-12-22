@@ -4,6 +4,15 @@ import i18n from '../i18n'
 import roomApi from '../api/roomApi'
 import useRoomStore from '../store/roomStore'
 import useMyEntitiesStore from '../store/myEntitiesStore'
+import useAuthStore from '../store/authStore'
+import { groupDisplayName } from './groupName'
+import { canChooseSpeaker, readSpeakerphone, setSpeakerphone } from './audioRoute'
+import {
+  NOISE_SUPPRESSION_PROCESSOR_NAME,
+  createNoiseSuppressionProcessor,
+  isNoiseSuppressionSupported,
+  writeNoiseSuppression,
+} from './noiseSuppression'
 import { RoomInviteStatuses, RoomScopeTypes } from '../constants/enums'
 
 /**
@@ -84,6 +93,9 @@ export function playSpeakerTestTone() {
 
 const playJoinTone = () => playNotes([{ frequencies: [520], duration: 0.09, gap: 0.03 }, { frequencies: [780], duration: 0.12 }], 0.06)
 const playLeaveTone = () => playNotes([{ frequencies: [780], duration: 0.09, gap: 0.03 }, { frequencies: [520], duration: 0.12 }], 0.06)
+// A screen share starting or stopping: higher, shorter and at half the volume of joining and leaving
+const playShareOnTone = () => playNotes([{ frequencies: [880], duration: 0.07, gap: 0.02 }, { frequencies: [1175], duration: 0.09 }], 0.03)
+const playShareOffTone = () => playNotes([{ frequencies: [1175], duration: 0.07, gap: 0.02 }, { frequencies: [880], duration: 0.09 }], 0.03)
 const playHangUpTone = () =>
   playNotes(
     [
@@ -117,14 +129,43 @@ function syncParticipants() {
   )
 }
 
+// Every shared screen in the order they started. The watched one stays while it is shared; a newly shared screen of
+// someone else takes the front from the user's own.
 function syncScreenShare() {
   if (!room) return
   const store = useRoomStore.getState()
   const all = [...room.remoteParticipants.values(), room.localParticipant]
-  const sharer = all.find((participant) => participant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack)
-  const track = sharer?.getTrackPublication(Track.Source.ScreenShare)?.videoTrack
-  store.setScreenShare(track ? { identity: sharer.identity, name: sharer.name, track } : null)
+  const sharers = all.filter((participant) => participant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack)
+  const known = store.screenShares.map((share) => share.identity)
+  const ordered = [
+    ...known.map((identity) => sharers.find((participant) => participant.identity === identity)).filter(Boolean),
+    ...sharers.filter((participant) => !known.includes(participant.identity)),
+  ]
+
+  const newRemote = ordered.find((participant) => participant !== room.localParticipant && !known.includes(participant.identity))
+  let watched = ordered.some((participant) => participant.identity === store.watchedShareIdentity) ? store.watchedShareIdentity : null
+  if (newRemote && (!watched || watched === room.localParticipant.identity)) watched = newRemote.identity
+  if (!watched) watched = (ordered.find((participant) => participant !== room.localParticipant) ?? ordered[0])?.identity ?? null
+
+  store.setScreenShares(
+    ordered.map((participant) => ({
+      identity: participant.identity,
+      name: participant.name || '',
+      imageUrl: readImageUrl(participant),
+      isLocal: participant === room.localParticipant,
+      track: participant.getTrackPublication(Track.Source.ScreenShare).videoTrack,
+    })),
+    watched
+  )
+  playWatchedShareOnly(watched)
   store.setScreenSharing(room.localParticipant.isScreenShareEnabled)
+}
+
+// Only the watched screen's sound plays. The other screens' video pauses by itself while it is not on show (adaptive stream).
+function playWatchedShareOnly(watchedIdentity) {
+  room.remoteParticipants.forEach((participant) => {
+    participant.getTrackPublication(Track.Source.ScreenShareAudio)?.setEnabled(participant.identity === watchedIdentity)
+  })
 }
 
 function attachAudio(track) {
@@ -133,13 +174,15 @@ function attachAudio(track) {
     audioSink.style.display = 'none'
     document.body.appendChild(audioSink)
   }
-  audioSink.appendChild(track.attach())
+  const element = track.attach()
+  element.muted = useRoomStore.getState().isDeafened
+  audioSink.appendChild(element)
 }
 
-/** A chat call ends for this user once nobody else is in the room and nobody is still being rung by them. */
+/** A chat or group call ends for this user once nobody else is in the room and nobody is still being rung by them. */
 export function leaveIfCallIsOver() {
   const store = useRoomStore.getState()
-  if (!room || store.scopeType !== RoomScopeTypes.chat || store.status !== 'connected') return
+  if (!room || store.scopeType === RoomScopeTypes.tribe || store.status !== 'connected') return
   const ringing = Object.values(store.outgoingInvites).some((invite) => invite.status === RoomInviteStatuses.Pending)
   if (room.remoteParticipants.size === 0 && !ringing) leaveRoom()
 }
@@ -153,18 +196,14 @@ function updateRingback() {
 
 function cleanup() {
   stopRinging()
+  // The loudspeaker choice belongs to the call: the next one starts on the system's own route
+  if (canChooseSpeaker && useRoomStore.getState().isSpeakerOn) setSpeakerphone(false).catch(() => {})
   if (audioSink) {
     audioSink.remove()
     audioSink = null
   }
   room = null
-  const store = useRoomStore.getState()
-  const showOnboarding = store.onboardingAfterCall
-  store.endSession()
-  if (showOnboarding) {
-    store.setOnboardingAfterCall(false)
-    store.requestOnboarding({ resume: null })
-  }
+  useRoomStore.getState().endSession()
 }
 
 // ─── Session ─────────────────────────────────────────────────────────────────
@@ -185,6 +224,8 @@ async function connect(join, meta) {
     peerActorId: meta.peerActorId || null,
     canModerate: join.canModerate,
   })
+  // Before connecting: an answer that comes while this user still connects must find its invite
+  if (join.inviteId && meta.outgoing) store.addOutgoingInvite(join.inviteId, meta.peerActorId)
 
   const current = new Room({
     adaptiveStream: true,
@@ -205,6 +246,15 @@ async function connect(join, meta) {
       syncScreenShare()
       leaveIfCallIsOver()
     })
+    // Only shares started or stopped while this user is in; the ones already on when they join stay quiet
+    .on(RoomEvent.TrackPublished, (publication) => {
+      if (publication.source === Track.Source.ScreenShare) playShareOnTone()
+    })
+    // A share this user never subscribed to ends without TrackUnsubscribed: the deck catches up here
+    .on(RoomEvent.TrackUnpublished, (publication) => {
+      if (publication.source === Track.Source.ScreenShare) playShareOffTone()
+      syncScreenShare()
+    })
     .on(RoomEvent.ActiveSpeakersChanged, syncParticipants)
     .on(RoomEvent.TrackMuted, syncParticipants)
     .on(RoomEvent.TrackUnmuted, syncParticipants)
@@ -219,13 +269,21 @@ async function connect(join, meta) {
       syncParticipants()
       syncScreenShare()
     })
-    .on(RoomEvent.LocalTrackPublished, () => {
+    .on(RoomEvent.LocalTrackPublished, (publication) => {
+      if (publication.source === Track.Source.ScreenShare) playShareOnTone()
       syncParticipants()
       syncScreenShare()
     })
-    .on(RoomEvent.LocalTrackUnpublished, () => {
+    .on(RoomEvent.LocalTrackUnpublished, (publication) => {
+      if (publication.source === Track.Source.ScreenShare) playShareOffTone()
       syncParticipants()
       syncScreenShare()
+    })
+    .on(RoomEvent.Reconnected, () => {
+      useRoomStore.getState().countReconnect()
+      if (useRoomStore.getState().noiseSuppression) {
+        syncNoiseSuppression(current).catch(() => {})
+      }
     })
     .on(RoomEvent.Disconnected, (reason) => {
       if (room !== current) return
@@ -250,7 +308,15 @@ async function connect(join, meta) {
   if (room !== current) return
   store.setStatus('connected')
   store.setMicEnabled(current.localParticipant.isMicrophoneEnabled)
-  if (join.inviteId && meta.outgoing) store.addOutgoingInvite(join.inviteId, meta.peerActorId)
+  if (store.noiseSuppression) {
+    syncNoiseSuppression(current).catch(() => {
+      if (room !== current) return
+      useRoomStore.getState().setNoiseSuppression(false)
+      writeNoiseSuppression(false)
+      toast.error(i18n.t('hut.noise_suppression_failed'))
+    })
+  }
+  if (canChooseSpeaker) store.setSpeakerOn(await readSpeakerphone())
   syncParticipants()
   updateRingback()
 }
@@ -279,7 +345,60 @@ export async function toggleMicrophone() {
   const enabled = !room.localParticipant.isMicrophoneEnabled
   await room.localParticipant.setMicrophoneEnabled(enabled)
   useRoomStore.getState().setMicEnabled(enabled)
+  if (enabled && useRoomStore.getState().noiseSuppression) {
+    syncNoiseSuppression().catch(() => {
+      useRoomStore.getState().setNoiseSuppression(false)
+      writeNoiseSuppression(false)
+      toast.error(i18n.t('hut.noise_suppression_failed'))
+    })
+  }
   syncParticipants()
+}
+
+async function syncNoiseSuppression(targetRoom = room) {
+  const track = targetRoom?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack
+  if (!track) return
+  const enabled = useRoomStore.getState().noiseSuppression
+  if (enabled) {
+    if (track.getProcessor()?.name === NOISE_SUPPRESSION_PROCESSOR_NAME) return
+    await track.setProcessor(createNoiseSuppressionProcessor())
+  } else if (track.getProcessor()?.name === NOISE_SUPPRESSION_PROCESSOR_NAME) {
+    await track.stopProcessor()
+  }
+}
+
+/** Toggles local RNNoise (WASM AudioWorklet) suppression on the active microphone track and remembers the choice. */
+export async function toggleNoiseSuppression() {
+  if (!isNoiseSuppressionSupported) return false
+  const store = useRoomStore.getState()
+  const next = !store.noiseSuppression
+  store.setNoiseSuppression(next)
+  writeNoiseSuppression(next)
+  try {
+    await syncNoiseSuppression()
+    return next
+  } catch {
+    store.setNoiseSuppression(!next)
+    writeNoiseSuppression(!next)
+    toast.error(i18n.t('hut.noise_suppression_failed'))
+    return !next
+  }
+}
+
+/** Headphones off/on: silences everyone in the Hut and shared screens, on this device only. */
+export function toggleDeafened() {
+  const store = useRoomStore.getState()
+  const isDeafened = !store.isDeafened
+  store.setDeafened(isDeafened)
+  audioSink?.querySelectorAll('audio').forEach((element) => {
+    element.muted = isDeafened
+  })
+}
+
+/** Loudspeaker on/off, in the Android app only: the call's sound from the loudspeaker or the earpiece. */
+export async function toggleSpeaker() {
+  const store = useRoomStore.getState()
+  store.setSpeakerOn(await setSpeakerphone(!store.isSpeakerOn))
 }
 
 export async function toggleScreenShare() {
@@ -292,6 +411,13 @@ export async function toggleScreenShare() {
   }
   syncScreenShare()
   syncParticipants()
+}
+
+/** Brings a shared screen to the front of the deck. */
+export function watchScreenShare(identity) {
+  if (!room) return
+  useRoomStore.getState().setWatchedShare(identity)
+  playWatchedShareOnly(identity)
 }
 
 // ─── Microphone and per-person volume ────────────────────────────────────────
@@ -343,13 +469,11 @@ export function setParticipantVolume(identity, volume) {
 
 // ─── Hut onboarding gate ─────────────────────────────────────────────────────
 
-const isOnboarded = () => Boolean(useMyEntitiesStore.getState().mySettings?.hutOnboardedAt)
-
-/** Runs action now if the user has completed Hut onboarding; otherwise opens the onboarding modal and runs it afterwards. */
-function withOnboarding(action) {
-  if (isOnboarded()) return action()
-  useRoomStore.getState().requestOnboarding({ resume: action })
-  return Promise.resolve()
+async function isOnboarded() {
+  const entities = useMyEntitiesStore.getState()
+  // A ring can be answered before the settings are loaded
+  if (!entities.mySettings) await entities.fetchMySettings()
+  return Boolean(useMyEntitiesStore.getState().mySettings?.hutOnboardedAt)
 }
 
 export async function completeOnboarding() {
@@ -373,40 +497,91 @@ export async function startChatCall(peer) {
   }
 }
 
-export function joinTribeRoom(tribe) {
-  return withOnboarding(async () => {
-    try {
-      const response = await roomApi.joinTribeRoom(tribe.tribeId)
-      await connect(response.data.data, { title: tribe.name })
-      useRoomStore.getState().openView()
-    } catch (err) {
-      if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
-    }
-  })
+async function enterTribeRoom(tribeId, title) {
+  try {
+    const response = await roomApi.joinTribeRoom(tribeId)
+    await connect(response.data.data, { title })
+    useRoomStore.getState().openView()
+  } catch (err) {
+    if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
+  }
+}
+
+export async function joinTribeRoom(tribe) {
+  const enter = () => enterTribeRoom(tribe.tribeId, tribe.name)
+  if (await isOnboarded()) await enter()
+  else useRoomStore.getState().requestOnboarding({ resume: enter })
+}
+
+async function enterGroupCall(groupId, title) {
+  try {
+    const response = await roomApi.startGroupCall(groupId)
+    await connect(response.data.data, { title })
+    useRoomStore.getState().openView()
+  } catch (err) {
+    if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
+  }
+}
+
+/** Calls a group: joins its running Hut, or opens one that rings every other member. title: the group's display name. */
+export async function joinGroupCall(group, title) {
+  const enter = () => enterGroupCall(group.groupId, title)
+  if (await isOnboarded()) await enter()
+  else useRoomStore.getState().requestOnboarding({ resume: enter })
 }
 
 /**
- * Answers a ring. Without onboarding the call is not held up: only the microphone permission is asked now and the rest
- * of the setup is shown when the call ends.
+ * Answers a ring. A first-time user goes through the onboarding before entering, which takes longer than a ring lasts:
+ * the invite is answered at once, the caller waits in the room, and the setup's last step enters it.
  */
 export async function acceptInvite(invite) {
   const store = useRoomStore.getState()
   store.removeIncomingInvite(invite.inviteId)
   stopRinging()
+  const isTribe = invite.scopeType === RoomScopeTypes.tribe
+  const meta = { title: isTribe ? i18n.t('hut.tribe_hut') : invite.inviterName, peerActorId: invite.inviterId }
   try {
-    if (!isOnboarded()) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      stream.getTracks().forEach((track) => track.stop())
-      store.setOnboardingAfterCall(true)
-    }
     const response = await roomApi.acceptInvite(invite.inviteId)
-    const title = invite.scopeType === RoomScopeTypes.tribe ? i18n.t('hut.tribe_hut') : invite.inviterName
-    await connect(response.data.data, { title, peerActorId: invite.inviterId })
-    useRoomStore.getState().openView()
+    const join = response.data.data
+    // A group's Hut is called by the group's name
+    if (join.group) meta.title = groupDisplayName(join.group, useAuthStore.getState().actorId, i18n.t)
+    if (await isOnboarded()) {
+      await connect(join, meta)
+      useRoomStore.getState().openView()
+      return
+    }
+    // A second ring answered during the setup takes the first call's place
+    useRoomStore.getState().onboarding?.cancel?.()
+    useRoomStore.getState().requestOnboarding(
+      isTribe
+        ? { resume: () => enterTribeRoom(invite.scopeId, meta.title) }
+        : { resume: () => enterAnsweredCall(join, meta), cancel: () => endAnsweredCall(join) }
+    )
   } catch (err) {
-    if (err?.name === 'NotAllowedError') toast.error(i18n.t('hut.mic_denied'))
-    else if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
+    if (err?.response || err?.errors) toast.error(apiErrorMessage(err))
   }
+}
+
+/** Enters a chat call answered before the setup, unless the caller has hung up in the meantime. */
+async function enterAnsweredCall(join, meta) {
+  try {
+    await connect(join, meta)
+  } catch {
+    return // connect has told the user
+  }
+  if (room?.remoteParticipants.size > 0) {
+    useRoomStore.getState().openView()
+    return
+  }
+  await leaveRoom()
+  toast(i18n.t('hut.call_over'))
+}
+
+/** The setup was closed after answering: entering the room for a moment and leaving it ends the call for the caller too. */
+async function endAnsweredCall(join) {
+  const visit = new Room()
+  await visit.connect(join.url, join.token).catch(() => {})
+  await visit.disconnect()
 }
 
 export async function declineInvite(invite) {

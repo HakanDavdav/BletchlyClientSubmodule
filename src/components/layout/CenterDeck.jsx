@@ -7,6 +7,10 @@ import ChatPage from '../../pages/chat/ChatPage'
 import { PageTopDock, PageTopDockProvider } from './PageTopDock'
 import './CenterDeck.css'
 
+/**
+ * The page and the chat over it; the Hut setup opens over the chat. The bar on top does what its back button does: it
+ * takes the top layer off (the setup, then the chat).
+ */
 export default function CenterDeck({ children, enabled }) {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
@@ -45,10 +49,10 @@ export default function CenterDeck({ children, enabled }) {
       >
         <PageTopDockProvider>
           <PageTopDock
-            onToggle={chatNav.closeDeck}
+            onToggle={chatNav.back}
             isOpen={isOpen}
             openLabel={t('chat.open_deck')}
-            closeLabel={t('chat.close_deck')}
+            closeLabel={chatNav.hutSetup ? t('common.go_back') : t('chat.close_deck')}
             handleTabIndex={isOpen ? 0 : -1}
             showHint={false}
             inset

@@ -1229,6 +1229,11 @@ body:has(.modal-overlay) {
   white-space: nowrap;
 }
 
+/* User text of any length, without spaces too: breaks to the next line instead of running out of its area */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
 .empty-state {
   text-align: center;
   padding: var(--space-10) var(--space-4);

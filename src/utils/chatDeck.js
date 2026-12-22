@@ -8,8 +8,12 @@ const DECK_DISABLED_PREFIXES = [
   '/chat',
 ]
 
-/** URL params of the chat steps: ?chat=<actorId> is the chat deck ("" = its list), &hut=setup the Hut setup in a chat */
+/**
+ * URL params of the chat steps: ?chat=<actorId> is the chat deck ("" = its list), &group=<groupId> a group opened in the
+ * deck or on the chat page, &hut=setup the Hut setup in a chat
+ */
 export const CHAT_PARAM = 'chat'
+export const GROUP_PARAM = 'group'
 export const HUT_PARAM = 'hut'
 export const HUT_SETUP = 'setup'
 

@@ -1,42 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import BackButton from '../../components/common/BackButton'
 import ChatBubbleIcon from '../../components/common/icons/ChatBubbleIcon'
 import ChatConversationList from '../../components/chat/ChatConversationList'
-import ChatListResizer from '../../components/chat/ChatListResizer'
+import PaneResizer from '../../components/common/PaneResizer'
 import ChatThread from '../../components/chat/ChatThread'
 import NewChatModal from '../../components/chat/NewChatModal'
-import { HutOnboardingPanel } from '../../components/room/HutOnboarding'
+import { ChatCallOnboarding } from '../../components/room/HutOnboarding'
 import { chatApi } from '../../api/chatApi'
 import { useChatHub } from '../../hooks/useChatHub'
 import useChatNavigation from '../../hooks/useChatNavigation'
+import useChatThread from '../../hooks/useChatThread'
 import useAuthStore from '../../store/authStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
-import { CHAT_PARAM } from '../../utils/chatDeck'
+import useRoomStore from '../../store/roomStore'
+import { CHAT_PARAM, GROUP_PARAM } from '../../utils/chatDeck'
+import { appendChatMessage, messageFromSignal } from '../../utils/chatMessages'
 import { clearChatNotification } from '../../utils/pushNotifications'
 import './ChatPage.css'
-
-function normalizeSignalMessage(signal) {
-  return {
-    chatMessageId: signal.messageId,
-    chatConversationId: signal.conversationId,
-    senderActorId: signal.senderId,
-    content: signal.content,
-    kind: signal.kind,
-    callDurationSeconds: signal.callDurationSeconds ?? null,
-    replyToChatMessageId: signal.replyToChatMessageId || null,
-    replyToContent: signal.replyToContent || null,
-    replyToSenderActorId: signal.replyToSenderActorId || null,
-    replyToSenderProfileName: signal.replyToSenderProfileName || null,
-    createdAt: signal.createdAt,
-    isRead: false,
-    isDeleted: false,
-    isPinned: false,
-    isFavorited: false,
-  }
-}
 
 export default function ChatPage({ embedded = false, isOpen = true }) {
   const { t } = useTranslation()
@@ -44,18 +27,23 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
   const queryClient = useQueryClient()
   const chatNav = useChatNavigation()
   const [searchParams] = useSearchParams()
-  // The open chat is in the URL: ?chat=<actorId> in the deck, ?actorId= on the chat page
+  // The open chat is in the URL: ?chat=<actorId> in the deck, ?actorId= on the chat page, &group=<groupId> for a group
   const selectParam = embedded ? CHAT_PARAM : 'actorId'
-  const routeActorId = searchParams.get(selectParam) || null
+  const routeGroupId = searchParams.get(GROUP_PARAM) || null
+  const routeActorId = routeGroupId ? null : searchParams.get(selectParam) || null
   // A closing deck has already lost its URL: it keeps showing its chat until the slide is over
-  const [closingActorId, setClosingActorId] = useState(null)
-  const selectedActorId = embedded && !isOpen ? closingActorId : routeActorId
+  const [closing, setClosing] = useState({ actorId: null, groupId: null })
+  const selectedActorId = embedded && !isOpen ? closing.actorId : routeActorId
+  const selectedGroupId = embedded && !isOpen ? closing.groupId : routeGroupId
   const hutOnboarded = useMyEntitiesStore((state) => Boolean(state.mySettings?.hutOnboardedAt))
+  const stageOnboarding = useRoomStore((state) => state.onboarding)
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [userQuery, setUserQuery] = useState('')
   const [debouncedUserQuery, setDebouncedUserQuery] = useState('')
   const selectedActorIdRef = useRef(selectedActorId)
   selectedActorIdRef.current = selectedActorId
+  const selectedGroupIdRef = useRef(selectedGroupId)
+  selectedGroupIdRef.current = selectedGroupId
   const isOpenRef = useRef(isOpen)
   isOpenRef.current = isOpen
   const shellRef = useRef(null)
@@ -63,19 +51,20 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
   useEffect(() => {
     if (!embedded) return undefined
     if (isOpen) {
-      setClosingActorId(routeActorId)
+      setClosing({ actorId: routeActorId, groupId: routeGroupId })
       return undefined
     }
-    const timer = setTimeout(() => setClosingActorId(null), 300)
+    const timer = setTimeout(() => setClosing({ actorId: null, groupId: null }), 300)
     return () => clearTimeout(timer)
-  }, [embedded, isOpen, routeActorId])
+  }, [embedded, isOpen, routeActorId, routeGroupId])
 
   // Açılan sohbetin bildirim panelindeki push bildirimini kaldır
   useEffect(() => {
-    if (selectedActorId && (!embedded || isOpen)) {
-      clearChatNotification(selectedActorId)
+    const conversationKey = selectedGroupId || selectedActorId
+    if (conversationKey && (!embedded || isOpen)) {
+      clearChatNotification(conversationKey)
     }
-  }, [selectedActorId, embedded, isOpen])
+  }, [selectedActorId, selectedGroupId, embedded, isOpen])
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedUserQuery(userQuery.trim()), 300)
@@ -89,27 +78,23 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
     staleTime: 15_000,
   })
 
-  const threadQuery = useInfiniteQuery({
+  const { thread, query: threadQuery } = useChatThread({
     queryKey: ['chat', 'thread', selectedActorId],
-    queryFn: ({ pageParam = 1 }) =>
-      chatApi.loadThread(selectedActorId, pageParam).then((response) => response.data?.data || null),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage, allPages) => (lastPage?.hasMore ? allPages.length + 1 : undefined),
+    loadPage: (page) => chatApi.loadThread(selectedActorId, page),
     enabled: isLoggedIn && Boolean(selectedActorId),
     staleTime: 10_000,
   })
 
-  const thread = useMemo(() => {
-    const pages = threadQuery.data?.pages
-    if (!pages?.length) return null
-    return {
-      ...pages[0],
-      messages: [...pages].reverse().flatMap((page) => page.messages || []),
-    }
-  }, [threadQuery.data])
+  const { thread: groupThread, query: groupThreadQuery } = useChatThread({
+    queryKey: ['chat', 'group', selectedGroupId],
+    loadPage: (page) => chatApi.loadGroupThread(selectedGroupId, page),
+    enabled: isLoggedIn && Boolean(selectedGroupId),
+    staleTime: 10_000,
+  })
 
-  // &hut=setup: the first call's Hut setup takes the chat's place until the user is onboarded
-  const inHutSetup = chatNav.hutSetup && !hutOnboarded && Boolean(thread?.otherActor)
+  // &hut=setup: the first call's Hut setup takes the chat's place until the user is onboarded; the setup for an answered
+  // ring or a Tribe Hut opens over the page instead
+  const inHutSetup = chatNav.hutSetup && !stageOnboarding && !hutOnboarded && Boolean(thread?.otherActor)
 
   const usersQuery = useQuery({
     queryKey: ['chat', 'users', debouncedUserQuery],
@@ -130,25 +115,31 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
     [queryClient]
   )
 
+  const markGroupRead = useCallback(
+    (groupId) => {
+      chatApi
+        .markGroupRead(groupId)
+        .then(() => queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] }))
+        .catch(() => {})
+    },
+    [queryClient]
+  )
+
   useEffect(() => {
     if (isOpen && selectedActorId && threadQuery.data?.pages?.[0]?.chatConversationId) {
       markRead(selectedActorId)
     }
   }, [isOpen, selectedActorId, threadQuery.data?.pages, markRead])
 
+  useEffect(() => {
+    if (isOpen && selectedGroupId && groupThreadQuery.data?.pages?.[0]) {
+      markGroupRead(selectedGroupId)
+    }
+  }, [isOpen, selectedGroupId, groupThreadQuery.data?.pages, markGroupRead])
+
   const appendMessage = useCallback(
     (message, otherActorId) => {
-      queryClient.setQueryData(['chat', 'thread', otherActorId], (oldData) => {
-        if (!oldData?.pages?.length) return oldData
-        const exists = oldData.pages.some((page) =>
-          page.messages?.some((item) => item.chatMessageId === message.chatMessageId)
-        )
-        if (exists) return oldData
-        const pages = oldData.pages.map((page, index) =>
-          index === 0 ? { ...page, messages: [...(page.messages || []), message] } : page
-        )
-        return { ...oldData, pages }
-      })
+      appendChatMessage(queryClient, ['chat', 'thread', otherActorId], message)
       queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
     },
     [queryClient]
@@ -158,12 +149,22 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
     (signal) => {
       if (signal?.type === 'chat_message_action') {
         queryClient.invalidateQueries({ queryKey: ['chat', 'thread'] })
+        queryClient.invalidateQueries({ queryKey: ['chat', 'group'] })
         queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
         return
       }
 
+      if (signal.groupId) {
+        appendChatMessage(queryClient, ['chat', 'group', signal.groupId], messageFromSignal(signal))
+        queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
+        if (isOpenRef.current && selectedGroupIdRef.current === signal.groupId && signal.senderId !== actorId) {
+          markGroupRead(signal.groupId)
+        }
+        return
+      }
+
       const otherActorId = signal.senderId === actorId ? signal.recipientId : signal.senderId
-      const message = normalizeSignalMessage(signal)
+      const message = messageFromSignal(signal)
       if (isOpenRef.current && selectedActorIdRef.current === otherActorId) {
         appendMessage(message, otherActorId)
         if (signal.senderId !== actorId) markRead(otherActorId)
@@ -174,18 +175,34 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
         queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
       }
     },
-    [actorId, appendMessage, markRead, queryClient]
+    [actorId, appendMessage, markRead, markGroupRead, queryClient]
   )
 
   const { sendMessage } = useChatHub(handleSignal)
 
-  // Opening a chat from the list is a history step; switching to another chat replaces it, so back still leads to the list
+  // On the chat page opening a chat from the list is a history step and switching chats replaces it, so back leads to the
+  // list. In the deck the list stays beside the chat: picking one is no step, back closes the deck.
+  const select = (change) => {
+    if (embedded || routeActorId || routeGroupId) chatNav.replace(change)
+    else chatNav.push(change)
+  }
+
   const handleSelect = (targetId) => {
     setNewChatOpen(false)
     if (targetId === routeActorId) return
-    const change = { [selectParam]: targetId }
-    if (routeActorId) chatNav.replace(change)
-    else chatNav.push(change)
+    select({ [selectParam]: targetId, [GROUP_PARAM]: null })
+  }
+
+  // In the deck ?chat= stays (empty) so the deck stays open
+  const handleSelectGroup = (groupId) => {
+    if (groupId === routeGroupId) return
+    select({ [selectParam]: embedded ? '' : null, [GROUP_PARAM]: groupId })
+  }
+
+  const handleSendGroup = async (content, replyToChatMessageId = null) => {
+    const response = await chatApi.sendGroupMessage(selectedGroupId, content, replyToChatMessageId)
+    appendChatMessage(queryClient, ['chat', 'group', selectedGroupId], response.data.data)
+    queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
   }
 
   const handleSend = async (content, replyToChatMessageId = null) => {
@@ -229,28 +246,45 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
 
       {inHutSetup ? (
         <div className="chat-shell chat-shell--hut-setup">
-          <HutOnboardingPanel peer={thread.otherActor} />
+          <ChatCallOnboarding peer={thread.otherActor} />
         </div>
       ) : (
-        <div ref={shellRef} className={`chat-shell${selectedActorId ? ' has-selection' : ''}`}>
+        <div ref={shellRef} className={`chat-shell${selectedActorId || selectedGroupId ? ' has-selection' : ''}`}>
           <ChatConversationList
             conversations={conversations}
+            currentActorId={actorId}
             selectedActorId={selectedActorId}
+            selectedGroupId={selectedGroupId}
             onSelect={handleSelect}
+            onSelectGroup={handleSelectGroup}
             onNewChat={() => setNewChatOpen(true)}
             loading={conversationsQuery.isLoading}
           />
-          <ChatThread
-            thread={thread}
-            targetActorId={selectedActorId}
-            currentActorId={actorId}
-            loading={threadQuery.isLoading}
-            hasMore={threadQuery.hasNextPage}
-            loadingOlder={threadQuery.isFetchingNextPage}
-            onLoadOlder={() => threadQuery.fetchNextPage()}
-            onSend={handleSend}
-          />
-          <ChatListResizer shellRef={shellRef} />
+          {selectedGroupId ? (
+            <ChatThread
+              key={selectedGroupId}
+              thread={groupThread}
+              groupId={selectedGroupId}
+              currentActorId={actorId}
+              loading={groupThreadQuery.isLoading}
+              hasMore={groupThreadQuery.hasNextPage}
+              loadingOlder={groupThreadQuery.isFetchingNextPage}
+              onLoadOlder={() => groupThreadQuery.fetchNextPage()}
+              onSend={handleSendGroup}
+            />
+          ) : (
+            <ChatThread
+              thread={thread}
+              targetActorId={selectedActorId}
+              currentActorId={actorId}
+              loading={threadQuery.isLoading}
+              hasMore={threadQuery.hasNextPage}
+              loadingOlder={threadQuery.isFetchingNextPage}
+              onLoadOlder={() => threadQuery.fetchNextPage()}
+              onSend={handleSend}
+            />
+          )}
+          <PaneResizer containerRef={shellRef} storageKey="chat.listWidth" minWidth={230} minRest={280} />
         </div>
       )}
 

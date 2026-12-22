@@ -4,7 +4,7 @@ import { Copy, Flag, Pin, PinOff, Reply, Star, StarOff, Trash2 } from 'lucide-re
 import { useTranslation } from 'react-i18next'
 
 export default function ChatMessageMenu({
-  anchorRect,
+  anchor,
   message,
   isMine,
   onClose,
@@ -19,8 +19,10 @@ export default function ChatMessageMenu({
   const menuRef = useRef(null)
 
   useEffect(() => {
+    // A press on the menu's own button is left to the button, which closes it
     const handlePointerDown = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) onClose()
+      if (menuRef.current?.contains(event.target) || anchor.contains(event.target)) return
+      onClose()
     }
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') onClose()
@@ -34,11 +36,12 @@ export default function ChatMessageMenu({
       document.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('scroll', handleScroll, true)
     }
-  }, [onClose])
+  }, [onClose, anchor])
 
   useLayoutEffect(() => {
     const element = menuRef.current
-    if (!element || !anchorRect) return
+    if (!element) return
+    const anchorRect = anchor.getBoundingClientRect()
     const width = element.offsetWidth
     const height = element.offsetHeight
     let left = anchorRect.right - width
@@ -48,7 +51,7 @@ export default function ChatMessageMenu({
     top = Math.max(8, top)
     element.style.left = `${left}px`
     element.style.top = `${top}px`
-  }, [anchorRect])
+  }, [anchor])
 
   const item = (label, Icon, action, danger = false, active = false) => (
     <button

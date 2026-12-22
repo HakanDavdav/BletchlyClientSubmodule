@@ -22,7 +22,7 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 import InitProfileGuard from './components/auth/InitProfileGuard'
 import { useTranslation } from 'react-i18next'
 import ScrollToTop from './components/common/ScrollToTop'
-import { CHAT_PARAM, HUT_PARAM, withSearch } from './utils/chatDeck'
+import { CHAT_PARAM, GROUP_PARAM, HUT_PARAM, withSearch } from './utils/chatDeck'
 
 // View (Page) Components placeholder importları
 // Birazdan bunları oluşturacağız
@@ -196,8 +196,8 @@ export default function App() {
     }
   }, [isLoggedIn, hasFetchedOnce, mySettings])
 
-  // The chat deck's steps (?chat, &hut) are not page views
-  const trackedSearch = withSearch(location, { [CHAT_PARAM]: null, [HUT_PARAM]: null }).search
+  // The chat deck's steps (?chat, &group, &hut) are not page views
+  const trackedSearch = withSearch(location, { [CHAT_PARAM]: null, [GROUP_PARAM]: null, [HUT_PARAM]: null }).search
   useEffect(() => {
     trackPageView(location.pathname + trackedSearch)
   }, [location.pathname, trackedSearch])

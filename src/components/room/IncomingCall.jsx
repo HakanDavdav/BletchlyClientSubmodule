@@ -7,7 +7,8 @@ import { RoomScopeTypes } from '../../constants/enums'
 
 /**
  * The ring: the oldest pending invite, answered here or on another device (the hub then drops it). A bar in the voice
- * bar's place and style; during a call it sits above the voice bar, or above the call controls while the view is open.
+ * bar's place and style; during a call it sits above the voice bar, folded or not, or above the call controls while the
+ * view is open.
  */
 export default function IncomingCall() {
   const { t } = useTranslation()
@@ -32,7 +33,13 @@ export default function IncomingCall() {
         />
         <span className="hut-bar__text">
           <strong>{invite.inviterName}</strong>
-          <span>{invite.scopeType === RoomScopeTypes.tribe ? t('hut.invites_to_tribe_hut') : t('hut.incoming_call')}</span>
+          <span>
+            {invite.scopeType === RoomScopeTypes.tribe
+              ? t('hut.invites_to_tribe_hut')
+              : invite.scopeType === RoomScopeTypes.group
+                ? t('hut.incoming_group_call')
+                : t('hut.incoming_call')}
+          </span>
         </span>
       </div>
       <button
