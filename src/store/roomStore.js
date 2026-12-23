@@ -90,11 +90,14 @@ const useRoomStore = create((set) => ({
       else delete previews[key]
       return { previews }
     }),
-  setPreviews: (list) =>
+  replaceUserPreviews: (list) =>
     set((state) => {
-      const previews = { ...state.previews }
+      const previews = {}
+      Object.entries(state.previews).forEach(([key, preview]) => {
+        if (preview.scopeType === 'tribe') previews[key] = preview
+      })
       list.forEach((preview) => {
-        previews[roomPreviewKey(preview.scopeType, preview.scopeId)] = preview
+        if (preview.active) previews[roomPreviewKey(preview.scopeType, preview.scopeId)] = preview
       })
       return { previews }
     }),

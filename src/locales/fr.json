@@ -1605,6 +1605,7 @@
     "speaker_off": "Désactiver le haut-parleur",
     "speaker_app_only": "Mode haut-parleur uniquement dans l'application mobile",
     "muted": "Micro coupé",
+    "deafened": "Casque coupé",
     "volume": "Volume",
     "volume_hint": "Ne change que pour toi",
     "microphone_settings": "Réglages du micro",

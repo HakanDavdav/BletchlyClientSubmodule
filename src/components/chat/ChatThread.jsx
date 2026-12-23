@@ -14,18 +14,17 @@ import RoomJoinBanner from '../room/RoomJoinBanner'
 import useRoomStore from '../../store/roomStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import { joinGroupCall, startChatCall } from '../../utils/livekitRoom'
-import { groupDisplayName } from '../../utils/groupName'
-import { GROUP_PARAM } from '../../utils/chatDeck'
+import { groupDisplayName, otherMember } from '../../utils/groupName'
+import { GROUP_PARAM, ROOM_PARAM } from '../../utils/chatDeck'
 import { RoomScopeTypes } from '../../constants/enums'
 
 /**
  * The open chat: who it is with (a person, or a group whose header opens its settings), the call button, the messages.
- * targetActorId picks a private chat, groupId a group.
+ * chatKey is the room, or the person while there is none; without it no chat is open.
  */
 export default function ChatThread({
+  chatKey,
   thread,
-  targetActorId,
-  groupId,
   currentActorId,
   loading,
   hasMore,
@@ -37,22 +36,23 @@ export default function ChatThread({
   const chatNav = useChatNavigation()
   const queryClient = useQueryClient()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const otherActor = groupId ? null : thread?.otherActor
-  const group = groupId ? thread?.group : null
+  const room = thread?.room
+  const group = room?.scopeType === RoomScopeTypes.group ? room : null
+  const otherActor = group ? null : otherMember(room, currentActorId)
   // Already talking with this person or group: the call button brings the call screen back. Calling again would
   // reconnect, and the other side, alone for that moment, would leave the call.
   const inCallHere = useRoomStore(
     (state) =>
       state.status !== 'idle' &&
-      (groupId
-        ? state.scopeType === RoomScopeTypes.group && state.scopeId === groupId
+      (group
+        ? state.scopeType === RoomScopeTypes.group && state.scopeId === group.roomId
         : state.scopeType === RoomScopeTypes.chat && state.peerActorId === otherActor?.actorId)
   )
   const openCallView = useRoomStore((state) => state.openView)
   const hutOnboarded = useMyEntitiesStore((state) => Boolean(state.mySettings?.hutOnboardedAt))
 
   const invalidateThread = () => {
-    queryClient.invalidateQueries({ queryKey: groupId ? ['chat', 'group', groupId] : ['chat', 'thread', targetActorId] })
+    queryClient.invalidateQueries({ queryKey: ['chat', 'room', room?.roomId] })
     queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
   }
 
@@ -78,7 +78,7 @@ export default function ChatThread({
     </button>
   )
 
-  if (!targetActorId && !groupId) {
+  if (!chatKey) {
     return (
       <section className="chat-thread chat-thread--empty">
         <div className="chat-thread__empty-bot" aria-hidden="true">
@@ -121,22 +121,22 @@ export default function ChatThread({
           </Link>
         ) : (
           <div className="chat-thread__identity">
-            <span className="chat-thread__identity-sub">{t(groupId ? 'chat.group' : 'chat.private_chat')}</span>
+            <span className="chat-thread__identity-sub">{t('chat.private_chat')}</span>
           </div>
         )}
-        {(group || (otherActor && otherActor.discriminator !== 'Bot')) && callButton}
+        {(group || (otherActor && !otherActor.isDeleted && otherActor.discriminator !== 'Bot')) && callButton}
       </header>
 
-      {thread?.chatConversationId && (group || otherActor) && (
+      {room?.roomId && (group || otherActor) && (
         <RoomJoinBanner
           scopeType={group ? RoomScopeTypes.group : RoomScopeTypes.chat}
-          scopeId={thread.chatConversationId}
+          scopeId={room.roomId}
           onJoin={handleCall}
         />
       )}
 
       <ChatMessagePane
-        chatKey={groupId || targetActorId}
+        chatKey={chatKey}
         thread={thread}
         currentActorId={currentActorId}
         loading={loading}
@@ -145,7 +145,7 @@ export default function ChatThread({
         onLoadOlder={onLoadOlder}
         onSend={onSend}
         onChanged={invalidateThread}
-        showSenders={Boolean(groupId)}
+        showSenders={Boolean(group)}
       />
 
       {settingsOpen && group && (
@@ -153,7 +153,7 @@ export default function ChatThread({
           group={group}
           myActorId={currentActorId}
           onClose={() => setSettingsOpen(false)}
-          onLeft={() => chatNav.replace({ [GROUP_PARAM]: null })}
+          onLeft={() => chatNav.replace({ [ROOM_PARAM]: null, [GROUP_PARAM]: null })}
         />
       )}
     </section>

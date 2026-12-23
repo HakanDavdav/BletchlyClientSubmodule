@@ -862,14 +862,14 @@ export const Theme = {
 }
 
 // ─── Hut (sesli odalar) ─────────────────────────────────────────────────────
-// ChatMessageKinds — backend int enum (ChatMessage.Kind, ChatConversation.LastMessageKind)
+// ChatMessageKinds — backend int enum (ChatMessage.Kind, MessageRoom.LastMessageKind)
 export const ChatMessageKinds = {
   Text: 0,
   CallEnded: 1,
   CallMissed: 2,
 }
 
-// RoomScopeTypes — signals and RoomJoinDto carry the name
+// RoomScopeTypes — signals and HutRoomSessionDto carry the name
 export const RoomScopeTypes = {
   chat: 'chat',
   tribe: 'tribe',

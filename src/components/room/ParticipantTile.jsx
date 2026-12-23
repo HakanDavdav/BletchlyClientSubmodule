@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { MicOff, MonitorUp } from 'lucide-react'
+import { HeadphoneOff, MicOff, MonitorUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import ActorAvatar from '../actor/ActorAvatar'
 import ParticipantMenu from './ParticipantMenu'
@@ -29,6 +29,7 @@ export default function ParticipantTile({ participant, canModerate = false, comp
       <span className="hut-tile__status">
         {participant.isScreenSharing && <MonitorUp size={16} aria-label={t('hut.sharing_screen')} />}
         {participant.isMuted && <MicOff size={16} className="hut-tile__muted" aria-label={t('hut.muted')} />}
+        {participant.isDeafened && <HeadphoneOff size={16} className="hut-tile__muted" aria-label={t('hut.deafened')} />}
       </span>
     </>
   )

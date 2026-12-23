@@ -1605,6 +1605,7 @@
     "speaker_off": "Turn off speaker",
     "speaker_app_only": "Speaker mode is only in the mobile app",
     "muted": "Muted",
+    "deafened": "Headphones off",
     "volume": "Volume",
     "volume_hint": "Only changes it for you",
     "microphone_settings": "Microphone settings",

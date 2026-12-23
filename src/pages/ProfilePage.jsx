@@ -1206,10 +1206,10 @@ export default function ProfilePage() {
                     className="btn btn-outline btn-sm"
                     onClick={() => {
                       if (!isMobile && isChatDeckEligible(location.pathname)) {
-                        chatNav.openDeck(actorId)
+                        chatNav.openDeck(actorId, profile.chatRoomId)
                         return
                       }
-                      navigate('/chat?actorId=' + actorId)
+                      navigate(profile.chatRoomId ? '/chat?room=' + profile.chatRoomId : '/chat?actorId=' + actorId)
                     }}
                   >
                     <ChatBubbleIcon size={14} /> {t('profile.chat')}

@@ -1,4 +1,4 @@
-import { DisconnectReason, Room, RoomEvent, Track, createAudioAnalyser } from 'livekit-client'
+import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, createAudioAnalyser } from 'livekit-client'
 import { toast } from 'react-hot-toast'
 import i18n from '../i18n'
 import roomApi from '../api/roomApi'
@@ -22,9 +22,12 @@ import { RoomInviteStatuses, RoomScopeTypes } from '../constants/enums'
 
 export const AUDIO_INPUT_STORAGE_KEY = 'hut.audioInput'
 const VOLUMES_STORAGE_KEY = 'hut.volumes'
+// Headphones state goes over the data channel, LiveKit has no notion of it: '1' off, '0' on, '?' asks the others
+const DEAFEN_TOPIC = 'hut.deafen'
 
 let room = null
 let audioSink = null
+const deafenedIdentities = new Set() // others in the Hut with their headphones off
 
 function apiErrorMessage(err) {
   return (
@@ -124,9 +127,29 @@ function syncParticipants() {
       isLocal: participant === room.localParticipant,
       isSpeaking: participant.isSpeaking,
       isMuted: !participant.isMicrophoneEnabled,
+      isDeafened:
+        participant === room.localParticipant
+          ? useRoomStore.getState().isDeafened
+          : deafenedIdentities.has(participant.identity),
       isScreenSharing: participant.isScreenShareEnabled,
     }))
   )
+}
+
+/** Sends a headphones message to everyone in the Hut, or only to the given participants. */
+function sendDeafenMessage(message, destinationIdentities) {
+  if (room?.state !== ConnectionState.Connected) return
+  room.localParticipant.publishData(new TextEncoder().encode(message), {
+    reliable: true,
+    topic: DEAFEN_TOPIC,
+    destinationIdentities,
+  })
+}
+
+// On joining and after a reconnect: tells the others this user's headphones state and asks for theirs
+function exchangeDeafenState() {
+  sendDeafenMessage(useRoomStore.getState().isDeafened ? '1' : '0')
+  sendDeafenMessage('?')
 }
 
 // Every shared screen in the order they started. The watched one stays while it is shared; a newly shared screen of
@@ -203,13 +226,14 @@ function cleanup() {
     audioSink = null
   }
   room = null
+  deafenedIdentities.clear()
   useRoomStore.getState().endSession()
 }
 
 // ─── Session ─────────────────────────────────────────────────────────────────
 
 /**
- * Connects to the room a RoomJoinDto points at. meta: { title, peerActorId } for the voice bar.
+ * Connects to the room a HutRoomSessionDto points at. meta: { title, peerActorId } for the voice bar.
  * Leaves the current room first: a user is in at most one Hut.
  */
 async function connect(join, meta) {
@@ -240,7 +264,8 @@ async function connect(join, meta) {
       syncParticipants()
       updateRingback()
     })
-    .on(RoomEvent.ParticipantDisconnected, () => {
+    .on(RoomEvent.ParticipantDisconnected, (participant) => {
+      deafenedIdentities.delete(participant.identity)
       playLeaveTone()
       syncParticipants()
       syncScreenShare()
@@ -279,7 +304,19 @@ async function connect(join, meta) {
       syncParticipants()
       syncScreenShare()
     })
+    .on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
+      if (topic !== DEAFEN_TOPIC || !participant) return
+      const message = new TextDecoder().decode(payload)
+      if (message === '?') {
+        if (useRoomStore.getState().isDeafened) sendDeafenMessage('1', [participant.identity])
+        return
+      }
+      if (message === '1') deafenedIdentities.add(participant.identity)
+      else deafenedIdentities.delete(participant.identity)
+      syncParticipants()
+    })
     .on(RoomEvent.Reconnected, () => {
+      exchangeDeafenState()
       useRoomStore.getState().countReconnect()
       if (useRoomStore.getState().noiseSuppression) {
         syncNoiseSuppression(current).catch(() => {})
@@ -307,6 +344,7 @@ async function connect(join, meta) {
 
   if (room !== current) return
   store.setStatus('connected')
+  exchangeDeafenState()
   store.setMicEnabled(current.localParticipant.isMicrophoneEnabled)
   if (store.noiseSuppression) {
     syncNoiseSuppression(current).catch(() => {
@@ -385,7 +423,7 @@ export async function toggleNoiseSuppression() {
   }
 }
 
-/** Headphones off/on: silences everyone in the Hut and shared screens, on this device only. */
+/** Headphones off/on: silences everyone in the Hut and shared screens on this device; the others see the mark. */
 export function toggleDeafened() {
   const store = useRoomStore.getState()
   const isDeafened = !store.isDeafened
@@ -393,6 +431,8 @@ export function toggleDeafened() {
   audioSink?.querySelectorAll('audio').forEach((element) => {
     element.muted = isDeafened
   })
+  sendDeafenMessage(isDeafened ? '1' : '0')
+  syncParticipants()
 }
 
 /** Loudspeaker on/off, in the Android app only: the call's sound from the loudspeaker or the earpiece. */
@@ -525,7 +565,7 @@ async function enterGroupCall(groupId, title) {
 
 /** Calls a group: joins its running Hut, or opens one that rings every other member. title: the group's display name. */
 export async function joinGroupCall(group, title) {
-  const enter = () => enterGroupCall(group.groupId, title)
+  const enter = () => enterGroupCall(group.roomId, title)
   if (await isOnboarded()) await enter()
   else useRoomStore.getState().requestOnboarding({ resume: enter })
 }

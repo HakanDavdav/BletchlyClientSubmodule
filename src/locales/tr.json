@@ -1605,6 +1605,7 @@
     "speaker_off": "Hoparlörü kapat",
     "speaker_app_only": "Hoparlör modu yalnızca mobil uygulamada",
     "muted": "Sessiz",
+    "deafened": "Kulaklığı kapalı",
     "volume": "Ses düzeyi",
     "volume_hint": "Sadece senin için geçerli",
     "microphone_settings": "Mikrofon ayarları",

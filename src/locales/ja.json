@@ -1605,6 +1605,7 @@
     "speaker_off": "スピーカーをオフ",
     "speaker_app_only": "スピーカーモードはモバイルアプリでのみ使えます",
     "muted": "ミュート中",
+    "deafened": "ヘッドホンオフ",
     "volume": "音量",
     "volume_hint": "自分の聞こえ方だけが変わります",
     "microphone_settings": "マイク設定",

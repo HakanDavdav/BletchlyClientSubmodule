@@ -25,7 +25,7 @@ export default function GroupSettingsModal({ group, myActorId, onClose, onLeft }
   const [imageUrl, setImageUrl] = useState(group.imageUrl || '')
   const [confirmLeave, setConfirmLeave] = useState(false)
   const inGroupHut = useRoomStore(
-    (state) => state.status !== 'idle' && state.scopeType === RoomScopeTypes.group && state.scopeId === group.groupId
+    (state) => state.status !== 'idle' && state.scopeType === RoomScopeTypes.group && state.scopeId === group.roomId
   )
 
   // The mobile back (bottom bar, Android) closes the modal before it leaves the page
@@ -40,11 +40,11 @@ export default function GroupSettingsModal({ group, myActorId, onClose, onLeft }
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
-    queryClient.invalidateQueries({ queryKey: ['chat', 'group', group.groupId] })
+    queryClient.invalidateQueries({ queryKey: ['chat', 'room', group.roomId] })
   }
 
   const saveMutation = useMutation({
-    mutationFn: () => chatApi.updateGroup(group.groupId, { name, imageUrl }),
+    mutationFn: () => chatApi.updateGroup(group.roomId, { name, imageUrl }),
     meta: { showErrorToast: true },
     onSuccess: () => {
       refresh()
@@ -54,7 +54,7 @@ export default function GroupSettingsModal({ group, myActorId, onClose, onLeft }
   })
 
   const leaveMutation = useMutation({
-    mutationFn: () => chatApi.leaveGroup(group.groupId),
+    mutationFn: () => chatApi.leaveGroup(group.roomId),
     meta: { showErrorToast: true },
     onSuccess: async () => {
       if (inGroupHut) await leaveRoom()

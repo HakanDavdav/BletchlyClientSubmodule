@@ -1,12 +1,13 @@
-/** Live chat messages, from ChatHub (private chats) and RoomHub (Hut chats), written into the loaded thread. */
+/** Live chat messages arriving over RoomHub (DM, group, and Hut chats), written into the loaded thread. */
 
+/** roomId: where the Hut's messages are kept, the Hut's own room or in a group's Hut the group's. */
 export const hutChatKey = (roomId) => ['chat', 'hut', roomId]
 
 /** A chat_message or hut_message signal in the shape the API returns messages in. */
 export function messageFromSignal(signal) {
   return {
     chatMessageId: signal.messageId,
-    chatConversationId: signal.conversationId,
+    roomId: signal.roomId,
     senderActorId: signal.senderId,
     senderProfileName: signal.senderProfileName ?? null,
     senderImageUrl: signal.senderImageUrl ?? null,

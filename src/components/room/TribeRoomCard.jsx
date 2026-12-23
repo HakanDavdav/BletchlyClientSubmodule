@@ -4,7 +4,6 @@ import { DropdownCaret } from '../common/Dropdown'
 import HutControls from './HutControls'
 import HutIcon from './HutIcon'
 import ParticipantTile from './ParticipantTile'
-import roomApi from '../../api/roomApi'
 import useAuthStore from '../../store/authStore'
 import useRoomStore, { roomPreviewKey } from '../../store/roomStore'
 import { joinTribeRoom } from '../../utils/livekitRoom'
@@ -28,10 +27,6 @@ export default function TribeRoomCard({ tribeId, tribeName }) {
 
   useEffect(() => {
     watchTribeRoom(tribeId)
-    roomApi
-      .getPreviews(RoomScopeTypes.tribe, [tribeId])
-      .then((response) => useRoomStore.getState().setPreviews(response.data?.data || []))
-      .catch(() => {})
     return () => unwatchTribeRoom(tribeId)
   }, [tribeId])
 

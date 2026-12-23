@@ -22,10 +22,13 @@ export default function HutChat() {
   const isConnected = useRoomStore((state) => state.status === 'connected')
   const reconnects = useRoomStore((state) => state.reconnects)
   const isGroupHut = useRoomStore((state) => state.scopeType === RoomScopeTypes.group)
+  const scopeId = useRoomStore((state) => state.scopeId)
+  // Where this Hut's messages are kept: a group's Hut uses the group's room
+  const chatRoomId = isGroupHut ? scopeId : roomId
 
   const { thread, query } = useChatThread({
-    queryKey: hutChatKey(roomId),
-    loadPage: (page) => chatApi.loadHutThread(roomId, page),
+    queryKey: hutChatKey(chatRoomId),
+    loadPage: (page) => chatApi.loadThread(chatRoomId, page),
     enabled: isConnected,
     staleTime: 0,
     // The chat opens once LiveKit has told the server that this user is inside, a moment after they connect
@@ -34,8 +37,8 @@ export default function HutChat() {
   })
 
   const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: hutChatKey(roomId) }),
-    [queryClient, roomId]
+    () => queryClient.invalidateQueries({ queryKey: hutChatKey(chatRoomId) }),
+    [queryClient, chatRoomId]
   )
 
   // While the connection was lost the server took this user for gone: what was written meanwhile is missing
@@ -44,8 +47,8 @@ export default function HutChat() {
   }, [reconnects, refresh])
 
   const handleSend = async (content, replyToChatMessageId) => {
-    const response = await chatApi.sendHutMessage(roomId, content, replyToChatMessageId)
-    appendChatMessage(queryClient, hutChatKey(roomId), response.data.data)
+    const response = await chatApi.sendMessage(chatRoomId, content, replyToChatMessageId)
+    appendChatMessage(queryClient, hutChatKey(chatRoomId), response.data.data)
   }
 
   return (

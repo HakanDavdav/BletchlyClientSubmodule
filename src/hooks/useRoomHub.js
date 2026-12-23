@@ -3,22 +3,28 @@ import * as signalR from '@microsoft/signalr'
 import { useQueryClient } from '@tanstack/react-query'
 import useAuthStore from '../store/authStore'
 import useRoomStore, { roomPreviewKey } from '../store/roomStore'
-import roomApi from '../api/roomApi'
 import i18n from '../i18n'
 import { resolveBackendUrl } from '../utils/apiUrl'
 import { appendChatMessage, hutChatKey, messageFromSignal } from '../utils/chatMessages'
 import { groupDisplayName } from '../utils/groupName'
-import { leaveIfCallIsOver, leaveRoom, startRinging, stopRinging, updateRingback } from '../utils/livekitRoom'
-import { RoomInviteStatuses, RoomScopeTypes } from '../constants/enums'
+import { keepHubConnected, onHubSignal } from '../utils/hubConnection'
+import { leaveIfCallIsOver, leaveRoom } from '../utils/livekitRoom'
+import { RoomScopeTypes } from '../constants/enums'
 
 /**
- * Hut signals (RoomHub, /hubs/room): rings, invite answers, room previews, the chat of the Hut this user is in and changes
- * of the user's groups. Inside a room LiveKit itself carries who speaks, who is muted and who shares a screen.
+ * Room signals (RoomHub, /hubs/room): receives RoomSignalBundle on connect/WatchTribeRoom, followed by live
+ * DM/group/Hut chat messages, room previews and group updates.
  */
 
 let connection = null
 const watchedTribes = new Set()
-const expiryTimers = new Map()
+const chatSignalListeners = new Set()
+
+/** Subscribes to live DM and group chat signals (chat_message / chat_message_action) arriving over RoomHub. */
+export function subscribeChatSignals(listener) {
+  chatSignalListeners.add(listener)
+  return () => chatSignalListeners.delete(listener)
+}
 
 /** Keeps a Tribe Hut's preview live while a tribe page shows it. */
 export function watchTribeRoom(tribeId) {
@@ -35,56 +41,40 @@ export function unwatchTribeRoom(tribeId) {
   }
 }
 
-function scheduleInviteExpiry(invite) {
-  clearTimeout(expiryTimers.get(invite.inviteId))
-  const remaining = Math.max(0, new Date(invite.expiresAt).getTime() - Date.now())
-  expiryTimers.set(
-    invite.inviteId,
-    setTimeout(() => {
-      expiryTimers.delete(invite.inviteId)
-      dropIncomingInvite(invite.inviteId)
-    }, remaining)
-  )
-}
-
-function dropIncomingInvite(inviteId) {
-  clearTimeout(expiryTimers.get(inviteId))
-  expiryTimers.delete(inviteId)
-  const store = useRoomStore.getState()
-  store.removeIncomingInvite(inviteId)
-  if (useRoomStore.getState().incomingInvites.length === 0) updateRingback()
-}
-
-function ringIfIdle() {
-  if (useRoomStore.getState().status === 'idle') startRinging('incoming')
-}
-
 function handleSignal(signal, actorId, queryClient) {
+  if (!signal) return
+
+  if (signal.type === 'signal_bundle') {
+    const store = useRoomStore.getState()
+    const list = Array.isArray(signal.signals) ? signal.signals : []
+
+    if (signal.scope === 'tribe' && signal.tribeId) {
+      if (list.length > 0) {
+        handleSignal(list[0], actorId, queryClient)
+      } else {
+        store.setPreview({ scopeType: RoomScopeTypes.tribe, scopeId: signal.tribeId, active: false, participants: [] })
+      }
+      return
+    }
+
+    const previews = list.filter((item) => item?.type === 'room_preview')
+    store.replaceUserPreviews(previews)
+    if (store.roomId) {
+      const currentRoomPreview = previews.find((item) => item.roomId === store.roomId)
+      if (currentRoomPreview) handleSignal(currentRoomPreview, actorId, queryClient)
+    }
+    return
+  }
+
+  if (signal.type === 'chat_message' || signal.type === 'chat_message_action') {
+    chatSignalListeners.forEach((listener) => listener(signal))
+    return
+  }
+
   const store = useRoomStore.getState()
-
-  if (signal.type === 'room_invite') {
-    if (signal.inviteeId === actorId) {
-      store.addIncomingInvite(signal)
-      scheduleInviteExpiry(signal)
-      ringIfIdle()
-    } else if (signal.inviterId === actorId && signal.roomId === store.roomId) {
-      store.addOutgoingInvite(signal.inviteId, signal.inviteeId)
-    }
-    return
-  }
-
-  if (signal.type === 'room_invite_response') {
-    if (signal.inviteeId === actorId) dropIncomingInvite(signal.inviteId)
-    if (signal.inviterId === actorId && signal.roomId === store.roomId) {
-      store.setOutgoingInviteStatus(signal.inviteId, signal.status)
-      if (signal.status !== RoomInviteStatuses.Accepted) leaveIfCallIsOver()
-      updateRingback()
-    }
-    return
-  }
 
   if (signal.type === 'hut_message' || signal.type === 'hut_message_action') {
-    if (signal.roomId !== store.roomId) return
+    if (signal.hutRoomId !== store.roomId) return
     const queryKey = hutChatKey(signal.roomId)
     const isNewMessage = signal.type === 'hut_message'
     // A thread that is loading right now may have been read before this message was written: it is loaded again
@@ -99,7 +89,7 @@ function handleSignal(signal, actorId, queryClient) {
 
   if (signal.type === 'chat_group') {
     queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
-    queryClient.invalidateQueries({ queryKey: ['chat', 'group', signal.groupId] })
+    queryClient.invalidateQueries({ queryKey: ['chat', 'room', signal.groupId] })
     if (store.scopeType === RoomScopeTypes.group && store.scopeId === signal.groupId) {
       store.setTitle(groupDisplayName(signal, actorId, i18n.t))
     }
@@ -122,21 +112,6 @@ function handleSignal(signal, actorId, queryClient) {
   }
 }
 
-// Rings missed while offline (or before the app opened) and the calls running in the user's private chats and groups.
-async function loadInitialState() {
-  const [invitesResponse, chatPreviewsResponse, groupPreviewsResponse] = await Promise.all([
-    roomApi.getPendingInvites(),
-    roomApi.getPreviews(RoomScopeTypes.chat, []),
-    roomApi.getPreviews(RoomScopeTypes.group, []),
-  ])
-  const invites = invitesResponse.data?.data || []
-  const store = useRoomStore.getState()
-  store.setIncomingInvites(invites)
-  store.setPreviews([...(chatPreviewsResponse.data?.data || []), ...(groupPreviewsResponse.data?.data || [])])
-  invites.forEach(scheduleInviteExpiry)
-  if (invites.length > 0) ringIfIdle()
-}
-
 export function useRoomHub() {
   const { isLoggedIn, actorId } = useAuthStore()
   const queryClient = useQueryClient()
@@ -151,30 +126,17 @@ export function useRoomHub() {
       .build()
     connection = current
 
-    current.on('ReceiveRoomSignal', (rawMessage) => {
-      const signal = typeof rawMessage === 'string' ? JSON.parse(rawMessage) : rawMessage
-      handleSignal(signal, actorId, queryClient)
-    })
+    onHubSignal(current, 'ReceiveRoomSignal', (signal) => handleSignal(signal, actorId, queryClient))
 
-    const onConnected = () => {
+    const disconnect = keepHubConnected(current, (recovered) => {
       watchedTribes.forEach((tribeId) => current.invoke('WatchTribeRoom', tribeId).catch(() => {}))
-      loadInitialState().catch(() => {})
-      queryClient.invalidateQueries({ queryKey: ['chat', 'hut'] })
-    }
-    current.onreconnected(onConnected)
-    current
-      .start()
-      .then(onConnected)
-      .catch((err) => console.warn('Could not connect to RoomHub:', err.message))
+      if (recovered) queryClient.invalidateQueries({ queryKey: ['chat'] })
+    })
 
     return () => {
       current.off('ReceiveRoomSignal')
-      current.stop().catch(() => {})
+      disconnect()
       if (connection === current) connection = null
-      expiryTimers.forEach((timer) => clearTimeout(timer))
-      expiryTimers.clear()
-      stopRinging()
-      useRoomStore.getState().setIncomingInvites([])
       leaveRoom()
     }
   }, [isLoggedIn, actorId, queryClient])

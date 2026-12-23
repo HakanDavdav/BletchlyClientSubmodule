@@ -9,13 +9,6 @@ export const roomApi = {
   acceptInvite: (inviteId) => api.post(`/rooms/invites/${inviteId}/accept`),
   declineInvite: (inviteId) => api.post(`/rooms/invites/${inviteId}/decline`),
   cancelInvite: (inviteId) => api.post(`/rooms/invites/${inviteId}/cancel`),
-  getPendingInvites: () => api.get('/rooms/invites/pending'),
-  // scopeIds is sent as repeated keys (scopeIds=a&scopeIds=b) for ASP.NET's List<Guid> binding.
-  getPreviews: (scopeType, scopeIds) => {
-    const params = new URLSearchParams({ scopeType })
-    scopeIds.forEach((id) => params.append('scopeIds', id))
-    return api.get(`/rooms/previews?${params.toString()}`)
-  },
   removeParticipant: (roomId, targetActorId) => api.post(`/rooms/${roomId}/participants/${targetActorId}/remove`),
   muteParticipant: (roomId, targetActorId) => api.post(`/rooms/${roomId}/participants/${targetActorId}/mute`),
   completeOnboarding: () => api.post('/rooms/onboarding'),

@@ -72,7 +72,7 @@ export default function NewChatModal({
                 key={user.actorId}
                 type="button"
                 className="chat-new-modal__user"
-                onClick={() => onSelect(user.actorId)}
+                onClick={() => onSelect(user)}
               >
                 <ActorMinimalCard
                   actor={user}

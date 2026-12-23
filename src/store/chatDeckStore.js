@@ -1,26 +1,25 @@
 import { create } from 'zustand'
-import chatApi from '../api/chatApi'
 
-// Chat unread counts. Whether the chat deck is open, and on which chat, is in the URL (hooks/useChatNavigation).
-const useChatDeckStore = create((set, get) => ({
+// Chat unread counts, populated and kept live by UserAlertsSignalBundle / UserAlertSignal over /hubs/user-alerts.
+const useChatDeckStore = create((set) => ({
   totalChatUnreadCount: 0,
-  unreadByConversation: {},
+  unreadByRoom: {},
   setTotalChatUnreadCount: (count) => set({ totalChatUnreadCount: Math.max(0, count ?? 0) }),
-  setConversationUnread: (conversationId, count) =>
+  setRoomUnread: (roomId, count) =>
     set((state) => {
-      if (!conversationId) return {}
-      const nextMap = { ...state.unreadByConversation, [conversationId]: Math.max(0, count ?? 0) }
+      if (!roomId) return {}
+      const nextMap = { ...state.unreadByRoom, [roomId]: Math.max(0, count ?? 0) }
       return {
-        unreadByConversation: nextMap,
+        unreadByRoom: nextMap,
       }
     }),
   applyUserAlert: (alert) => {
     if (!alert || alert.alertKind !== 'chat_unread') return
     set((state) => {
-      const nextMap = { ...state.unreadByConversation }
-      if (alert.conversationId) {
+      const nextMap = { ...state.unreadByRoom }
+      if (alert.roomId) {
         if (typeof alert.chatUnreadCount === 'number') {
-          nextMap[alert.conversationId] = alert.chatUnreadCount
+          nextMap[alert.roomId] = alert.chatUnreadCount
         }
       }
       const nextTotal =
@@ -29,19 +28,10 @@ const useChatDeckStore = create((set, get) => ({
           : Object.values(nextMap).reduce((acc, c) => acc + (c || 0), 0)
 
       return {
-        unreadByConversation: nextMap,
+        unreadByRoom: nextMap,
         totalChatUnreadCount: nextTotal,
       }
     })
-  },
-  fetchInitialUnreadCount: async () => {
-    try {
-      const res = await chatApi.getUnreadCount()
-      const count = res.data?.data ?? 0
-      set({ totalChatUnreadCount: Math.max(0, count) })
-    } catch {
-      // Ignore initial unread fetch failure gracefully
-    }
   },
 }))
 
