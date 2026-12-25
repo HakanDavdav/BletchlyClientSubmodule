@@ -217,6 +217,7 @@
     "account_exists_different_credential": "Bu e-posta adresiyle başka bir sağlayıcı veya şifre ile açılmış bir hesap bulunmaktadır.",
     "connecting_provider": "Sağlayıcıya bağlanılıyor...",
     "popup_closed": "Giriş penceresi kapatıldı veya doğrulama tamamlanamadı.",
+    "continue_with_apple": "Apple ile devam et",
     "popup_blocked": "Açılır pencere tarayıcı tarafından engellendi. Lütfen açılır pencerelere izin verin.",
     "email": "E-posta",
     "email_notifications": "E-posta Bildirimleri",

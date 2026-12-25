@@ -19,8 +19,11 @@ end
 
 target 'App' do
   capacitor_pods
-  # AppDelegate exchanges the APNs token for the FCM token the backend sends to
-  pod 'FirebaseMessaging', '~> 12.0'
+  # Adds the Google sign-in SDK to the authentication plugin
+  pod 'CapacitorFirebaseAuthentication/Google', :path => '../../node_modules/@capacitor-firebase/authentication'
+  # AppDelegate exchanges the APNs token for the FCM token the backend sends to.
+  # Must match the Firebase version the authentication plugin pins.
+  pod 'FirebaseMessaging', '~> 11.7.0'
 end
 
 post_install do |installer|

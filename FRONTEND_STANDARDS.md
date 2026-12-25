@@ -70,7 +70,7 @@ Tüm sayfalarda ikonlu üst başlık satırı için standart yapı:
 - `.auth-modal-field`, `.auth-modal-label`, `.auth-modal-input`: Form alanı (`gap: 8px`), etiket (`13px`, `600`) ve `42px` yüksekliğinde input
 - `.auth-modal-progress-track`: Geri sayım çubuğu dış izi (`height: 3px`)
 - `.auth-modal-footer`: Üst çizgili (`border-top`) sağa hizalı modal alt buton satırı
-- `.auth-oauth-row`, `.auth-oauth-btn`, `.auth-oauth-btn__icon`: Login/Register sayfalarındaki tema uyumlu Google/Microsoft OAuth butonları ve monokrom-tonal tema ikonları
+- `.auth-oauth-row`, `.auth-oauth-btn` (`--full`: tam satır), `.auth-oauth-btn__icon`: Login/Register sayfalarındaki tema uyumlu Google/Microsoft/Apple OAuth butonları ve monokrom-tonal tema ikonları
 
 ### 3.3. Liste & Sonsuz Kaydırma Modalları (`.list-modal-*`)
 Takipçi/takip edilen, beğenenler, kart sahipleri/atananlar ve tepki geçmişi modalları için:

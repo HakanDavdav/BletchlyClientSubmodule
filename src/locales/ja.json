@@ -197,6 +197,7 @@
     "account_exists_different_credential": "このメールアドレスでは、別のプロバイダーまたはパスワードで作成されたアカウントがすでに存在します。",
     "connecting_provider": "プロバイダーに接続しています...",
     "popup_closed": "サインインウィンドウが閉じられたか、認証を完了できませんでした。",
+    "continue_with_apple": "Appleで続ける",
     "popup_blocked": "サインインウィンドウがブラウザによってブロックされました。ポップアップを許可してください。",
     "email": "電子メール",
     "email_notifications": "電子メール通知",

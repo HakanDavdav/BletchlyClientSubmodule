@@ -4,6 +4,8 @@
     <string name="title_activity_main">Bletchly</string>
     <string name="package_name">com.bletchly.app</string>
     <string name="custom_url_scheme">com.bletchly.app</string>
+    <!-- Firebase's public web OAuth client; Google sign-in issues ID tokens for it -->
+    <string name="default_web_client_id" translatable="false">669249648749-aso2p294b4lmccdffpn557mijq781otg.apps.googleusercontent.com</string>
     <string name="notification_channel_activity">Activity</string>
     <string name="notification_channel_chat">Messages</string>
     <string name="notification_channel_call">Hut calls</string>

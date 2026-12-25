@@ -194,6 +194,7 @@
     "account_exists_different_credential": "Mit dieser E-Mail-Adresse existiert bereits ein Konto mit einem anderen Anbieter oder Passwort.",
     "connecting_provider": "Verbindung zum Anbieter wird hergestellt...",
     "popup_closed": "Das Anmeldefenster wurde geschlossen oder die Authentifizierung konnte nicht abgeschlossen werden.",
+    "continue_with_apple": "Mit Apple fortfahren",
     "popup_blocked": "Das Anmeldefenster wurde vom Browser blockiert. Bitte erlaube Pop-ups.",
     "email": "E-Mail",
     "email_or_username": "E-Mail oder Benutzername",

@@ -217,6 +217,7 @@
     "account_exists_different_credential": "An account already exists with this email using another provider or password.",
     "connecting_provider": "Connecting to provider...",
     "popup_closed": "The sign-in popup was closed or the authentication could not be completed.",
+    "continue_with_apple": "Continue with Apple",
     "popup_blocked": "The sign-in popup was blocked by the browser. Please allow popups.",
     "email": "Email",
     "email_notifications": "Email Notifications",

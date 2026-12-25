@@ -27,6 +27,9 @@ workflows:
           PLIST=ios/App/App/GoogleService-Info.plist
           plutil -create xml1 "$PLIST"
           plutil -insert API_KEY -string "$PUSH_IOS_API_KEY" "$PLIST"
+          # Public OAuth client for Google sign-in; Info.plist registers its reversed form as a URL scheme
+          plutil -insert CLIENT_ID -string "669249648749-mlar2ebi6dsf76gtljna0c52r40njcf8.apps.googleusercontent.com" "$PLIST"
+          plutil -insert REVERSED_CLIENT_ID -string "com.googleusercontent.apps.669249648749-mlar2ebi6dsf76gtljna0c52r40njcf8" "$PLIST"
           plutil -insert GCM_SENDER_ID -string "$PUSH_MESSAGING_SENDER_ID" "$PLIST"
           plutil -insert PLIST_VERSION -string "1" "$PLIST"
           plutil -insert BUNDLE_ID -string "com.bletchly.app" "$PLIST"

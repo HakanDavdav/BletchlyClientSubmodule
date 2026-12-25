@@ -22,4 +22,8 @@ microsoftProvider.setCustomParameters({
   prompt: 'select_account'
 });
 
-export { auth, googleProvider, microsoftProvider };
+const appleProvider = new OAuthProvider('apple.com');
+appleProvider.addScope('email');
+appleProvider.addScope('name');
+
+export { auth, googleProvider, microsoftProvider, appleProvider };
