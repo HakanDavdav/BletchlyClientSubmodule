@@ -1,0 +1,54 @@
+# Needs, in the Codemagic UI:
+# - an App Store Connect API key integration named "Bletchly"
+# - an Apple Distribution certificate and an App Store profile for com.bletchly.app
+# - a variable group "firebase_ios" with the PUSH_* values from docker/secrets.env
+workflows:
+  ios-testflight:
+    name: iOS to App Store Connect
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Bletchly
+    environment:
+      groups:
+        - firebase_ios
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.bletchly.app
+      node: 22
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install npm packages
+        script: npm ci
+      - name: Generate GoogleService-Info.plist
+        script: |
+          : "${PUSH_PROJECT_ID:?}" "${PUSH_MESSAGING_SENDER_ID:?}" "${PUSH_STORAGE_BUCKET:?}" "${PUSH_IOS_APP_ID:?}" "${PUSH_IOS_API_KEY:?}"
+          PLIST=ios/App/App/GoogleService-Info.plist
+          plutil -create xml1 "$PLIST"
+          plutil -insert API_KEY -string "$PUSH_IOS_API_KEY" "$PLIST"
+          plutil -insert GCM_SENDER_ID -string "$PUSH_MESSAGING_SENDER_ID" "$PLIST"
+          plutil -insert PLIST_VERSION -string "1" "$PLIST"
+          plutil -insert BUNDLE_ID -string "com.bletchly.app" "$PLIST"
+          plutil -insert PROJECT_ID -string "$PUSH_PROJECT_ID" "$PLIST"
+          plutil -insert STORAGE_BUCKET -string "$PUSH_STORAGE_BUCKET" "$PLIST"
+          plutil -insert GOOGLE_APP_ID -string "$PUSH_IOS_APP_ID" "$PLIST"
+          plutil -insert IS_GCM_ENABLED -bool true "$PLIST"
+      - name: Build web assets and sync the iOS project
+        script: npm run cap:sync:ios
+      - name: Set the build number
+        script: |
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $PROJECT_BUILD_NUMBER;/" ios/App/App.xcodeproj/project.pbxproj
+      - name: Apply signing profiles
+        script: xcode-project use-profiles --project ios/App/App.xcodeproj
+      - name: Build the signed IPA
+        script: xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      # Uploads the build only. TestFlight review and App Store submission stay manual.
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
