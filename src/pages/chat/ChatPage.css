@@ -1,5 +1,6 @@
 .chat-page,
-.hut-chat {
+.hut-chat,
+.tribe-chat {
   --chat-accent: color-mix(in srgb, var(--color-primary) 50%, transparent);
   --chat-accent-soft: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
 }

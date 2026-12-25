@@ -46,6 +46,7 @@ import useUIStore from '../store/uiStore'
 import useDevLog from '../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
 import TribeRoomCard from '../components/room/TribeRoomCard'
+import TribeChat from '../components/room/TribeChat'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import { getQueryErrorMessage } from '../utils/errorHelper'
 import { formatDate } from '../utils/formatDate'
@@ -700,6 +701,7 @@ export default function TribePage({ tribeId: propTribeId = null, embedded = fals
           }}
         />
         {isLoggedIn && !isDeleted && <TribeRoomCard tribeId={tribe.tribeId} tribeName={tribe.tribeName} />}
+        {isLoggedIn && !isDeleted && <TribeChat tribeId={tribe.tribeId} isMember={Boolean(isMember)} />}
 
         {/* ─── BOTTOM MODULE ─── */}
         <div

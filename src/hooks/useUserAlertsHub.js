@@ -13,11 +13,11 @@ import { leaveIfCallIsOver, startRinging, stopRinging, updateRingback } from '..
 import { RoomInviteStatuses } from '../constants/enums'
 
 /**
- * User-scoped alerts and invitations (InvitationHub, /hubs/user-alerts):
+ * User-scoped alerts and invitations (UserAlertsHub, /hubs/user-alerts):
  * receives UserAlertsSignalBundle on connect/reconnect, followed by live unread badges,
  * debate challenges/answers, and Hut rings/invite responses.
  */
-export function useInvitationHub() {
+export function useUserAlertsHub() {
   const navigate = useNavigate()
   const navigateRef = useRef(navigate)
   navigateRef.current = navigate
@@ -226,5 +226,4 @@ export function useInvitationHub() {
   }
 }
 
-export { useInvitationHub as useUserAlertsHub }
-export default useInvitationHub
+export default useUserAlertsHub

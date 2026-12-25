@@ -9,10 +9,15 @@ import { chatApi } from '../../api/chatApi'
 import { appendChatMessage, hutChatKey } from '../../utils/chatMessages'
 import { RoomScopeTypes } from '../../constants/enums'
 
+const HINT_KEYS = {
+  [RoomScopeTypes.direct]: 'hut.chat_hint',
+  [RoomScopeTypes.group]: 'hut.group_chat_hint',
+  [RoomScopeTypes.tribe]: 'hut.tribe_chat_hint',
+}
+
 /**
- * The chat of the Hut this user is in, beside the people (on a phone in their place): everything written since the Hut
- * opened, only for those inside; in a group's Hut the group's chat, which stays. New messages come over RoomHub
- * (useRoomHub).
+ * The chat beside the people of the Hut this user is in (on a phone in their place): the private chat's, the group's or
+ * the tribe's own chat, so what is written stays there. New messages come over RoomHub (useRoomHub).
  */
 export default function HutChat() {
   const { t } = useTranslation()
@@ -21,24 +26,22 @@ export default function HutChat() {
   const roomId = useRoomStore((state) => state.roomId)
   const isConnected = useRoomStore((state) => state.status === 'connected')
   const reconnects = useRoomStore((state) => state.reconnects)
-  const isGroupHut = useRoomStore((state) => state.scopeType === RoomScopeTypes.group)
-  const scopeId = useRoomStore((state) => state.scopeId)
-  // Where this Hut's messages are kept: a group's Hut uses the group's room
-  const chatRoomId = isGroupHut ? scopeId : roomId
+  const scopeType = useRoomStore((state) => state.scopeType)
+  const messageRoomId = useRoomStore((state) => state.messageRoomId)
 
   const { thread, query } = useChatThread({
-    queryKey: hutChatKey(chatRoomId),
-    loadPage: (page) => chatApi.loadThread(chatRoomId, page),
+    queryKey: hutChatKey(messageRoomId),
+    loadPage: (page) => chatApi.loadMessageRoomMessages(messageRoomId, page),
     enabled: isConnected,
     staleTime: 0,
-    // The chat opens once LiveKit has told the server that this user is inside, a moment after they connect
+    // A newcomer to a group joins it once LiveKit has told the server they are inside, a moment after they connect
     retry: 5,
     retryDelay: 500,
   })
 
   const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: hutChatKey(chatRoomId) }),
-    [queryClient, chatRoomId]
+    () => queryClient.invalidateQueries({ queryKey: hutChatKey(messageRoomId) }),
+    [queryClient, messageRoomId]
   )
 
   // While the connection was lost the server took this user for gone: what was written meanwhile is missing
@@ -47,8 +50,8 @@ export default function HutChat() {
   }, [reconnects, refresh])
 
   const handleSend = async (content, replyToChatMessageId) => {
-    const response = await chatApi.sendMessage(chatRoomId, content, replyToChatMessageId)
-    appendChatMessage(queryClient, hutChatKey(chatRoomId), response.data.data)
+    const response = await chatApi.sendMessage(messageRoomId, content, replyToChatMessageId)
+    appendChatMessage(queryClient, hutChatKey(messageRoomId), response.data.data)
   }
 
   return (
@@ -65,7 +68,7 @@ export default function HutChat() {
         onChanged={refresh}
         showSenders
         autoFocus={false}
-        emptyHint={t(isGroupHut ? 'hut.group_chat_hint' : 'hut.chat_hint')}
+        emptyHint={t(HINT_KEYS[scopeType])}
       />
     </section>
   )

@@ -1,6 +1,6 @@
 /**
  * What a group is called: its name, or the other members' names (the first three, then how many more). Works on a
- * ChatRoomInfoDto and on a chat_group signal alike.
+ * MessageRoomInfoDto and on a group_message_room signal alike.
  */
 export function groupDisplayName(group, myActorId, t) {
   if (group.name) return group.name
@@ -10,7 +10,7 @@ export function groupDisplayName(group, myActorId, t) {
   return names || t('chat.group')
 }
 
-/** The other side of a private chat (a ChatRoomInfoDto). */
+/** The other side of a private chat (a MessageRoomInfoDto). */
 export function otherMember(room, myActorId) {
   return room?.members.find((member) => member.actorId !== myActorId) ?? null
 }

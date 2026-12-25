@@ -146,12 +146,6 @@ function sendDeafenMessage(message, destinationIdentities) {
   })
 }
 
-// On joining and after a reconnect: tells the others this user's headphones state and asks for theirs
-function exchangeDeafenState() {
-  sendDeafenMessage(useRoomStore.getState().isDeafened ? '1' : '0')
-  sendDeafenMessage('?')
-}
-
 // Every shared screen in the order they started. The watched one stays while it is shared; a newly shared screen of
 // someone else takes the front from the user's own.
 function syncScreenShare() {
@@ -244,6 +238,7 @@ async function connect(join, meta) {
     roomId: join.roomId,
     scopeType: join.scopeType,
     scopeId: join.scopeId,
+    messageRoomId: join.messageRoomId,
     title: meta.title,
     peerActorId: meta.peerActorId || null,
     canModerate: join.canModerate,
@@ -281,8 +276,19 @@ async function connect(join, meta) {
       syncScreenShare()
     })
     .on(RoomEvent.ActiveSpeakersChanged, syncParticipants)
-    .on(RoomEvent.TrackMuted, syncParticipants)
-    .on(RoomEvent.TrackUnmuted, syncParticipants)
+    // A moderator can mute this user: their own button has to follow
+    .on(RoomEvent.TrackMuted, (publication, participant) => {
+      if (participant === current.localParticipant && publication.source === Track.Source.Microphone) {
+        useRoomStore.getState().setMicEnabled(false)
+      }
+      syncParticipants()
+    })
+    .on(RoomEvent.TrackUnmuted, (publication, participant) => {
+      if (participant === current.localParticipant && publication.source === Track.Source.Microphone) {
+        useRoomStore.getState().setMicEnabled(true)
+      }
+      syncParticipants()
+    })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       if (track.kind === Track.Kind.Audio) attachAudio(track)
       if (publication.source === Track.Source.Microphone) participant.setVolume(getParticipantVolume(participant.identity))
@@ -315,8 +321,14 @@ async function connect(join, meta) {
       else deafenedIdentities.delete(participant.identity)
       syncParticipants()
     })
+    // Ready for data only now: whoever just came in learns that these headphones are off
+    .on(RoomEvent.ParticipantActive, (participant) => {
+      if (useRoomStore.getState().isDeafened) sendDeafenMessage('1', [participant.identity])
+    })
     .on(RoomEvent.Reconnected, () => {
-      exchangeDeafenState()
+      // Changes made while the connection was lost were missed on both sides
+      sendDeafenMessage(useRoomStore.getState().isDeafened ? '1' : '0')
+      sendDeafenMessage('?')
       useRoomStore.getState().countReconnect()
       if (useRoomStore.getState().noiseSuppression) {
         syncNoiseSuppression(current).catch(() => {})
@@ -344,7 +356,6 @@ async function connect(join, meta) {
 
   if (room !== current) return
   store.setStatus('connected')
-  exchangeDeafenState()
   store.setMicEnabled(current.localParticipant.isMicrophoneEnabled)
   if (store.noiseSuppression) {
     syncNoiseSuppression(current).catch(() => {
@@ -526,9 +537,9 @@ export async function completeOnboarding() {
 // ─── Entry points ────────────────────────────────────────────────────────────
 
 /** Calls peer. The chat thread holds the first call until onboarding is done: the Hut setup takes the chat's place. */
-export async function startChatCall(peer) {
+export async function startDirectCall(peer) {
   try {
-    const response = await roomApi.startChatCall(peer.actorId)
+    const response = await roomApi.startDirectCall(peer.actorId)
     const join = response.data.data
     await connect(join, { title: peer.profileName, peerActorId: peer.actorId, outgoing: true })
     useRoomStore.getState().openView()

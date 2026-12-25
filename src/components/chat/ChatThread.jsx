@@ -13,7 +13,7 @@ import HutIcon from '../room/HutIcon'
 import RoomJoinBanner from '../room/RoomJoinBanner'
 import useRoomStore from '../../store/roomStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
-import { joinGroupCall, startChatCall } from '../../utils/livekitRoom'
+import { joinGroupCall, startDirectCall } from '../../utils/livekitRoom'
 import { groupDisplayName, otherMember } from '../../utils/groupName'
 import { GROUP_PARAM, ROOM_PARAM } from '../../utils/chatDeck'
 import { RoomScopeTypes } from '../../constants/enums'
@@ -46,7 +46,7 @@ export default function ChatThread({
       state.status !== 'idle' &&
       (group
         ? state.scopeType === RoomScopeTypes.group && state.scopeId === group.roomId
-        : state.scopeType === RoomScopeTypes.chat && state.peerActorId === otherActor?.actorId)
+        : state.scopeType === RoomScopeTypes.direct && state.peerActorId === otherActor?.actorId)
   )
   const openCallView = useRoomStore((state) => state.openView)
   const hutOnboarded = useMyEntitiesStore((state) => Boolean(state.mySettings?.hutOnboardedAt))
@@ -61,7 +61,7 @@ export default function ChatThread({
   const handleCall = () => {
     if (inCallHere) openCallView()
     else if (group) joinGroupCall(group, groupDisplayName(group, currentActorId, t))
-    else if (hutOnboarded) startChatCall(otherActor)
+    else if (hutOnboarded) startDirectCall(otherActor)
     else chatNav.openHutSetup()
   }
 
@@ -129,7 +129,7 @@ export default function ChatThread({
 
       {room?.roomId && (group || otherActor) && (
         <RoomJoinBanner
-          scopeType={group ? RoomScopeTypes.group : RoomScopeTypes.chat}
+          scopeType={group ? RoomScopeTypes.group : RoomScopeTypes.direct}
           scopeId={room.roomId}
           onJoin={handleCall}
         />

@@ -76,14 +76,14 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
 
   const conversationsQuery = useQuery({
     queryKey: ['chat', 'conversations'],
-    queryFn: () => chatApi.loadConversations().then((response) => response.data?.data || []),
+    queryFn: () => chatApi.loadMessageRoomList().then((response) => response.data?.data || []),
     enabled: isLoggedIn,
     staleTime: 15_000,
   })
 
   const { thread: roomThread, query: threadQuery } = useChatThread({
     queryKey: ['chat', 'room', selectedRoomId],
-    loadPage: (page) => chatApi.loadThread(selectedRoomId, page),
+    loadPage: (page) => chatApi.loadMessageRoomMessages(selectedRoomId, page),
     enabled: isLoggedIn && Boolean(selectedRoomId),
     staleTime: 10_000,
   })
@@ -95,7 +95,7 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
     enabled: isLoggedIn && Boolean(selectedActorId),
     staleTime: 0,
   })
-  const peerRoomId = peerQuery.data?.chatRoomId
+  const peerRoomId = peerQuery.data?.messageRoomId
 
   // In the deck ?chat= stays (empty) so the deck stays open
   const roomChange = (roomId) => ({ [selectParam]: embedded ? '' : null, [ROOM_PARAM]: roomId, [GROUP_PARAM]: null })
@@ -110,12 +110,12 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
     const listRoom = conversationsQuery.data?.find(({ room }) => room.roomId === selectedRoomId)?.room
     thread = roomThread ?? (listRoom ? { room: listRoom, messages: [] } : null)
   } else if (selectedActorId && peerQuery.data) {
-    thread = { room: { roomId: null, scopeType: RoomScopeTypes.chat, members: [peerQuery.data] }, messages: [] }
+    thread = { room: { roomId: null, scopeType: RoomScopeTypes.direct, members: [peerQuery.data] }, messages: [] }
   }
 
   // &hut=setup: the first call's Hut setup takes the chat's place until the user is onboarded; the setup for an answered
   // ring or a Tribe Hut opens over the page instead
-  const peer = thread?.room.scopeType === RoomScopeTypes.chat ? otherMember(thread.room, actorId) : null
+  const peer = thread?.room.scopeType === RoomScopeTypes.direct ? otherMember(thread.room, actorId) : null
   const inHutSetup = chatNav.hutSetup && !stageOnboarding && !hutOnboarded && Boolean(peer)
 
   const usersQuery = useQuery({
@@ -185,8 +185,8 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
   }
 
   const handleSelectUser = (user) => {
-    if (user.chatRoomId) {
-      handleSelectRoom(user.chatRoomId)
+    if (user.messageRoomId) {
+      handleSelectRoom(user.messageRoomId)
       return
     }
     setNewChatOpen(false)
@@ -200,7 +200,7 @@ export default function ChatPage({ embedded = false, isOpen = true }) {
       return
     }
     // The first message opens the room
-    const response = await chatApi.initializeChat(selectedActorId, content, replyToChatMessageId)
+    const response = await chatApi.initializeDirectMessageRoom(selectedActorId, content, replyToChatMessageId)
     appendMessage(response.data.data)
     chatNav.replace(roomChange(response.data.data.roomId))
   }

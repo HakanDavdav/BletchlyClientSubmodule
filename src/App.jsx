@@ -62,7 +62,7 @@ import DebateTranscriptPage from './pages/debate/DebateTranscriptPage'
 import ChatPage from './pages/chat/ChatPage'
 import InvitationModal from './components/debate/InvitationModal'
 import CookieConsentBanner from './components/common/CookieConsentBanner'
-import { useInvitationHub } from './hooks/useInvitationHub'
+import { useUserAlertsHub } from './hooks/useUserAlertsHub'
 import { useRoomHub } from './hooks/useRoomHub'
 import RoomLayer from './components/room/RoomLayer'
 
@@ -153,7 +153,7 @@ export default function App() {
   useMobileModalFullscreen()
   const { isDarkMode, isGreenMode, customColor } = useThemeStore()
   const { incomingInvitation, isInvitationModalOpen, openInvitationModal, closeInvitation } =
-    useInvitationHub()
+    useUserAlertsHub()
   useRoomHub()
   const location = useLocation()
   const navigate = useNavigate()

@@ -67,7 +67,7 @@ export default function ChatMessageMenu({
 
   return createPortal(
     <div className="chat-message-menu" ref={menuRef} role="menu">
-      {item(t('chat.reply'), Reply, onReply)}
+      {onReply && item(t('chat.reply'), Reply, onReply)}
       {item(t('chat.copy'), Copy, onCopy)}
       {item(
         message.isFavorited ? t('chat.unfavorite') : t('chat.favorite'),
@@ -76,13 +76,14 @@ export default function ChatMessageMenu({
         false,
         message.isFavorited
       )}
-      {item(
-        message.isPinned ? t('chat.unpin') : t('chat.pin'),
-        message.isPinned ? PinOff : Pin,
-        onPin,
-        false,
-        message.isPinned
-      )}
+      {onPin &&
+        item(
+          message.isPinned ? t('chat.unpin') : t('chat.pin'),
+          message.isPinned ? PinOff : Pin,
+          onPin,
+          false,
+          message.isPinned
+        )}
       {!isMine && item(t('chat.report'), Flag, onReport, true)}
       {isMine && item(t('chat.delete'), Trash2, onDelete, true)}
     </div>,

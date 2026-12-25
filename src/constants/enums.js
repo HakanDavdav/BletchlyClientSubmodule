@@ -871,7 +871,7 @@ export const ChatMessageKinds = {
 
 // RoomScopeTypes — signals and HutRoomSessionDto carry the name
 export const RoomScopeTypes = {
-  chat: 'chat',
+  direct: 'direct',
   tribe: 'tribe',
   group: 'group',
 }

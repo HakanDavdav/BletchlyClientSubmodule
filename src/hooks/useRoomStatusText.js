@@ -16,6 +16,6 @@ export default function useRoomStatusText() {
   if (count > 1) return t('hut.participant_count', { count })
   if (ringing) return t('hut.calling')
   // Alone in a chat call that is no longer ringing: the other side has answered and is on the way in
-  if (scopeType === RoomScopeTypes.chat) return t('hut.connecting')
+  if (scopeType === RoomScopeTypes.direct) return t('hut.connecting')
   return t('hut.participant_count', { count })
 }

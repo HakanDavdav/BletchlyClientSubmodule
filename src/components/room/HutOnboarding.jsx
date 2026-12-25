@@ -10,7 +10,7 @@ import HutIcon from './HutIcon'
 import useChatNavigation from '../../hooks/useChatNavigation'
 import useDismiss from '../../hooks/useDismiss'
 import useRoomStore from '../../store/roomStore'
-import { AUDIO_INPUT_STORAGE_KEY, completeOnboarding, playSpeakerTestTone, startChatCall } from '../../utils/livekitRoom'
+import { AUDIO_INPUT_STORAGE_KEY, completeOnboarding, playSpeakerTestTone, startDirectCall } from '../../utils/livekitRoom'
 import { enableAndSyncNativePush, isNativePushSupported } from '../../utils/pushNotifications'
 
 const STEPS = ['microphone', 'devices', 'notifications', 'rules', 'done']
@@ -282,7 +282,7 @@ export function ChatCallOnboarding({ peer }) {
 
   const finish = async () => {
     chatNav.back()
-    await startChatCall(peer)
+    await startDirectCall(peer)
   }
 
   return <OnboardingBlock onFinish={finish} />

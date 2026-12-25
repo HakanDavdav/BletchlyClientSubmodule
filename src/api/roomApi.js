@@ -2,7 +2,7 @@ import api from './axios'
 
 // Hut voice rooms (backend: RoomController, api/rooms)
 export const roomApi = {
-  startChatCall: (targetActorId) => api.post(`/rooms/chat/${targetActorId}/call`),
+  startDirectCall: (targetActorId) => api.post(`/rooms/direct/${targetActorId}/call`),
   joinTribeRoom: (tribeId) => api.post(`/rooms/tribe/${tribeId}/join`),
   startGroupCall: (groupId) => api.post(`/rooms/groups/${groupId}/call`),
   invite: (roomId, inviteeActorId) => api.post(`/rooms/${roomId}/invites/${inviteeActorId}`),

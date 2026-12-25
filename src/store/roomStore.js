@@ -8,6 +8,7 @@ const initialSession = {
   roomId: null,
   scopeType: null,
   scopeId: null,
+  messageRoomId: null, // where what is written in the Hut goes
   title: null,
   peerActorId: null,
   canModerate: false,
@@ -36,13 +37,14 @@ const useRoomStore = create((set) => ({
   // { resume, cancel } while the Hut setup for an answered ring or a Tribe Hut is open (a first own chat call's needs none)
   onboarding: null,
 
-  beginSession: ({ roomId, scopeType, scopeId, title, peerActorId, canModerate }) =>
+  beginSession: ({ roomId, scopeType, scopeId, messageRoomId, title, peerActorId, canModerate }) =>
     set({
       ...initialSession,
       status: 'connecting',
       roomId,
       scopeType,
       scopeId,
+      messageRoomId,
       title,
       peerActorId,
       canModerate,
@@ -51,7 +53,7 @@ const useRoomStore = create((set) => ({
     }),
   endSession: () => set({ ...initialSession, isViewOpen: false }),
   // A private Hut that a third person joined became a group's Hut
-  rescope: ({ scopeType, scopeId }) => set({ scopeType, scopeId, peerActorId: null }),
+  rescope: ({ scopeType, scopeId }) => set({ scopeType, scopeId, messageRoomId: scopeId, peerActorId: null }),
   setTitle: (title) => set({ title }),
   setStatus: (status) => set({ status }),
   setParticipants: (participants) => set({ participants }),

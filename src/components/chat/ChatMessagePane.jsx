@@ -45,6 +45,7 @@ function dayKey(value) {
  *
  * chatKey tells chats apart: the draft, the reply and the scroll position belong to one of them.
  * showSenders writes who is speaking over the others' messages. onChanged runs after a message was pinned, starred or deleted.
+ * canWrite false leaves the reading: no composer, reply or pin.
  */
 export default function ChatMessagePane({
   chatKey,
@@ -59,6 +60,7 @@ export default function ChatMessagePane({
   showSenders = false,
   autoFocus = true,
   emptyHint = null,
+  canWrite = true,
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -271,15 +273,17 @@ export default function ChatMessagePane({
               <span className="chat-thread__pinned-text"><TwemojiText text={pinnedMessage.content} /></span>
             </span>
           </button>
-          <button
-            type="button"
-            className="chat-thread__pinned-close"
-            onClick={() => handlePin(pinnedMessage)}
-            aria-label={t('chat.unpin')}
-            title={t('chat.unpin')}
-          >
-            <X size={14} />
-          </button>
+          {canWrite && (
+            <button
+              type="button"
+              className="chat-thread__pinned-close"
+              onClick={() => handlePin(pinnedMessage)}
+              aria-label={t('chat.unpin')}
+              title={t('chat.unpin')}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       )}
 
@@ -398,13 +402,15 @@ export default function ChatMessagePane({
         )}
       </div>
 
-      <ChatComposer
-        chatKey={chatKey}
-        onSend={handleSend}
-        autoFocus={autoFocus}
-        replyTo={replyTo}
-        onCancelReply={() => setReplyTo(null)}
-      />
+      {canWrite && (
+        <ChatComposer
+          chatKey={chatKey}
+          onSend={handleSend}
+          autoFocus={autoFocus}
+          replyTo={replyTo}
+          onCancelReply={() => setReplyTo(null)}
+        />
+      )}
 
       {menuState && (
         <ChatMessageMenu
@@ -412,10 +418,10 @@ export default function ChatMessagePane({
           message={menuState.message}
           isMine={menuState.isMine}
           onClose={closeMenu}
-          onReply={() => handleReply(menuState.message)}
+          onReply={canWrite ? () => handleReply(menuState.message) : null}
           onCopy={() => handleCopy(menuState.message)}
           onFavorite={() => handleFavorite(menuState.message)}
-          onPin={() => handlePin(menuState.message)}
+          onPin={canWrite ? () => handlePin(menuState.message) : null}
           onDelete={() => handleDelete(menuState.message)}
           onReport={() => handleReport(menuState.message)}
         />
