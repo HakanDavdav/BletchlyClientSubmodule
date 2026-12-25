@@ -57,6 +57,9 @@ export const identityApi = {
   confirmPasswordReset: (dto) =>
     api.post('/identity/password/reset/confirm', dto),
 
+  requestPasswordChange: (dto) =>
+    api.post('/identity/password/change/request', dto),
+
   changePassword: (dto) =>
     api.put('/identity/password', dto),
 
@@ -74,8 +77,17 @@ export const identityApi = {
     api.post('/identity/two-factor/request', dto),
 
   // ─── Account ─────────────────────────────────────────────────────────────
+  requestUsernameChange: (dto) =>
+    api.post('/identity/username/request', dto),
+
   changeUsername: (dto) =>
     api.put('/identity/username', dto),
+
+  requestAccountDeletion: () =>
+    api.post('/identity/account/delete/request'),
+
+  verifyAccountDeletion: (dto) =>
+    api.post('/identity/account/delete/verify', dto),
 
   deleteAccount: (dto) =>
     api.delete('/identity/account', { data: dto }),

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { identityApi } from '../../api/identityApi'
 import useAuthStore from '../../store/authStore'
@@ -7,47 +7,102 @@ import useDevLog from '../../utils/useDevLog'
 import { X, AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
-import PasswordInput from '../common/PasswordInput'
+import TokenModal from './TokenModal'
 import ModalPortal from '../common/ModalPortal'
+import { revokeAppleSignIn } from '../../utils/providerSignIn'
 
 export default function DeleteAccountModal({ isOpen, onClose }) {
   useDevLog('DeleteAccountModal', arguments[0] || {})
-  const [password, setPassword] = useState('')
-  const { clearAuth } = useAuthStore()
+  const [step, setStep] = useState('warning') // 'warning' | 'code' | 'apple'
+  const [code, setCode] = useState('')
+  const { logout } = useAuthStore()
   const navigate = useNavigate()
   const { t } = useTranslation()
 
+  // Reset state when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setStep('warning')
+      setCode('')
+    }
+  }, [isOpen])
+
+  const requestMutation = useMutation({
+    mutationFn: () => identityApi.requestAccountDeletion(),
+    meta: { showErrorToast: true },
+    onSuccess: () => setStep('code')
+  })
+
   const deleteAccountMutation = useMutation({
-    mutationFn: (data) => identityApi.deleteAccount(data),
+    mutationFn: (token) => identityApi.deleteAccount({ token }),
     meta: { showErrorToast: true },
     onSuccess: () => {
       toast.success(t('common.success'), { duration: 3000 })
-      clearAuth()
-      navigate('/login')
       onClose()
+      logout()
+      navigate('/login')
+    },
+    // The code may have expired meanwhile, so start over with a new one
+    onError: () => setStep('warning')
+  })
+
+  // The Apple step needs its own button: browsers only open the sign-in popup on a click
+  const verifyMutation = useMutation({
+    mutationFn: (token) => identityApi.verifyAccountDeletion({ token }),
+    meta: { showErrorToast: true },
+    onSuccess: (response, token) => {
+      if (response.data.data.requiresAppleAuthorization) {
+        setCode(token)
+        setStep('apple')
+      } else {
+        deleteAccountMutation.mutate(token)
+      }
     }
   })
 
+  const revokeAppleMutation = useMutation({
+    mutationFn: () => revokeAppleSignIn(verifyMutation.data.data.data.firebaseUid),
+    onSuccess: () => deleteAccountMutation.mutate(code),
+    onError: (err) => {
+      const cancelled = err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request'
+      if (!cancelled) console.error('Apple revoke error:', err)
+      toast.error(t(err.code === 'auth/user-mismatch' ? 'auth.delete_account_apple_mismatch' : 'auth.delete_account_not_completed'))
+    }
+  })
+
+  const isPending = requestMutation.isPending || revokeAppleMutation.isPending || deleteAccountMutation.isPending
+
   const handleOverlayClick = (e) => {
-    if (e.target.classList.contains('modal-overlay')) {
+    if (e.target.classList.contains('modal-overlay') && !isPending) {
       onClose()
     }
   }
 
-  const [hasSubmitted, setHasSubmitted] = useState(false)
-
-  const canSubmit = password.trim() !== '' && !deleteAccountMutation.isPending
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!canSubmit) {
-      setHasSubmitted(true)
-      return
-    }
-    deleteAccountMutation.mutate({ password })
+  const handleSubmit = () => {
+    if (step === 'apple') revokeAppleMutation.mutate()
+    else requestMutation.mutate()
   }
 
   if (!isOpen) return null
+
+  if (step === 'code') {
+    return (
+      <TokenModal
+        isOpen={isOpen}
+        title={t('settings.delete_account')}
+        targetText={requestMutation.data?.data?.data?.email}
+        onSubmit={(token) => verifyMutation.mutate(token)}
+        isPending={verifyMutation.isPending || deleteAccountMutation.isPending}
+        onTimeout={() => setStep('warning')}
+        onResend={() => requestMutation.mutateAsync()}
+        onClose={onClose}
+      />
+    )
+  }
+
+  const submitLabel = step === 'apple'
+    ? (isPending ? t('auth.deleting') : t('auth.delete_account_apple_button'))
+    : (isPending ? t('action.sending') : t('auth.delete_account_send_code'))
 
   return (
     <ModalPortal>
@@ -57,6 +112,7 @@ export default function DeleteAccountModal({ isOpen, onClose }) {
           type="button"
           className="btn-icon auth-modal-close"
           onClick={onClose}
+          disabled={isPending}
         >
           <X size={20} />
         </button>
@@ -83,45 +139,30 @@ export default function DeleteAccountModal({ isOpen, onClose }) {
             marginBottom: 20,
           }}
         >
-          {t('auth.delete_account_warning')}
+          {t(step === 'apple' ? 'auth.delete_account_apple_desc' : 'auth.delete_account_warning')}
         </div>
 
-        {/* Modal Form */}
-        <form noValidate onSubmit={handleSubmit}>
-          <div className="form-group auth-modal-field" style={{ marginBottom: 20 }}>
-            <label className="auth-modal-label">
-              {t('auth.password')}
-            </label>
-            <PasswordInput
-              className={`input auth-modal-input w-full ${hasSubmitted && !password.trim() ? 'error' : ''}`}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
-          </div>
-
-          {/* Modal Footer with Top Lining */}
-          <div className="auth-modal-footer">
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={onClose}
-              disabled={deleteAccountMutation.isPending}
-              style={{ minWidth: 90 }}
-            >
-              {t('common.close')}
-            </button>
-            <button
-              type="submit"
-              className="btn btn-danger"
-              style={{ minWidth: 140 }}
-              disabled={deleteAccountMutation.isPending}
-            >
-              {deleteAccountMutation.isPending ? t('auth.deleting') : t('auth.delete_account_button')}
-            </button>
-          </div>
-        </form>
+        {/* Modal Footer with Top Lining */}
+        <div className="auth-modal-footer">
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={onClose}
+            disabled={isPending}
+            style={{ minWidth: 90 }}
+          >
+            {t('common.close')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={handleSubmit}
+            style={{ minWidth: 140 }}
+            disabled={isPending}
+          >
+            {submitLabel}
+          </button>
+        </div>
       </div>
       </div>
     </ModalPortal>

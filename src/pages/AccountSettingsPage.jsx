@@ -150,15 +150,15 @@ export default function AccountSettingsPage() {
       </div>
 
       {/* Hesap & Güvenlik Modal Butonları */}
-      {!isExternalAuth && (
-        <div style={{ marginBottom: 24 }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-              gap: 12,
-            }}
-          >
+      <div style={{ marginBottom: 24 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+            gap: 12,
+          }}
+        >
+          {!isExternalAuth && (
             <button
               className="btn btn-outline"
               style={{ justifyContent: 'center' }}
@@ -166,23 +166,23 @@ export default function AccountSettingsPage() {
             >
               {t('settings.change_email')}
             </button>
-            <button
-              className="btn btn-outline"
-              style={{ justifyContent: 'center' }}
-              onClick={() => setActiveModal('changeUsername')}
-            >
-              {t('settings.change_username')}
-            </button>
-            <button
-              className="btn btn-outline"
-              style={{ justifyContent: 'center' }}
-              onClick={() => setActiveModal('changePassword')}
-            >
-              {t('settings.change_password')}
-            </button>
-          </div>
+          )}
+          <button
+            className="btn btn-outline"
+            style={{ justifyContent: 'center' }}
+            onClick={() => setActiveModal('changeUsername')}
+          >
+            {t('settings.change_username')}
+          </button>
+          <button
+            className="btn btn-outline"
+            style={{ justifyContent: 'center' }}
+            onClick={() => setActiveModal('changePassword')}
+          >
+            {t('settings.change_password')}
+          </button>
         </div>
-      )}
+      </div>
 
       {/* Tercih Tikleri Bölümü */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
