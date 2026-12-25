@@ -12,6 +12,11 @@ import AvatarUpload from '../../components/common/AvatarUpload'
 import SelectionMarker from '../../components/common/SelectionMarker'
 import { TopicSelectorPills } from '../../components/topic/TopicTag'
 import MentionEditor from '../../components/content/mention/MentionEditor'
+import {
+  isNativePushSupported,
+  enableAndSyncNativePush,
+  disableNativePush,
+} from '../../utils/pushNotifications'
 
 export default function InitProfilePage() {
   useDevLog('InitProfilePage', arguments[0] || {})
@@ -23,20 +28,37 @@ export default function InitProfilePage() {
   const [bio, setBio] = useState('')
   const [bioMentions, setBioMentions] = useState([])
   const [imageUrl, setImageUrl] = useState('')
+  const isNativeApp = isNativePushSupported()
   const [selectedTopics, setSelectedTopics] = useState([])
   const [socialEmailPreference, setSocialEmailPreference] = useState(true)
+  const [socialPushPreference, setSocialPushPreference] = useState(true)
   const { t } = useTranslation()
 
   const switchNotificationMutation = useMutation({
-    mutationFn: (newVal) => identityApi.switchNotification({ emailPreference: newVal }),
-    onError: () => {
-      setSocialEmailPreference((prev) => !prev)
+    mutationFn: (dto) => identityApi.switchNotification(dto),
+    onError: (_err, variables) => {
+      if (typeof variables?.emailPreference === 'boolean') {
+        setSocialEmailPreference((prev) => !prev)
+      }
+      if (typeof variables?.pushPreference === 'boolean') {
+        setSocialPushPreference((prev) => !prev)
+      }
     }
   })
 
   const handleToggleEmailPreference = (newVal) => {
     setSocialEmailPreference(newVal)
-    switchNotificationMutation.mutate(newVal)
+    switchNotificationMutation.mutate({ emailPreference: newVal })
+  }
+
+  const handleTogglePushPreference = (newVal) => {
+    setSocialPushPreference(newVal)
+    switchNotificationMutation.mutate({ pushPreference: newVal })
+    if (newVal) {
+      enableAndSyncNativePush()
+    } else {
+      disableNativePush()
+    }
   }
 
   const initProfileMutation = useMutation({
@@ -50,6 +72,9 @@ export default function InitProfilePage() {
         console.error('Failed to refresh claims:', err)
       }
       setProfileCreated(true)
+      if (isNativeApp && socialPushPreference) {
+        enableAndSyncNativePush()
+      }
       queryClient.invalidateQueries()
       navigate('/how-it-works')
     }
@@ -82,7 +107,7 @@ export default function InitProfilePage() {
       topicTypes: selectedTopics,
 
       postPerPage: 20,
-      socialNotificationPreference: true,
+      socialNotificationPreference: isNativeApp ? socialPushPreference : true,
       socialEmailPreference: socialEmailPreference
     }
 
@@ -199,6 +224,39 @@ export default function InitProfilePage() {
             </div>
           </SelectionMarker>
         </div>
+
+        {/* Push Notification Preference (Capacitor Native Only) */}
+        {isNativeApp && (
+          <div
+            className="mobile-band"
+            style={{
+              padding: '16px 20px',
+              borderRadius: 14,
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              display: 'flex',
+              alignItems: 'center',
+              transition: 'border-color 0.2s ease-in-out, background-color 0.2s ease-in-out',
+            }}
+          >
+            <SelectionMarker
+              checked={socialPushPreference}
+              disabled={initProfileMutation.isPending || switchNotificationMutation.isPending}
+              onChange={(e) => handleTogglePushPreference(e.target.checked)}
+              label={t('auth.push_notifications')}
+              style={{ alignItems: 'center', width: '100%' }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginLeft: 12 }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                  {t('auth.push_notifications')}
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+                  {t('auth.push_notifications_desc')}
+                </span>
+              </div>
+            </SelectionMarker>
+          </div>
+        )}
 
         <button
           type="submit"

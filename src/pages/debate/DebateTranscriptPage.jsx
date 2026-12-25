@@ -261,7 +261,7 @@ export default function DebateTranscriptPage() {
           alignItems: 'center',
         }}
       >
-        <BackButton onClick={() => navigate(-1)} style={{ marginBottom: 0 }} />
+        <BackButton style={{ marginBottom: 0 }} />
       </div>
 
       <div className="debate-container">

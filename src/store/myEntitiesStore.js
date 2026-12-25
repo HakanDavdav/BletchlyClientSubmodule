@@ -67,7 +67,6 @@ const useMyEntitiesStore = create((set, get) => ({
       const payload = res.data?.data || {}
       const followers = payload.followers || payload.Followers || []
       const following = payload.following || payload.Following || []
-      console.log('[myEntitiesStore] fetchMyFollowData response:', payload)
       set({ myFollowData: { followers, following }, isLoadingFollowData: false })
     } catch (error) {
       console.error('Error fetching follow data:', error)

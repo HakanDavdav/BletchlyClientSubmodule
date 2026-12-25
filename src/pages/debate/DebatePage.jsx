@@ -434,8 +434,6 @@ export default function DebatePage() {
       connection
         .start()
         .then(() => {
-          console.log('Connected to Debate Hub')
-
           connection.on('ReceiveDebateStream', (jsonStr) => {
             try {
               const data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr

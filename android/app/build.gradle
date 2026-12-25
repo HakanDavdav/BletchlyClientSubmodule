@@ -79,6 +79,9 @@ repositories {
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+    // BletchlyMessagingService extends the push plugin's FirebaseMessagingService subclass
+    implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
@@ -90,9 +93,49 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+def pushProjectId = readSigningVar("PUSH_PROJECT_ID")
+def pushSenderId = readSigningVar("PUSH_MESSAGING_SENDER_ID")
+def pushStorageBucket = readSigningVar("PUSH_STORAGE_BUCKET") ?: (pushProjectId ? "${pushProjectId}.firebasestorage.app" : "")
+def pushAndroidAppId = readSigningVar("PUSH_ANDROID_APP_ID")
+def pushAndroidApiKey = readSigningVar("PUSH_ANDROID_API_KEY")
+
+if (pushProjectId && pushSenderId && pushAndroidAppId && pushAndroidApiKey) {
+    def generatedGoogleServices = """{
+  "project_info": {
+    "project_number": "${pushSenderId}",
+    "project_id": "${pushProjectId}",
+    "storage_bucket": "${pushStorageBucket}"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "${pushAndroidAppId}",
+        "android_client_info": {
+          "package_name": "com.bletchly.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "${pushAndroidApiKey}"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+"""
+    file('google-services.json').setText(generatedGoogleServices, 'UTF-8')
+}
+
 try {
     def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
+    if (servicesJSON.exists() && servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch(Exception e) {

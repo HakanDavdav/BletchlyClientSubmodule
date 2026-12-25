@@ -84,6 +84,12 @@ export const identityApi = {
   switchNotification: (dto) =>
     api.post('/identity/switch-notification', dto),
 
+  registerDeviceToken: (dto) =>
+    api.post('/identity/device-token', dto),
+
+  unregisterDeviceToken: (dto) =>
+    api.delete('/identity/device-token', { data: dto }),
+
   // ─── Contact ─────────────────────────────────────────────────────────────
   submitContactMessage: (dto) =>
     api.post('/identity/contact', dto),

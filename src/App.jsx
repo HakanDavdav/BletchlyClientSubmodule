@@ -22,6 +22,7 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 import InitProfileGuard from './components/auth/InitProfileGuard'
 import { useTranslation } from 'react-i18next'
 import ScrollToTop from './components/common/ScrollToTop'
+import { CHAT_PARAM, GROUP_PARAM, HUT_PARAM, ROOM_PARAM, withSearch } from './utils/chatDeck'
 
 // View (Page) Components placeholder importları
 // Birazdan bunları oluşturacağız
@@ -61,10 +62,17 @@ import DebateTranscriptPage from './pages/debate/DebateTranscriptPage'
 import ChatPage from './pages/chat/ChatPage'
 import InvitationModal from './components/debate/InvitationModal'
 import CookieConsentBanner from './components/common/CookieConsentBanner'
-import { useInvitationHub } from './hooks/useInvitationHub'
+import { useUserAlertsHub } from './hooks/useUserAlertsHub'
+import { useRoomHub } from './hooks/useRoomHub'
+import RoomLayer from './components/room/RoomLayer'
 
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { initGA, trackPageView } from './utils/analytics'
+import {
+  isNativePushSupported,
+  setupNativePushListeners,
+  enableAndSyncNativePush,
+} from './utils/pushNotifications'
 import { formatPageTitle } from './config/site'
 import { isDynamicTitleRoute, resolveStaticPageTitle } from './config/pageTitles'
 
@@ -145,15 +153,30 @@ export default function App() {
   useMobileModalFullscreen()
   const { isDarkMode, isGreenMode, customColor } = useThemeStore()
   const { incomingInvitation, isInvitationModalOpen, openInvitationModal, closeInvitation } =
-    useInvitationHub()
+    useUserAlertsHub()
+  useRoomHub()
   const location = useLocation()
+  const navigate = useNavigate()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
+  const isProfileCreated = useAuthStore((s) => s.isProfileCreated)
   const hasFetchedOnce = useMyEntitiesStore((s) => s.hasFetchedOnce)
   const mySettings = useMyEntitiesStore((s) => s.mySettings)
 
   useEffect(() => {
     initGA()
   }, [])
+
+  useEffect(() => {
+    if (!isNativePushSupported()) return
+    setupNativePushListeners((route) => navigate(route))
+  }, [navigate])
+
+  useEffect(() => {
+    if (!isNativePushSupported() || !isLoggedIn || !isProfileCreated || !hasFetchedOnce) return
+    if (mySettings?.socialNotificationPreference !== false) {
+      enableAndSyncNativePush({ requestPermission: false })
+    }
+  }, [isLoggedIn, isProfileCreated, hasFetchedOnce, mySettings?.socialNotificationPreference])
 
   // Yetki doğrulama: kullanıcı premium değilse (veya oturum kapalıysa) ve aktif tema rengi
   // bir premium renkse güvenli varsayılan olan yeşile çeker.
@@ -173,9 +196,11 @@ export default function App() {
     }
   }, [isLoggedIn, hasFetchedOnce, mySettings])
 
+  // The chat deck's steps (?chat, &group, &hut) are not page views
+  const trackedSearch = withSearch(location, { [CHAT_PARAM]: null, [ROOM_PARAM]: null, [GROUP_PARAM]: null, [HUT_PARAM]: null }).search
   useEffect(() => {
-    trackPageView(location.pathname + location.search)
-  }, [location.pathname, location.search])
+    trackPageView(location.pathname + trackedSearch)
+  }, [location.pathname, trackedSearch])
 
   // Statik sayfaların sekme başlığını yönetir. Detay sayfaları (post, profil, klan,
   // meydan okuma vb.) kendi verileriyle useDocumentTitle üzerinden başlığı belirler.
@@ -416,6 +441,7 @@ export default function App() {
         invitation={isInvitationModalOpen ? incomingInvitation : null}
         onClose={closeInvitation}
       />
+      <RoomLayer />
       <CookieConsentBanner />
     </>
   )

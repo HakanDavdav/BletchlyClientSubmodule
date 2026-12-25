@@ -32,6 +32,7 @@ import { tribeApi } from '../../api/tribeApi'
 import { searchApi } from '../../api/searchApi'
 import { actorApi } from '../../api/actorApi'
 import { identityApi } from '../../api/identityApi'
+import { unregisterNativePushDeviceToken } from '../../utils/pushNotifications'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { OrderType, OrderTypeLabels, TopicColors, UserCapabilities } from '../../constants/enums'
 import { TopicTypes } from '../../constants/TopicTypes'
@@ -45,6 +46,7 @@ import useUIStore from '../../store/uiStore'
 import useThemeStore from '../../store/themeStore'
 import useMyEntitiesStore from '../../store/myEntitiesStore'
 import useIsMobile from '../../hooks/useIsMobile'
+import useChatNavigation from '../../hooks/useChatNavigation'
 import useDevLog from '../../utils/useDevLog'
 import BotFlashCardsIcon from '../common/icons/BotFlashCardsIcon'
 import IconActionButton from '../common/IconActionButton'
@@ -136,11 +138,12 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
 
   const { t, i18n } = useTranslation()
   const isMobile = useIsMobile()
-  const { isOpen: isChatDeckOpen, openChatDeck, closeChatDeck, totalChatUnreadCount } = useChatDeckStore()
+  const totalChatUnreadCount = useChatDeckStore((state) => state.totalChatUnreadCount)
+  const chatNav = useChatNavigation()
   const handleChatClick = () => {
     if (!isMobile && isChatDeckEligible(location.pathname)) {
-      if (isChatDeckOpen) closeChatDeck()
-      else openChatDeck()
+      if (chatNav.deckOpen) chatNav.closeDeck()
+      else chatNav.openDeck()
       return
     }
     navigate('/chat')
@@ -386,7 +389,10 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
   }, [isPaletteOpen, commitCustomColor])
 
   const logoutMutation = useMutation({
-    mutationFn: () => identityApi.logout(),
+    mutationFn: async () => {
+      await unregisterNativePushDeviceToken()
+      return identityApi.logout()
+    },
     meta: { showErrorToast: true },
     onSuccess: () => {
       storeLogout()
@@ -497,8 +503,6 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
       setRecentSearches(getRecentSearches())
     }
 
-    console.log('handleSearch - filterOrderType:', filterOrderType)
-
     const params =
       searchMode === 'general'
         ? { query: searchQuery, mode: searchMode }
@@ -509,8 +513,6 @@ export default function TopBar({ pendingInvitation = null, onOpenInvitation }) {
             startDate: filterStartDate || null,
             endDate: filterEndDate || null,
           }
-
-    console.log('handleSearch - params:', params)
 
     // Transform search parameters to URL query params
     const searchParams = new URLSearchParams()
@@ -2340,12 +2342,7 @@ function MobileTopbarControls() {
             alt={activeLangObj.code}
             style={{ width: 21, height: 16, borderRadius: 2 }}
           />
-          <span
-            aria-hidden="true"
-            className={`topbar-mobile-controls__caret${isLangOpen ? ' is-open' : ''}`}
-          >
-            ▼
-          </span>
+          <DropdownCaret open={isLangOpen} />
         </button>
 
         {isLangOpen &&

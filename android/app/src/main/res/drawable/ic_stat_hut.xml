@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome Hut status bar icon: the same strokes as src/assets/FigmaNew/HutLogo.svg; Android tints it -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1000"
+    android:viewportHeight="1000">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="76"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M328,336 L457,234 Q500,200 543,234 L887,506 Q930,540 880,540 L120,540 Q70,540 113,506 L220,421 M500,196 V74 H404 M200,590 L186,890 Q184,930 226,930 H582 V842 C582,796.7 545.3,760 500,760 C454.7,760 418,796.7 418,842 V882 M702,930 H774 Q816,930 814,890 L800,590 M196,670 H78 M804,670 H922 M392,640 V700 M608,640 V700" />
+</vector>

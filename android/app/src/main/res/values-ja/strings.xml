@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="notification_channel_activity">アクティビティ</string>
+    <string name="notification_channel_chat">メッセージ</string>
+    <string name="notification_channel_call">Hut 通話</string>
+</resources>

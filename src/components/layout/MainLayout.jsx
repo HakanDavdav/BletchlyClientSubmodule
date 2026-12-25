@@ -10,6 +10,8 @@ import FooterBar from './FooterBar'
 import MobileTabBar from './MobileTabBar'
 import MobileDrawerExtras from './MobileDrawerExtras'
 import CenterDeck from './CenterDeck'
+import HutOnboarding from '../room/HutOnboarding'
+import RoomView from '../room/RoomView'
 import useUIStore from '../../store/uiStore'
 import useDevLog from '../../utils/useDevLog'
 import { useQuery } from '@tanstack/react-query'
@@ -128,6 +130,8 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
       ) || 0
     const tabBar = document.querySelector('.mobile-tab-bar')
     const closedBottom = tabBar ? tabBar.getBoundingClientRect().height : 56
+    const rootStyle = document.documentElement.style
+    let lastOpenProgress = null
     let rafId
     const tick = () => {
       const h = drawerHandleRef.current
@@ -139,6 +143,12 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
         const progress = Math.min(1, Math.max(0, -rect.left / width))
         const openProgress = 1 - progress
         const rightX = Math.max(0, Math.round(rect.right))
+
+        // The Hut's voice bar slides out to the right with the drawer (room.css)
+        if (openProgress !== lastOpenProgress) {
+          rootStyle.setProperty('--mobile-drawer-open', openProgress.toFixed(3))
+          lastOpenProgress = openProgress
+        }
 
         if (h) {
           h.style.transform = `translateX(${rightX}px)`
@@ -169,6 +179,7 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
     rafId = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(rafId)
+      rootStyle.removeProperty('--mobile-drawer-open')
       const h = drawerHandleRef.current
       if (h) {
         h.style.transform = ''
@@ -310,6 +321,12 @@ export default function MainLayout({ children, pendingInvitation = null, onOpenI
 
           {/* Orta ve Sağ Panel ile Footer'ı Saran Konteyner */}
           <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+            {/* Hut odası ve ilk giriş kurulumu masaüstünde orta ve sağ bloğun üstünü kaplar; mobilde oda tam ekran, kurulum üst bar ile alt bar arasında açılır */}
+            <div className="layout-stage">
+              <RoomView />
+              <HutOnboarding />
+            </div>
+
             {/* Sadece Orta ve Sağ Panelin Yanyana Olduğu Kısım */}
             <div style={{ display: 'flex', flex: 1, minWidth: 0 }}>
               {/* Merkez İçerik */}

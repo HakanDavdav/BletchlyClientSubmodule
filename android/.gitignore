@@ -8,6 +8,8 @@
 *.jks
 *.keystore
 keystore.properties
+app/google-services.json
+google-services.json
 
 # Files for the ART/Dalvik VM
 *.dex

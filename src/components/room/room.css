@@ -1,0 +1,1345 @@
+/* ─── Hut (voice rooms) ───────────────────────────────────────────────────── */
+
+/* Voice bar: the call in the background, bottom center (over the tab bar on mobile). A ring has its look everywhere. */
+.hut-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(420px, calc(100vw - 24px));
+  padding: 6px 6px 6px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: #fff;
+  box-shadow: var(--shadow-xl);
+  /* bottom: on mobile the tab bar's second row lifts the bar and a ring, at that row's pace */
+  transition:
+    width var(--transition-slow),
+    padding var(--transition-slow),
+    box-shadow 0.2s ease,
+    bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Folded in from both sides to its 22px mark in the middle: a circle as tall as the bar */
+.hut-bar.is-folded {
+  width: 48px;
+  padding-inline: 13px;
+}
+
+.hut-bar.is-speaking {
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 5px var(--color-primary), var(--shadow-xl);
+}
+
+.hut-bar__main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  /* The mark keeps its place while the bar folds; the buttons go out of sight past it */
+  min-width: 22px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+/* The unread badge sits on the mark's corner */
+.hut-bar__icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.hut-bar__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+  transition: opacity 150ms ease 150ms;
+}
+
+.hut-bar__text strong,
+.hut-bar__text span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hut-bar__text span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.hut-bar__btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast),
+    filter var(--transition-fast),
+    opacity 150ms ease 150ms;
+}
+
+/* The text and the buttons fade out as the bar folds, and back in once it has mostly unfolded */
+.hut-bar.is-folded :is(.hut-bar__text, .hut-bar__btn) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 150ms ease,
+    visibility 0s linear 150ms;
+}
+
+.hut-bar__btn.is-off {
+  background: #fff;
+  color: var(--color-primary);
+}
+
+.hut-bar__btn--leave {
+  background: var(--color-error);
+}
+
+.hut-bar__btn--accept {
+  background: var(--color-success);
+}
+
+.hut-bar__btn--minimize {
+  background: transparent;
+}
+
+/* Hut chat messages not seen yet, on the corner of the chat button or the voice bar's mark */
+.hut-unread {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-error);
+  color: var(--color-bg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.hut-bar__icon .hut-unread {
+  top: -10px;
+  right: -11px;
+}
+
+/* On the folded circle a smaller badge centred on the mark's corner, so the circle's edge does not cut it */
+.hut-bar.is-folded .hut-bar__icon .hut-unread {
+  top: -8px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+/* Incoming call: the voice bar's look and place, pulsing in the theme colour; kept above modals and the mobile full
+   screen call view */
+.hut-bar--ring {
+  z-index: 100003;
+  animation:
+    hut-bar-in 0.25s ease-out,
+    hut-bar-ring 1.4s ease-out 0.25s infinite;
+}
+
+.hut-bar--ring .hut-bar__main {
+  cursor: default;
+}
+
+/* During a call: above the voice bar (48px + gap), or above the open view's controls (12px margin + 73px bar + gap) */
+.hut-bar--ring.is-stacked {
+  bottom: 76px;
+}
+
+.hut-bar--ring.is-over-view {
+  bottom: 97px;
+}
+
+@keyframes hut-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@keyframes hut-bar-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 60%, transparent), var(--shadow-xl);
+  }
+  to {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-primary) 0%, transparent), var(--shadow-xl);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hut-bar--ring {
+    animation: none;
+  }
+
+  .hut-bar,
+  .hut-bar__text,
+  .hut-bar__btn {
+    transition: none;
+  }
+}
+
+/* Room view: on desktop it sits in .layout-stage and covers the center and right columns; full screen on mobile */
+.hut-view {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  height: calc(100vh - var(--topbar-height) - 24px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg);
+  /* The page-coloured ring covers the 12px margin, so the page underneath does not show around the view */
+  box-shadow: 0 0 0 12px var(--color-bg), var(--shadow-xl);
+  overflow: hidden;
+}
+
+.hut-view__header,
+.hut-tribe-room__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.hut-view__title,
+.hut-tribe-room__title {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.hut-view__title span,
+.hut-tribe-room__title span {
+  font-size: 12px;
+}
+
+/* The people and the shared screen, with the chat on their right while it is open. Its own layer: the composer, the
+   emoji picker and the resizer stack inside it, so the microphone menu opening up from the controls stays on top */
+.hut-view__main {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The chat takes what the people's column leaves, from its right edge to the end */
+.hut-view .hut-chat {
+  flex: 1 1 0;
+  min-width: 0;
+  border-inline-start: 1px solid var(--color-border);
+}
+
+@media (min-width: 901px) {
+  /* Beside the chat the people's column starts at the width of its rows (360px and the padding); PaneResizer changes
+     it within the same bounds, and the chat's 340px wins over the column's 240px */
+  .hut-view__main.has-chat {
+    --pane-width: 388px;
+    --pane-track: min(max(240px, var(--pane-width)), calc(100% - 340px));
+  }
+
+  .hut-view__main.has-chat .hut-view__body {
+    flex: 0 0 var(--pane-track);
+  }
+}
+
+.hut-view__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+}
+
+/* The people inside, one row each, from the top left */
+.hut-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  width: 100%;
+  max-width: 360px;
+}
+
+/* While a screen is shared the people go under the deck of screens */
+.hut-view__body--sharing .hut-list {
+  flex: none;
+}
+
+/* At the bottom of the people's column, whatever is above it */
+.hut-view__body .hut-view__notes {
+  margin: auto 0 0;
+  font-size: 11px;
+  text-align: center;
+}
+
+.hut-controls {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-border);
+}
+
+.hut-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface, var(--color-bg));
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast),
+    filter var(--transition-fast);
+}
+
+.hut-control:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hut-control.is-off,
+.hut-control.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.hut-control--chat {
+  position: relative;
+}
+
+.hut-control--leave {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: #fff;
+}
+
+.hut-control:focus-visible,
+.hut-bar__btn:focus-visible,
+.hut-bar.is-folded:has(.hut-bar__main:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Hover only where a pointer can hover, so it does not stick after a tap */
+@media (hover: hover) {
+  .hut-control:not(:disabled):hover,
+  .hut-bar__btn:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Neutral buttons take the app's icon-button hover; filled ones keep their colour and brighten */
+  .hut-control:not(:disabled, .is-off, .is-active, .hut-control--leave):hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .hut-control:is(.is-off, .is-active, .hut-control--leave):not(:disabled):hover,
+  .hut-bar__btn:hover,
+  .hut-bar.is-folded:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.hut-control:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+/* Mic toggle with the microphone menu's arrow on its corner */
+.hut-mic {
+  position: relative;
+  display: inline-flex;
+}
+
+.hut-mic__more {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--color-bg);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.hut-mic__more[aria-expanded='true'] {
+  background: var(--color-primary);
+  color: var(--color-bg);
+}
+
+.hut-mic__more:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hut-mic__more:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .hut-mic__more:not(:disabled, [aria-expanded='true']):hover {
+    color: var(--color-primary);
+  }
+}
+
+/* Alone in its button the caret is half again as large */
+.hut-view__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+
+.hut-view__toggle .dropdown-caret {
+  width: 12px;
+  height: 9px;
+}
+
+/* Opens above the controls bar, centred in it */
+.hut-mic-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 2;
+  width: 280px;
+  max-height: min(360px, 60vh);
+  margin-left: -140px;
+  overflow-y: auto;
+}
+
+.hut-mic-menu__group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+.hut-mic-menu__toggle {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hut-mic-menu__toggle > .truncate {
+  flex: 1;
+}
+
+.hut-mic-menu__toggle-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.hut-mic-menu__toggle[aria-checked='true'] .hut-mic-menu__toggle-icon {
+  color: var(--color-primary);
+}
+
+.hut-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 17px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  transition: background-color var(--transition-fast);
+}
+
+.hut-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-full);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: inset-inline-start var(--transition-fast);
+}
+
+.hut-switch.is-on {
+  background: var(--color-primary);
+}
+
+.hut-switch.is-on::after {
+  inset-inline-start: 15px;
+}
+
+.hut-mic-menu__level {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* A participant's row */
+.hut-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  text-align: start;
+}
+
+/* Flex: as an inline child the avatar would leave a gap under itself, and the ring would not sit on it */
+.hut-tile__avatar {
+  position: relative;
+  display: flex;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 3px transparent;
+  transition: box-shadow 0.15s ease;
+}
+
+.hut-tile.is-speaking .hut-tile__avatar {
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 5px var(--color-primary);
+}
+
+.hut-tile__status {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 8px;
+  color: var(--color-text-muted);
+}
+
+.hut-tile__muted {
+  color: var(--color-error);
+}
+
+.hut-tile--remote {
+  border: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color var(--transition-fast);
+}
+
+.hut-tile--remote.is-open {
+  background: var(--color-surface-2);
+}
+
+.hut-tile--remote:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .hut-tile--remote:hover {
+    background: var(--color-surface-2);
+  }
+}
+
+.hut-tile__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Participant menu: opens at the pointer, above the room view */
+.hut-menu {
+  position: fixed;
+  z-index: 100002;
+  width: 248px;
+}
+
+.hut-menu__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 14px;
+}
+
+.hut-device .truncate,
+.hut-mic-menu .truncate,
+.hut-menu__head .truncate {
+  min-width: 0;
+}
+
+.hut-menu__volume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+
+.hut-menu__volume .form-field-hint {
+  margin-top: 0;
+}
+
+.hut-menu__volume-row {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.hut-menu__volume input {
+  width: 100%;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.hut-menu__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+.dropdown-option-btn.hut-menu__danger {
+  color: var(--color-error);
+}
+
+.dropdown-option-btn.hut-menu__danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+}
+
+.hut-menu__confirm {
+  gap: 8px;
+  padding: 8px 6px 2px;
+  font-size: 13px;
+}
+
+.hut-menu__confirm p {
+  margin: 0;
+}
+
+.hut-menu__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Shared screens as a small deck above the people, as wide as their rows; each card behind the front one shows its top
+   edge. The front card enlarges to the whole window. */
+.hut-deck {
+  --deck-peek: 30px;
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 360px;
+  height: calc(200px + (var(--deck-size) - 1) * var(--deck-peek));
+  isolation: isolate;
+}
+
+.hut-deck__card {
+  position: absolute;
+  inset: calc((var(--deck-size) - 1 - var(--deck-depth)) * var(--deck-peek)) calc(var(--deck-depth) * 12px) 0;
+  z-index: calc(var(--deck-size) - var(--deck-depth));
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  cursor: pointer;
+  transition: inset var(--transition-slow), background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.hut-deck__card:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* A button centers its content; the card behind keeps its name at the top edge, the part that shows */
+.hut-deck__card--behind {
+  display: flex;
+  flex-direction: column;
+}
+
+.hut-deck__tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--deck-peek);
+  padding: 0 10px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.hut-deck__tab > .truncate {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+}
+
+@media (hover: hover) {
+  .hut-deck__card--behind:hover {
+    border-color: var(--color-primary);
+    background: var(--color-surface-3);
+  }
+}
+
+/* The front card: the watched screen; a click enlarges it */
+.hut-stage {
+  border-color: transparent;
+  background: #000;
+  cursor: zoom-in;
+}
+
+/* While enlarged only the big copy shows; this one would show through the dimmed backdrop */
+.hut-stage.is-enlarged {
+  visibility: hidden;
+}
+
+.hut-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Enlarged: the image lightbox's backdrop, above the room view (full screen on mobile) */
+.image-lightbox-backdrop.hut-stage-full {
+  z-index: 100001;
+  padding: calc(env(safe-area-inset-top, 0px) + 56px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+.hut-stage-full video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* On a phone held upright a wide screen would be no larger than its card: it lies along the phone's length instead,
+   edge to edge, and shows upright once the phone is turned (top to the left). Turned phones are landscape and skip
+   this. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .hut-stage-full.is-wide video {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100dvh;
+    height: 100dvw;
+    translate: -50% -50%;
+    rotate: 90deg;
+  }
+}
+
+.hut-stage__label {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+}
+
+/* Badges, banners, cards */
+.hut-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-success);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hut-join-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-bg));
+  font-size: 13px;
+}
+
+.hut-join-banner span {
+  flex: 1;
+}
+
+/* Tribe page: the Hut as a compact room view; who is inside stays current */
+.tribe-chat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 420px;
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-sm);
+}
+
+.tribe-chat__header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.hut-tribe-room {
+  margin: 12px 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The room view's parts in a smaller size */
+.hut-tribe-room .hut-tribe-room__header {
+  padding: 8px 14px;
+}
+
+.hut-tribe-room .hut-list {
+  max-height: 208px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.hut-tribe-room .hut-controls {
+  gap: 10px;
+  padding: 8px 14px;
+}
+
+.hut-tribe-room .hut-control {
+  width: 36px;
+  height: 36px;
+}
+
+/* CenterDeck.css makes every button on a page relative with z-index 3: the menu's button keeps its corner of the mic
+   button, the menu opens above the page's buttons */
+.hut-tribe-room .hut-mic .hut-mic__more {
+  position: absolute;
+}
+
+.hut-tribe-room .hut-mic-menu {
+  z-index: 4;
+}
+
+.hut-tribe-room .hut-control svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hut-tribe-room__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  color: var(--color-success);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hut-tribe-room__live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: hut-live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes hut-live-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hut-tribe-room__live::before {
+    animation: none;
+  }
+}
+
+.hut-tribe-room__empty {
+  margin: 0;
+  padding: 16px 14px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.hut-tribe-room__footer {
+  display: flex;
+  justify-content: center;
+  padding: 8px 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.hut-invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chat-thread__call-btn {
+  position: relative;
+  margin-inline-start: auto;
+  /* The phone badge's ring takes the colour behind the button, so it cuts the Hut mark cleanly */
+  --call-btn-ring: var(--color-bg);
+}
+
+.chat-thread__call-btn:hover {
+  --call-btn-ring: var(--color-surface-2);
+}
+
+/* A phone on the Hut mark's lower left says the button calls */
+.chat-thread__call-phone {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  box-sizing: content-box;
+  padding: 2.5px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-bg);
+  box-shadow: 0 0 0 2px var(--call-btn-ring);
+}
+
+/* Onboarding */
+.hut-onboarding {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100%);
+}
+
+.hut-onboarding__steps {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+.hut-onboarding__steps span {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+}
+
+.hut-onboarding__steps span.is-done {
+  background: var(--color-primary);
+}
+
+.hut-onboarding__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+
+.hut-onboarding__body h3,
+.hut-onboarding__body p {
+  margin: 0;
+}
+
+.hut-onboarding__body .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.hut-onboarding__icon {
+  color: var(--color-primary);
+}
+
+/* The setup fills its block, the content centred, no card: the chat block for an own first call, the room view's place
+   for an answered ring or a Tribe Hut. It opens softly (the shared scaleIn) inside the frame, which stays where it was. */
+.hut-onboarding-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px;
+  overflow-y: auto;
+  animation: scaleIn 0.3s ease-out;
+}
+
+/* In the room view's place: room for the bar on top */
+.hut-view--setup {
+  padding-top: 52px;
+}
+
+/* The Hut mark, a word on joining Hut, then the button */
+.hut-onboarding__intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+/* The Hut mark draws itself from the floor up, at one pen speed: each wall with its run of floor, the door, the eyes,
+   the ears once the walls reach them, the roof from the middle of the eaves to the top (both sides meet there), then
+   the antenna. Every path in HutLogo.svg is pathLength 1 and starts at its lower end. */
+.hut-onboarding__mark {
+  margin-bottom: 14px;
+}
+
+.hut-onboarding__mark path {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.05;
+  animation: hut-mark-draw 0.48s linear 0.1s forwards;
+}
+
+.hut-onboarding__mark .hut-mark__wall-right {
+  animation-delay: 0.29s;
+  animation-duration: 0.29s;
+}
+
+.hut-onboarding__mark .hut-mark__door {
+  animation-duration: 0.26s;
+}
+
+.hut-onboarding__mark .hut-mark__eye,
+.hut-onboarding__mark .hut-mark__ear,
+.hut-onboarding__mark .hut-mark__antenna {
+  animation-timing-function: ease-out;
+}
+
+.hut-onboarding__mark .hut-mark__eye {
+  animation-delay: 0.4s;
+  animation-duration: 0.18s;
+}
+
+.hut-onboarding__mark .hut-mark__ear {
+  animation-delay: 0.53s;
+  animation-duration: 0.18s;
+}
+
+.hut-onboarding__mark .hut-mark__roof-right {
+  animation-delay: 0.58s;
+  animation-duration: 0.62s;
+}
+
+.hut-onboarding__mark .hut-mark__roof-left {
+  animation-delay: 0.58s;
+  animation-duration: 0.38s;
+}
+
+/* Above the gap in the left slope: starts when the pen would have crossed the gap */
+.hut-onboarding__mark .hut-mark__roof-top {
+  animation-delay: 1.05s;
+  animation-duration: 0.14s;
+}
+
+.hut-onboarding__mark .hut-mark__antenna {
+  animation-delay: 1.2s;
+  animation-duration: 0.26s;
+}
+
+@keyframes hut-mark-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hut-onboarding-panel {
+    animation: none;
+  }
+
+  .hut-onboarding__mark path {
+    stroke-dasharray: none;
+    animation: none;
+  }
+}
+
+.hut-onboarding__intro h3,
+.hut-onboarding__intro p {
+  margin: 0;
+}
+
+.hut-onboarding__intro .btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.hut-onboarding__error {
+  color: var(--color-error) !important;
+  font-size: 13px;
+}
+
+.hut-onboarding__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  font-size: 12px;
+  text-align: start;
+}
+
+/* Microphone choice of the setup; its list fits over the meter and the buttons below it */
+.hut-device {
+  position: relative;
+}
+
+.hut-device__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.hut-device__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: 2;
+  max-height: 124px;
+  overflow-y: auto;
+}
+
+.hut-onboarding__rules {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--color-text-secondary);
+  text-align: start;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+/* The setup's texts on phones, the size of the site's other explanations (.how-it-works-item-text) */
+@media (max-width: 640px) {
+  .hut-onboarding p,
+  .hut-onboarding__rules {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
+
+.hut-onboarding__done {
+  position: relative;
+  display: inline-flex;
+}
+
+.hut-onboarding__done svg:last-child {
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--color-success);
+  color: #fff;
+}
+
+.hut-meter {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.hut-meter__fill {
+  height: 100%;
+  background: var(--color-success);
+  transition: width 0.08s linear;
+}
+
+@media (max-width: 900px) {
+  /* The voice bar floats over the tab bar, centred right of the 18px drawer rail as the page's blocks are. The open
+     drawer pushes it out to the right, frame by frame with it (MainLayout sets --mobile-drawer-open from 0 to 1). The
+     tab bar's second row (its middle button) lifts it, folded or not, at that row's pace. The lift follows the button's
+     state, not the row, so everything comes down as the row starts to slide away. A ring has its place, or sits over it
+     during a call. */
+  .hut-bar {
+    bottom: calc(var(--mobile-bars-height) + 10px);
+    left: calc(50% + 9px);
+    width: min(420px, calc(100vw - 18px - 24px));
+    translate: calc(var(--mobile-drawer-open, 0) * 100vw) 0;
+  }
+
+  .hut-bar--ring.is-stacked {
+    bottom: calc(var(--mobile-bars-height) + 10px + 56px);
+  }
+
+  :root:has(.mobile-tab-bar__quick-btn.is-open) .hut-bar:not(.is-over-view) {
+    bottom: calc(var(--mobile-bars-height) + 56px + 10px);
+  }
+
+  :root:has(.mobile-tab-bar__quick-btn.is-open) .hut-bar--ring.is-stacked {
+    bottom: calc(var(--mobile-bars-height) + 56px + 10px + 56px);
+  }
+
+  /* On the chat page they float over the composer, which ChatComposer measures */
+  :root:has(.chat-page:not(.chat-page--embedded) .chat-composer) .hut-bar:not(.is-over-view) {
+    bottom: calc(var(--chat-composer-lift) + 10px);
+  }
+
+  :root:has(.chat-page:not(.chat-page--embedded) .chat-composer) .hut-bar--ring.is-stacked {
+    bottom: calc(var(--chat-composer-lift) + 10px + 56px);
+  }
+
+  /* Over the Hut screen, which covers the rail: above its controls row */
+  .hut-bar--ring.is-over-view {
+    bottom: calc(var(--mobile-bars-height) + 10px);
+    left: 50%;
+    width: min(420px, calc(100vw - 24px));
+  }
+
+  :root:has(.mobile-tab-bar__quick-btn.is-open) .hut-bar--ring.is-over-view {
+    bottom: calc(var(--mobile-bars-height) + 56px + 10px);
+  }
+
+  /* The Hut screen's controls (HutTabRow): a row in the tab bar's design right above it (layout.css). The tab bar's
+     second row opens between them and lifts the row and the screen, at the second row's pace. */
+  .hut-tab-row {
+    transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root:has(.mobile-tab-bar__quick-btn.is-open) .hut-tab-row {
+    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Six equal parts; the mic shares its part with the microphone menu's arrow */
+  .hut-tab-row > :is(.hut-mic, .mobile-tab-bar__item) {
+    flex: 0 0 calc(100% / 6);
+  }
+
+  .hut-tab-row .hut-mic {
+    display: flex;
+  }
+
+  /* The microphone menu's arrow and the unread count on the corner of their icons */
+  .hut-tab-row .hut-mic__more {
+    top: 6px;
+    right: calc(50% - 26px);
+  }
+
+  .hut-tab-row__chat .hut-unread {
+    top: 6px;
+    right: calc(50% - 24px);
+  }
+
+  /* Mic or headphones off: the crossed icon in the theme colour; leaving stays red */
+  .hut-tab-row .mobile-tab-bar__item.is-off {
+    color: var(--color-primary);
+  }
+
+  .hut-tab-row .hut-tab-row__leave {
+    color: var(--color-error);
+  }
+
+  .hut-tab-row .mobile-tab-bar__item:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* The Hut screen: over the page and its top bar, down to the bottom bars (the tab bar and the controls row) */
+  .hut-view {
+    position: fixed;
+    inset: 0 0 var(--mobile-bars-height);
+    height: auto;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding-top: env(safe-area-inset-top, 0px);
+    z-index: 100000;
+    transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root:has(.mobile-tab-bar__quick-btn.is-open) .hut-view:not(.hut-view--setup) {
+    bottom: calc(var(--mobile-bars-height) + 56px);
+  }
+
+  .hut-list {
+    max-width: none;
+  }
+
+  /* The chat takes the people's place, between the header and the controls */
+  .hut-view__main.has-chat .hut-view__body {
+    display: none;
+  }
+
+  .hut-view .hut-chat {
+    border: none;
+  }
+
+  /* The setup sits where the chat page does, between the top bar and the tab bar, right of the drawer rail */
+  .hut-view--setup {
+    inset: var(--topbar-height) 0 calc(56px + env(safe-area-inset-bottom, 0px)) 18px;
+    padding-top: 0;
+    box-shadow: none;
+    z-index: 90;
+  }
+}

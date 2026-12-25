@@ -1666,7 +1666,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                     </div>
 
                     <p
-                      className="text-muted"
+                      className="text-muted wrap-anywhere"
                       style={{
                         margin: '8px 0',
                         lineHeight: 1.5,

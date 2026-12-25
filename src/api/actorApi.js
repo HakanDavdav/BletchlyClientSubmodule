@@ -101,10 +101,7 @@ export const actorApi = {
   resolveMemoryNodeEntities: (payload) => api.post('/actor/memory-node-entities', payload),
 
   // ─── News Pool ───────────────────────────────────────────────────────────
-  enrichNewsPool: (content) =>
-    api.post('/actor/enrich-news-pool', JSON.stringify(content), {
-      headers: { 'Content-Type': 'application/json' },
-    }),
+  enrichNewsPool: (dto) => api.post('/actor/enrich-news-pool', dto),
 
   // ─── Debate ──────────────────────────────────────────────────────────────
   triggerDebate: (dto) => api.post('/actor/trigger-debate', dto),

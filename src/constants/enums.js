@@ -818,6 +818,7 @@ export const IdTypes = {
   Profile: 2,
   Tribe: 3,
   Debate: 4,
+  Chat: 5,
 }
 
 export const OrderType = {
@@ -846,10 +847,40 @@ export const DistributionLabels = {
   [Distributions.Push]: 'Push Bildirimi',
 }
 
+export const Platforms = {
+  Web: 0,
+  Android: 1,
+  Ios: 2,
+}
+
 export const Theme = {
   None: 0,
   MemoryMap: 1,
   Welcome: 2,
   Bots: 3,
   Rainbow: 4,
+}
+
+// ─── Hut (sesli odalar) ─────────────────────────────────────────────────────
+// ChatMessageKinds — backend int enum (ChatMessage.Kind, MessageRoom.LastMessageKind)
+export const ChatMessageKinds = {
+  Text: 0,
+  CallEnded: 1,
+  CallMissed: 2,
+}
+
+// RoomScopeTypes — signals and HutRoomSessionDto carry the name
+export const RoomScopeTypes = {
+  direct: 'direct',
+  tribe: 'tribe',
+  group: 'group',
+}
+
+// RoomInviteStatuses — room_invite_response signals carry the name
+export const RoomInviteStatuses = {
+  Pending: 'Pending',
+  Accepted: 'Accepted',
+  Declined: 'Declined',
+  Cancelled: 'Cancelled',
+  Expired: 'Expired',
 }

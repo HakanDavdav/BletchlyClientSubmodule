@@ -2,38 +2,72 @@ import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import ActorMinimalCard from '../actor/ActorMinimalCard'
+import ChatGroupCard from './ChatGroupCard'
 import SearchInput from '../common/SearchInput'
 import TwemojiText from '../common/TwemojiText'
 import useChatDeckStore from '../../store/chatDeckStore'
+import useRoomStore, { roomPreviewKey } from '../../store/roomStore'
+import RoomPreviewBadge from '../room/RoomPreviewBadge'
+import { ChatMessageKinds, RoomScopeTypes } from '../../constants/enums'
 import { getShortTimeAgo } from '../../utils/formatTime'
+import { groupDisplayName, otherMember } from '../../utils/groupName'
 
+/** Private chats and groups, newest first. onSelect(roomId) opens one. */
 export default function ChatConversationList({
   conversations,
+  currentActorId,
   selectedActorId,
+  selectedRoomId,
   onSelect,
   onNewChat,
   loading,
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const unreadByConversation = useChatDeckStore((state) => state.unreadByConversation)
+  const unreadByRoom = useChatDeckStore((state) => state.unreadByRoom)
+  const previews = useRoomStore((state) => state.previews)
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
     if (!query) return conversations
     return conversations.filter((conversation) => {
-      const name = conversation.otherActor?.profileName?.toLowerCase() || ''
+      const { room } = conversation
+      const names =
+        room.scopeType === RoomScopeTypes.group
+          ? [groupDisplayName(room, currentActorId, t), ...room.members.map((member) => member.profileName)]
+          : [otherMember(room, currentActorId)?.profileName]
       const last = conversation.lastMessageContent?.toLowerCase() || ''
-      return name.includes(query) || last.includes(query)
+      return names.some((name) => name?.toLowerCase().includes(query)) || last.includes(query)
     })
-  }, [conversations, search])
+  }, [conversations, search, currentActorId, t])
 
   const renderPreview = (conversation) => {
+    if (conversation.lastMessageKind === ChatMessageKinds.CallEnded) return t('hut.call_ended_short')
+    if (conversation.lastMessageKind === ChatMessageKinds.CallMissed) return t('hut.call_missed')
     if (conversation.lastMessageIsDeleted) {
       return t('chat.message_deleted')
     }
-    if (conversation.lastMessageContent) return conversation.lastMessageContent
-    return t('chat.no_messages_yet')
+    if (!conversation.lastMessageContent) return t('chat.no_messages_yet')
+    // In a group the preview says who wrote it
+    if (conversation.room.scopeType !== RoomScopeTypes.group || !conversation.lastMessageSenderId) return conversation.lastMessageContent
+    const sender =
+      conversation.lastMessageSenderId === currentActorId ? t('chat.you') : conversation.lastMessageSenderName || t('chat.deleted_user')
+    return t('chat.group_preview', { name: sender, text: conversation.lastMessageContent })
+  }
+
+  const renderMeta = (conversation) => {
+    const { roomId, scopeType } = conversation.room
+    const count = unreadByRoom[roomId] !== undefined ? unreadByRoom[roomId] : conversation.unreadCount
+    return (
+      <span className="chat-list__item-meta">
+        <span className="chat-list__item-preview">
+          <TwemojiText text={renderPreview(conversation)} />
+        </span>
+        <RoomPreviewBadge preview={previews[roomPreviewKey(scopeType, roomId)]} />
+        <span className="chat-list__item-time date-text">{getShortTimeAgo(conversation.lastMessageAt)}</span>
+        {count > 0 ? <span className="chat-list__unread">{count}</span> : null}
+      </span>
+    )
   }
 
   return (
@@ -72,14 +106,32 @@ export default function ChatConversationList({
           </p>
         ) : (
           filtered.map((conversation) => {
-            const actor = conversation.otherActor
-            const isSelected = actor?.actorId === selectedActorId
+            const { room } = conversation
+            if (room.scopeType === RoomScopeTypes.group) {
+              const isSelected = room.roomId === selectedRoomId
+              return (
+                <button
+                  key={room.roomId}
+                  type="button"
+                  className={`chat-list__item${isSelected ? ' is-active' : ''}`}
+                  onClick={() => onSelect(room.roomId)}
+                  aria-pressed={isSelected}
+                >
+                  <ChatGroupCard group={room} myActorId={currentActorId}>
+                    {renderMeta(conversation)}
+                  </ChatGroupCard>
+                </button>
+              )
+            }
+
+            const actor = otherMember(room, currentActorId)
+            const isSelected = room.roomId === selectedRoomId || actor?.actorId === selectedActorId
             return (
               <button
-                key={conversation.chatConversationId}
+                key={room.roomId}
                 type="button"
                 className={`chat-list__item${isSelected ? ' is-active' : ''}`}
-                onClick={() => actor?.actorId && onSelect(actor.actorId)}
+                onClick={() => onSelect(room.roomId)}
                 aria-pressed={isSelected}
               >
                 <ActorMinimalCard
@@ -96,21 +148,7 @@ export default function ChatConversationList({
                     flexWrap: 'wrap',
                   }}
                 >
-                  <span className="chat-list__item-meta">
-                    <span className="chat-list__item-preview">
-                      <TwemojiText text={renderPreview(conversation)} />
-                    </span>
-                    <span className="chat-list__item-time date-text">
-                      {getShortTimeAgo(conversation.lastMessageAt)}
-                    </span>
-                    {(() => {
-                      const count =
-                        unreadByConversation[conversation.chatConversationId] !== undefined
-                          ? unreadByConversation[conversation.chatConversationId]
-                          : conversation.unreadCount
-                      return count > 0 ? <span className="chat-list__unread">{count}</span> : null
-                    })()}
-                  </span>
+                  {renderMeta(conversation)}
                 </ActorMinimalCard>
               </button>
             )

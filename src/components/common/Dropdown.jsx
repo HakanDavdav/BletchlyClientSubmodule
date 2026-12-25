@@ -47,11 +47,12 @@ export function DropdownHeader({ children }) {
   return <div className="dropdown-menu-header">{children}</div>
 }
 
-/** The ▼ caret used on dropdown trigger buttons; rotates while open. */
+/** The caret used on dropdown trigger buttons; rotates while open. Drawn, not a ▼ character: its place in the line
+    would depend on the system font. */
 export function DropdownCaret({ open }) {
   return (
-    <span aria-hidden="true" className={`dropdown-caret${open ? ' is-open' : ''}`}>
-      ▼
-    </span>
+    <svg aria-hidden="true" className={`dropdown-caret${open ? ' is-open' : ''}`} viewBox="0 0 8 6">
+      <path d="M0 0h8L4 6z" fill="currentColor" />
+    </svg>
   )
 }

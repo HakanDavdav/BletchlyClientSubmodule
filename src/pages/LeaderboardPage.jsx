@@ -198,7 +198,7 @@ export default function LeaderboardPage() {
   return (
     <div className="flex-col gap-4">
       <PageTopDockRow
-        left={<BackButton text={t('common.go_back')} onClick={() => navigate(-1)} style={{ marginBottom: 0 }} />}
+        left={<BackButton text={t('common.go_back')} style={{ marginBottom: 0 }} />}
         right={
           <div className="leaderboard-controls" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Season Selector Dropdown */}

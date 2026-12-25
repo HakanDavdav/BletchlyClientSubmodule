@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="notification_channel_activity">Aktivität</string>
+    <string name="notification_channel_chat">Nachrichten</string>
+    <string name="notification_channel_call">Hut-Anrufe</string>
+</resources>
