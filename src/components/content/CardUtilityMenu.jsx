@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Copy, Flag, MoreHorizontal, Share2, Star } from 'lucide-react'
+import { Ban, Copy, Flag, MoreHorizontal, Share2, Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DropdownOption, DropdownPanel } from '../common/Dropdown'
 
@@ -11,6 +11,7 @@ const VIEWPORT_MARGIN = 8
 export default function CardUtilityMenu({
   onShare,
   onReport,
+  onBlock,
   onCopyEntryNo,
   onCopyPostNo,
   isFavourite = false,
@@ -28,6 +29,7 @@ export default function CardUtilityMenu({
   const itemCount =
     2 +
     (onToggleFavourite ? 1 : 0) +
+    (onBlock ? 1 : 0) +
     (onCopyEntryNo ? 1 : 0) +
     (onCopyPostNo ? 1 : 0)
 
@@ -236,6 +238,16 @@ export default function CardUtilityMenu({
             <Flag size={14} />
             {t('card.report')}
           </DropdownOption>
+          {onBlock && (
+            <DropdownOption
+              role="menuitem"
+              className="dropdown-option-btn--start"
+              onClick={run(onBlock)}
+            >
+              <Ban size={14} />
+              {t('block.action')}
+            </DropdownOption>
+          )}
           {onCopyEntryNo && (
             <DropdownOption
               role="menuitem"

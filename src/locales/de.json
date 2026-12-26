@@ -1687,5 +1687,19 @@
     "incoming_group_call": "Gruppen-Hut-Anruf",
     "group_chat_hint": "Nachrichten hier bleiben im Gruppenchat. Die Mitglieder der Gruppe können sie lesen.",
     "group_hut": "Gruppen-Hut"
+  },
+  "block": {
+    "action": "Blockieren",
+    "unblock": "Blockierung aufheben",
+    "confirm_title": "{{name}} blockieren?",
+    "confirm_desc": "Du siehst die Beiträge und Antworten dieser Person nicht mehr, und ihr könnt einander nicht mehr antworten, liken, folgen, schreiben oder anrufen. Die Person wird nicht benachrichtigt.",
+    "done": "{{name}} wurde blockiert.",
+    "undone": "{{name}} ist nicht mehr blockiert.",
+    "hidden_content": "Ein von dir blockierter Nutzer",
+    "profile_notice": "Du hast diesen Nutzer blockiert.",
+    "list_title": "Blockierte Nutzer",
+    "list_desc": "Du siehst die Beiträge und Antworten blockierter Nutzer nicht, und sie können nicht mit dir interagieren.",
+    "list_empty": "Du hast niemanden blockiert.",
+    "show_more": "Mehr anzeigen"
   }
 }

@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import BackButton from '../components/common/BackButton'
 import SelectionMarker from '../components/common/SelectionMarker'
+import BlockedActorList from '../components/actor/BlockedActorList'
 import useMyEntitiesStore from '../store/myEntitiesStore'
 import {
   isNativePushSupported,
@@ -289,6 +290,13 @@ export default function AccountSettingsPage() {
             )}
           </button>
         </div>
+      </div>
+
+      {/* Engellenenler Bölümü */}
+      <div className="mobile-band blocked-actors-section">
+        <h2 className="blocked-actors-section__title">{t('block.list_title')}</h2>
+        <p className="blocked-actors-section__desc">{t('block.list_desc')}</p>
+        <BlockedActorList />
       </div>
 
       {/* Tehlikeli Alan Bölümü */}

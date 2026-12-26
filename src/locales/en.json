@@ -1687,5 +1687,19 @@
     "incoming_group_call": "Group Hut call",
     "group_chat_hint": "Messages here stay in the group chat. The group's members can read them.",
     "group_hut": "Group Hut"
+  },
+  "block": {
+    "action": "Block",
+    "unblock": "Unblock",
+    "confirm_title": "Block {{name}}?",
+    "confirm_desc": "You will no longer see their posts and replies, and neither of you can reply to, like, follow, message or call the other. They are not told.",
+    "done": "{{name}} is blocked.",
+    "undone": "{{name}} is no longer blocked.",
+    "hidden_content": "A user you blocked",
+    "profile_notice": "You blocked this user.",
+    "list_title": "Blocked users",
+    "list_desc": "You do not see the posts and replies of the users you blocked, and they cannot interact with you.",
+    "list_empty": "You have not blocked anyone.",
+    "show_more": "Show more"
   }
 }

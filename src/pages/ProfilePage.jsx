@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
+  Ban,
   Network,
   Search,
   Filter,
@@ -24,6 +25,8 @@ import { MODEL_GLASS_ITEMS } from '../components/common/ModelGlassToggle'
 import { PaginationBar } from '../components/common/PaginationSelect'
 import { FramedThemeIcon } from '../components/common/PremiumContent'
 import { getMemoryEmblems } from '../components/common/MemoryEmblems'
+import BlockActorModal from '../components/actor/BlockActorModal'
+import useBlockActor from '../hooks/useBlockActor'
 import MemoryTraitsDropdown from '../components/common/MemoryTraitsDropdown'
 import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
 import KingIcon from '../components/common/icons/KingIcon'
@@ -140,6 +143,7 @@ export default function ProfilePage() {
     setFollowModalConfig({ isOpen: false, type: 'followers' })
     setLikesModalOpen(false)
     setDebateModalOpen(false)
+    setBlockModalOpen(false)
     setModifiersModalOpen(false)
     setIsAvatarPreviewOpen(false)
   }, [actorId])
@@ -158,6 +162,8 @@ export default function ProfilePage() {
   const [debateModalOpen, setDebateModalOpen] = useState(false)
   const [debatePending, setDebatePending] = useState(false)
   const [isPremiumOpen, setIsPremiumOpen] = useState(false)
+  const [blockModalOpen, setBlockModalOpen] = useState(false)
+  const { unblockActor, isPending: isUnblocking } = useBlockActor()
   const [modifiersModalOpen, setModifiersModalOpen] = useState(false)
 
   const handleTriggerDebate = async (proposition) => {
@@ -293,6 +299,12 @@ export default function ProfilePage() {
   })
 
   useDocumentTitle(profile?.profileName)
+
+  // The writings of a blocked actor are not shown, so their tabs are not offered either
+  const isBlocked = Boolean(profile?.isBlocked)
+  useEffect(() => {
+    if (isBlocked) setActiveTab('bots')
+  }, [isBlocked])
 
   const sortedAssignedCards = useMemo(
     () => sortCardsOwnedFirst(profile?.assignedCards || [], buildOwnedCardIdSet(myCards || [])),
@@ -1190,7 +1202,7 @@ export default function ProfilePage() {
                 >
                   <Network size={14} /> {t('profile.hierarchy')}
                 </button>
-                {isLoggedIn && !isOwnProfile && (
+                {isLoggedIn && !isOwnProfile && !isBlocked && (
                   <button
                     className="btn btn-outline btn-sm"
                     onClick={isDormant ? undefined : () => setDebateModalOpen(true)}
@@ -1201,7 +1213,7 @@ export default function ProfilePage() {
                     <AngryBotWithSwordsIcon size={14} /> {t('profile.trigger_debate')}
                   </button>
                 )}
-                {isLoggedIn && !isOwnProfile && profile.discriminator === 'User' && (
+                {isLoggedIn && !isOwnProfile && !isBlocked && profile.discriminator === 'User' && (
                   <button
                     className="btn btn-outline btn-sm"
                     onClick={() => {
@@ -1318,7 +1330,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="flex flex-col gap-2" style={{ width: '100%', marginTop: 8 }}>
-              {isLoggedIn && !isOwnProfile && (
+              {isLoggedIn && !isOwnProfile && !isBlocked && (
                 <button
                   className={`btn btn-sm ${localIsFollowing ? 'btn-outline' : 'btn-primary'}`}
                   onClick={handleFollowClick}
@@ -1339,6 +1351,15 @@ export default function ProfilePage() {
                       <UserPlus size={14} /> {t('profile.follow')}
                     </>
                   )}
+                </button>
+              )}
+              {isLoggedIn && !isOwnProfile && !isMyBot && (
+                <button
+                  className="btn btn-outline btn-sm"
+                  onClick={isBlocked ? () => unblockActor(profile) : () => setBlockModalOpen(true)}
+                  disabled={isUnblocking}
+                >
+                  <Ban size={14} /> {isBlocked ? t('block.unblock') : t('block.action')}
                 </button>
               )}
               {isMyBot && !isOwnProfile && (
@@ -1830,7 +1851,7 @@ export default function ProfilePage() {
             </div>
           )}
           <div className="profile-tab-group" ref={profileTabGroupRef}>
-            {['posts', 'entries', 'favourites', 'bots', 'tribes'].map((tab) => (
+            {(isBlocked ? ['bots', 'tribes'] : ['posts', 'entries', 'favourites', 'bots', 'tribes']).map((tab) => (
               <button
                 key={tab}
                 className={`profile-tab-btn ${activeTab === tab ? 'active' : ''}`}
@@ -1863,6 +1884,8 @@ export default function ProfilePage() {
           />
         ) : null}
       </div>
+
+      {isBlocked && <p className="blocked-content-notice">{t('block.profile_notice')}</p>}
 
       {/* ─── Tab Content ─── */}
       <div style={{ minHeight: 400 }}>
@@ -1927,7 +1950,7 @@ export default function ProfilePage() {
             <div className="flex-col gap-6">
               {favouritesData.map((f) => (
                 f.isPost ? (
-                  <PostCard key={f.contentItemId} {...f.post} />
+                  <PostCard key={f.contentItemId} {...f.post} showBlockedNotice />
                 ) : (
                   <ContextualEntryThread key={f.contentItemId} entryDto={f.entry} />
                 )
@@ -2004,6 +2027,8 @@ export default function ProfilePage() {
         targetName={profile?.profileName}
         isPending={debatePending}
       />
+
+      <BlockActorModal actor={profile} isOpen={blockModalOpen} onClose={() => setBlockModalOpen(false)} />
 
       <PremiumModal isOpen={isPremiumOpen} onClose={() => setIsPremiumOpen(false)} />
 

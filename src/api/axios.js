@@ -43,6 +43,11 @@ const HYDRATABLE_ROUTE_SEGMENTS = new Set([
   'debate',
 ])
 
+/** Drops the answers preloaded into the page, once an action made them out of date. */
+export function clearInitialApiCache() {
+  initialApiCache = {}
+}
+
 export function isHydratableRoute(pathname = '/') {
   const firstSegment = String(pathname || '/')
     .replace(/^\/+/, '')
@@ -121,14 +126,15 @@ api.interceptors.request.use((config) => {
     const cleanUrl = rawUrl.replace(/^\/api/, '')
     const fullCleanUrl = cleanUrl + (config.params ? '?' + new URLSearchParams(config.params).toString() : '')
 
-    const matchedKey = Object.keys(initialApiCache).find((key) => {
+    const matchedKeys = Object.keys(initialApiCache).filter((key) => {
       const cleanKey = key.replace(/^\/api/, '')
       return cleanKey === cleanUrl || cleanKey === fullCleanUrl || cleanKey === rawUrl
     })
 
-    if (matchedKey && initialApiCache[matchedKey]) {
-      const cachedResponse = initialApiCache[matchedKey]
-      delete initialApiCache[matchedKey] // One-time consumption
+    if (matchedKeys.length > 0 && initialApiCache[matchedKeys[0]]) {
+      const cachedResponse = initialApiCache[matchedKeys[0]]
+      // One-time consumption: the server stores the same answer under several keys
+      matchedKeys.forEach((key) => delete initialApiCache[key])
 
       return Promise.reject({
         __fromPreloadedCache: true,

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Copy, Flag, Pin, PinOff, Reply, Star, StarOff, Trash2 } from 'lucide-react'
+import { Ban, Copy, Flag, Pin, PinOff, Reply, Star, StarOff, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 export default function ChatMessageMenu({
@@ -13,6 +13,7 @@ export default function ChatMessageMenu({
   onFavorite,
   onDelete,
   onReport,
+  onBlock,
   onPin,
 }) {
   const { t } = useTranslation()
@@ -85,6 +86,7 @@ export default function ChatMessageMenu({
           message.isPinned
         )}
       {!isMine && item(t('chat.report'), Flag, onReport, true)}
+      {!isMine && item(t('block.action'), Ban, onBlock, true)}
       {isMine && item(t('chat.delete'), Trash2, onDelete, true)}
     </div>,
     document.body

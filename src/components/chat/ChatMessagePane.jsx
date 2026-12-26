@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import ActorAvatar from '../actor/ActorAvatar'
+import BlockActorModal from '../actor/BlockActorModal'
 import ChatComposer from './ChatComposer'
 import ChatMessageMenu from './ChatMessageMenu'
 import InfiniteScrollStatus from '../common/InfiniteScrollStatus'
@@ -72,6 +73,7 @@ export default function ChatMessagePane({
   const messages = thread?.messages || []
   const [replyTo, setReplyTo] = useState(null)
   const [menuState, setMenuState] = useState(null)
+  const [actorToBlock, setActorToBlock] = useState(null)
   const [pendingJumpId, setPendingJumpId] = useState(null)
   const [highlightedId, setHighlightedId] = useState(null)
   const pinnedMessage = thread?.pinnedMessage
@@ -424,8 +426,17 @@ export default function ChatMessagePane({
           onPin={canWrite ? () => handlePin(menuState.message) : null}
           onDelete={() => handleDelete(menuState.message)}
           onReport={() => handleReport(menuState.message)}
+          onBlock={() => {
+            closeMenu()
+            setActorToBlock({
+              actorId: menuState.message.senderActorId,
+              profileName: menuState.message.senderProfileName,
+            })
+          }}
         />
       )}
+
+      <BlockActorModal actor={actorToBlock} isOpen={Boolean(actorToBlock)} onClose={() => setActorToBlock(null)} />
     </>
   )
 }

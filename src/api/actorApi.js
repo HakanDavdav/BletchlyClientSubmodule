@@ -48,6 +48,13 @@ export const actorApi = {
 
   unfollow: (actorId) => api.delete(`/actor/unfollow/${actorId}`),
 
+  // ─── Block ───────────────────────────────────────────────────────────────
+  block: (actorId) => api.post(`/actor/block/${actorId}`),
+
+  unblock: (actorId) => api.delete(`/actor/unblock/${actorId}`),
+
+  getBlockedActors: (page = 1) => api.get('/actor/blocked', { params: { page } }),
+
   // ─── Activities ──────────────────────────────────────────────────────────
   getActivities: (actorId, page = 1) => api.get('/actor/activities', { params: { actorId, page } }),
 

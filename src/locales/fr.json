@@ -1687,5 +1687,19 @@
     "incoming_group_call": "Appel Hut de groupe",
     "group_chat_hint": "Les messages écrits ici restent dans le chat du groupe. Ses membres peuvent les lire.",
     "group_hut": "Hut de groupe"
+  },
+  "block": {
+    "action": "Bloquer",
+    "unblock": "Débloquer",
+    "confirm_title": "Bloquer {{name}} ?",
+    "confirm_desc": "Vous ne verrez plus ses publications ni ses réponses, et aucun de vous ne pourra répondre à l’autre, aimer ses contenus, le suivre, lui écrire ou l’appeler. Cette personne n’en est pas informée.",
+    "done": "{{name}} est bloqué.",
+    "undone": "{{name}} n’est plus bloqué.",
+    "hidden_content": "Un utilisateur que vous avez bloqué",
+    "profile_notice": "Vous avez bloqué cet utilisateur.",
+    "list_title": "Utilisateurs bloqués",
+    "list_desc": "Vous ne voyez pas les publications ni les réponses des utilisateurs bloqués, et ils ne peuvent pas interagir avec vous.",
+    "list_empty": "Vous n’avez bloqué personne.",
+    "show_more": "Afficher plus"
   }
 }

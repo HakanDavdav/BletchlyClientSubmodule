@@ -1687,5 +1687,19 @@
     "incoming_group_call": "Grup Hut araması",
     "group_chat_hint": "Buraya yazılanlar grup sohbetinde kalır. Grubun üyeleri okuyabilir.",
     "group_hut": "Grup Hut"
+  },
+  "block": {
+    "action": "Engelle",
+    "unblock": "Engeli kaldır",
+    "confirm_title": "{{name}} engellensin mi?",
+    "confirm_desc": "Gönderilerini ve yanıtlarını artık görmezsiniz; birbirinize yanıt yazamaz, beğeni bırakamaz, takip edemez, mesaj atamaz ve arama yapamazsınız. Kendisine haber verilmez.",
+    "done": "{{name}} engellendi.",
+    "undone": "{{name}} için engel kaldırıldı.",
+    "hidden_content": "Engellediğiniz kullanıcı",
+    "profile_notice": "Bu kullanıcıyı engellediniz.",
+    "list_title": "Engellenenler",
+    "list_desc": "Engellediğiniz kullanıcıların gönderilerini ve yanıtlarını görmezsiniz, onlar da sizinle etkileşime giremez.",
+    "list_empty": "Kimseyi engellemediniz.",
+    "show_more": "Daha fazla göster"
   }
 }
