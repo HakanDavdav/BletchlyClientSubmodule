@@ -1176,6 +1176,18 @@ html.dark .fossil-stamp-icon path {
   font-size: var(--font-size-sm);
 }
 
+.blocked-profile {
+  align-items: flex-start;
+}
+
+.blocked-profile__name {
+  margin: 0;
+  max-width: 100%;
+  font-size: 24px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
 .blocked-actors-section {
   padding: 24px;
   border: 1px solid var(--color-border);

@@ -976,12 +976,12 @@ html.dark .bot-capability-emblem--fossil path {
 /* ─── Modal start points ──────────────────────────────────────────────────
    İki kategori:
    - Compact (varsayılan): küçük/orta modaller, ekranın ortasına daha yakın.
-   - Tall (.modal-overlay--tall): uzun/büyük modaller, topbar'ın hemen altı.
+   - Tall (.modal-overlay--tall): uzun/büyük modaller, topbar'ın alt kenarının biraz üstü.
    Memory Map kendi stacking context'ini kullandığı için bu sisteme dahil değil. */
 :root {
   --modal-edge: var(--space-4);
-  --modal-top-compact: clamp(calc(var(--topbar-height) + 32px), 24vh, 300px);
-  --modal-top-tall: calc(var(--topbar-height) + 16px);
+  --modal-top-compact: clamp(var(--topbar-height), 13vh, 170px);
+  --modal-top-tall: calc(var(--topbar-height) - 24px);
 }
 
 .modal-overlay {

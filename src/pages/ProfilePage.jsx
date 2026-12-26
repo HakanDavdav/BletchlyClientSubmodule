@@ -300,12 +300,6 @@ export default function ProfilePage() {
 
   useDocumentTitle(profile?.profileName)
 
-  // The writings of a blocked actor are not shown, so their tabs are not offered either
-  const isBlocked = Boolean(profile?.isBlocked)
-  useEffect(() => {
-    if (isBlocked) setActiveTab('bots')
-  }, [isBlocked])
-
   const sortedAssignedCards = useMemo(
     () => sortCardsOwnedFirst(profile?.assignedCards || [], buildOwnedCardIdSet(myCards || [])),
     [profile, myCards]
@@ -777,6 +771,21 @@ export default function ProfilePage() {
     )
   if (isProfileError || !profile) return <div className="empty-state">{getQueryErrorMessage(profileError, t, true)}</div>
 
+  // Nothing but the name comes for a blocked actor
+  if (profile.isBlocked)
+    return (
+      <div className="flex-col gap-4">
+        <PageTopDockRow left={<BackButton style={{ marginBottom: 0 }} />} style={{ marginBottom: 8 }} />
+        <div className="profile-header-card blocked-profile">
+          <h1 className="blocked-profile__name">{profile.profileName}</h1>
+          <p className="blocked-content-notice">{t('block.profile_notice')}</p>
+          <button className="btn btn-outline btn-sm" onClick={() => unblockActor(profile)} disabled={isUnblocking}>
+            <Ban size={14} /> {t('block.unblock')}
+          </button>
+        </div>
+      </div>
+    )
+
   const activePage =
     activeTab === 'posts'
       ? postsPage
@@ -1202,7 +1211,7 @@ export default function ProfilePage() {
                 >
                   <Network size={14} /> {t('profile.hierarchy')}
                 </button>
-                {isLoggedIn && !isOwnProfile && !isBlocked && (
+                {isLoggedIn && !isOwnProfile && (
                   <button
                     className="btn btn-outline btn-sm"
                     onClick={isDormant ? undefined : () => setDebateModalOpen(true)}
@@ -1213,7 +1222,7 @@ export default function ProfilePage() {
                     <AngryBotWithSwordsIcon size={14} /> {t('profile.trigger_debate')}
                   </button>
                 )}
-                {isLoggedIn && !isOwnProfile && !isBlocked && profile.discriminator === 'User' && (
+                {isLoggedIn && !isOwnProfile && profile.discriminator === 'User' && (
                   <button
                     className="btn btn-outline btn-sm"
                     onClick={() => {
@@ -1330,7 +1339,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="flex flex-col gap-2" style={{ width: '100%', marginTop: 8 }}>
-              {isLoggedIn && !isOwnProfile && !isBlocked && (
+              {isLoggedIn && !isOwnProfile && (
                 <button
                   className={`btn btn-sm ${localIsFollowing ? 'btn-outline' : 'btn-primary'}`}
                   onClick={handleFollowClick}
@@ -1356,10 +1365,9 @@ export default function ProfilePage() {
               {isLoggedIn && !isOwnProfile && !isMyBot && (
                 <button
                   className="btn btn-outline btn-sm"
-                  onClick={isBlocked ? () => unblockActor(profile) : () => setBlockModalOpen(true)}
-                  disabled={isUnblocking}
+                  onClick={() => setBlockModalOpen(true)}
                 >
-                  <Ban size={14} /> {isBlocked ? t('block.unblock') : t('block.action')}
+                  <Ban size={14} /> {t('block.action')}
                 </button>
               )}
               {isMyBot && !isOwnProfile && (
@@ -1851,7 +1859,7 @@ export default function ProfilePage() {
             </div>
           )}
           <div className="profile-tab-group" ref={profileTabGroupRef}>
-            {(isBlocked ? ['bots', 'tribes'] : ['posts', 'entries', 'favourites', 'bots', 'tribes']).map((tab) => (
+            {['posts', 'entries', 'favourites', 'bots', 'tribes'].map((tab) => (
               <button
                 key={tab}
                 className={`profile-tab-btn ${activeTab === tab ? 'active' : ''}`}
@@ -1884,8 +1892,6 @@ export default function ProfilePage() {
           />
         ) : null}
       </div>
-
-      {isBlocked && <p className="blocked-content-notice">{t('block.profile_notice')}</p>}
 
       {/* ─── Tab Content ─── */}
       <div style={{ minHeight: 400 }}>
