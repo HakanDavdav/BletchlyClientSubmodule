@@ -6,8 +6,7 @@ import TokenModal from '../../components/auth/TokenModal'
 import { useNavigate, Link } from 'react-router-dom'
 import useDevLog from '../../utils/useDevLog'
 import { useTranslation } from 'react-i18next'
-import { signInWithPopup } from 'firebase/auth'
-import { auth, googleProvider, microsoftProvider } from '../../config/firebase'
+import { signInWithProvider } from '../../utils/providerSignIn'
 import useAuthStore from '../../store/authStore'
 import { triggerConfetti } from '../../utils/confetti'
 import { trackSignUp } from '../../utils/analytics'
@@ -64,7 +63,7 @@ export default function RegisterPage() {
     }
   })
 
-  const handleProviderLogin = async (provider, providerName = 'google') => {
+  const handleProviderLogin = async (providerName) => {
     const toastStyle = {
       borderRadius: '10px',
       background: 'var(--color-surface)',
@@ -80,8 +79,7 @@ export default function RegisterPage() {
 
     try {
       providerRef.current = providerName
-      const result = await signInWithPopup(auth, provider)
-      const idToken = await result.user.getIdToken()
+      const idToken = await signInWithProvider(providerName)
       firebaseLoginMutation.mutate({ idToken })
     } catch (err) {
       console.error(err)
@@ -267,8 +265,9 @@ export default function RegisterPage() {
 
         <OAuthProviderButtons
           disabled={firebaseLoginMutation.isPending}
-          onGoogleClick={() => handleProviderLogin(googleProvider, 'google')}
-          onMicrosoftClick={() => handleProviderLogin(microsoftProvider, 'microsoft')}
+          onGoogleClick={() => handleProviderLogin('google')}
+          onMicrosoftClick={() => handleProviderLogin('microsoft')}
+          onAppleClick={() => handleProviderLogin('apple')}
         />
 
       <div style={{ marginTop: 24, textAlign: 'center', fontSize: 13, color: 'var(--color-text-secondary)' }}>

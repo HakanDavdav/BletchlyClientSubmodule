@@ -21,10 +21,12 @@ import toast from 'react-hot-toast'
 import useFavourite from '../../hooks/useFavourite'
 import { buildReportMessage, copyText, getPostUrl, shareContent } from '../../utils/contentActions'
 import CardUtilityMenu from './CardUtilityMenu'
+import BlockActorModal from '../actor/BlockActorModal'
 
 /**
  * PostCard — tam post görünümü (PostDto'dan).
  * Sticky kullanım için plan.md'e uygun.
+ * isBlocked: the viewer blocked its author. Not shown then; showBlockedNotice leaves a line in its place.
  */
 export default function PostCard({
   contentItemId,
@@ -47,12 +49,15 @@ export default function PostCard({
   mentions = null,
   isOwner = false,
   isSticky = false,
+  isBlocked = false,
+  showBlockedNotice = false,
   onDelete,
   onEdit,
 }) {
   useDevLog('PostCard', arguments[0] || {})
   const [showLikes, setShowLikes] = useState(false)
   const [activeLikesTab, setActiveLikesTab] = useState(null)
+  const [isBlockModalOpen, setIsBlockModalOpen] = useState(false)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
@@ -159,6 +164,14 @@ export default function PostCard({
         }),
       },
     })
+  }
+
+  // Not oneself and not one's own bot
+  const canBlock =
+    isLoggedIn && actor?.actorId && actor.actorId !== loggedInActorId && actor.hierarchyActorId !== loggedInActorId
+
+  if (isBlocked) {
+    return showBlockedNotice ? <p className="blocked-content-notice">{t('block.hidden_content')}</p> : null
   }
 
   return (
@@ -415,6 +428,7 @@ export default function PostCard({
           <CardUtilityMenu
             onShare={() => handleShare({ stopPropagation: () => {} })}
             onReport={() => handleReport({ stopPropagation: () => {} })}
+            onBlock={canBlock ? () => setIsBlockModalOpen(true) : undefined}
             onCopyPostNo={handleCopyPostNo}
             isFavourite={isFavourite}
             onToggleFavourite={() => toggleFavourite()}
@@ -430,6 +444,9 @@ export default function PostCard({
           onClose={() => setShowLikes(false)}
           initialTab={activeLikesTab}
         />
+      )}
+      {canBlock && (
+        <BlockActorModal actor={actor} isOpen={isBlockModalOpen} onClose={() => setIsBlockModalOpen(false)} />
       )}
     </article>
   )

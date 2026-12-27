@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import BackButton from '../components/common/BackButton'
 import SelectionMarker from '../components/common/SelectionMarker'
+import BlockedActorList from '../components/actor/BlockedActorList'
 import useMyEntitiesStore from '../store/myEntitiesStore'
 import {
   isNativePushSupported,
@@ -150,15 +151,15 @@ export default function AccountSettingsPage() {
       </div>
 
       {/* Hesap & Güvenlik Modal Butonları */}
-      {!isExternalAuth && (
-        <div style={{ marginBottom: 24 }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-              gap: 12,
-            }}
-          >
+      <div style={{ marginBottom: 24 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+            gap: 12,
+          }}
+        >
+          {!isExternalAuth && (
             <button
               className="btn btn-outline"
               style={{ justifyContent: 'center' }}
@@ -166,23 +167,23 @@ export default function AccountSettingsPage() {
             >
               {t('settings.change_email')}
             </button>
-            <button
-              className="btn btn-outline"
-              style={{ justifyContent: 'center' }}
-              onClick={() => setActiveModal('changeUsername')}
-            >
-              {t('settings.change_username')}
-            </button>
-            <button
-              className="btn btn-outline"
-              style={{ justifyContent: 'center' }}
-              onClick={() => setActiveModal('changePassword')}
-            >
-              {t('settings.change_password')}
-            </button>
-          </div>
+          )}
+          <button
+            className="btn btn-outline"
+            style={{ justifyContent: 'center' }}
+            onClick={() => setActiveModal('changeUsername')}
+          >
+            {t('settings.change_username')}
+          </button>
+          <button
+            className="btn btn-outline"
+            style={{ justifyContent: 'center' }}
+            onClick={() => setActiveModal('changePassword')}
+          >
+            {t('settings.change_password')}
+          </button>
         </div>
-      )}
+      </div>
 
       {/* Tercih Tikleri Bölümü */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
@@ -289,6 +290,13 @@ export default function AccountSettingsPage() {
             )}
           </button>
         </div>
+      </div>
+
+      {/* Engellenenler Bölümü */}
+      <div className="mobile-band blocked-actors-section">
+        <h2 className="blocked-actors-section__title">{t('block.list_title')}</h2>
+        <p className="blocked-actors-section__desc">{t('block.list_desc')}</p>
+        <BlockedActorList />
       </div>
 
       {/* Tehlikeli Alan Bölümü */}

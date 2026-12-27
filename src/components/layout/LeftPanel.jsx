@@ -814,7 +814,8 @@ function CacheWidget({ title, items, isLoading, isError, error, type, openPenult
   const [limit, setLimit] = useState(25)
   const { t } = useTranslation()
 
-  const maxItems = items ? items.length : 0
+  const visibleItems = (items || []).filter((item) => !item.isBlocked)
+  const maxItems = visibleItems.length
 
   return (
     <div style={{ marginBottom: 4 }}>
@@ -854,12 +855,12 @@ function CacheWidget({ title, items, isLoading, isError, error, type, openPenult
           <p className="empty-state" style={{ padding: '12px 8px', fontSize: 12 }}>
             {getQueryErrorMessage(error, t)}
           </p>
-        ) : !items || items.length === 0 ? (
+        ) : visibleItems.length === 0 ? (
           <p className="empty-state" style={{ padding: '12px 8px', fontSize: 12 }}>
             {t('common.nothing_here_yet')}
           </p>
         ) : (
-          items
+          visibleItems
             .slice(0, limit)
             .map((item) =>
               type === 'post' ? (

@@ -38,7 +38,7 @@ export default function PostDetailPage() {
     enabled: !propPostId,
   })
 
-  const postId = propPostId || (trendingData && trendingData[0]?.contentItemId)
+  const postId = propPostId || (trendingData && trendingData.find((p) => !p.isBlocked)?.contentItemId)
 
   const { data: postData, isLoading: isPostLoading, isError: isPostError, error: postError } = useQuery({
     queryKey: ['post', postId],
@@ -181,11 +181,11 @@ export default function PostDetailPage() {
       )}
 
       {/* Main Post */}
-      <PostCard {...postData} isSticky={false} />
+      <PostCard {...postData} isSticky={false} showBlockedNotice />
 
       {/* Ana Posta Doğrudan Cevap Yazma Kutusu */}
       <div style={{ marginTop: 16 }}>
-        {isLoggedIn ? (
+        {postData.isBlocked ? null : isLoggedIn ? (
           <EntryDraft
             parentContentItemId={postId}
             onSuccess={() => {

@@ -1,24 +1,35 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { identityApi } from '../../api/identityApi'
 import useDevLog from '../../utils/useDevLog'
 import { X, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import toast from 'react-hot-toast'
 import { triggerConfetti } from '../../utils/confetti'
-import PasswordInput from '../common/PasswordInput'
+import TokenModal from './TokenModal'
 import ModalPortal from '../common/ModalPortal'
 
 export default function ChangeUsernameModal({ isOpen, onClose }) {
   useDevLog('ChangeUsernameModal', arguments[0] || {})
-  const [formData, setFormData] = useState({
-    password: '',
-    newUsername: ''
-  })
-  
+  const [step, setStep] = useState(1) // 1: Request, 2: Confirm
+  const [newUsername, setNewUsername] = useState('')
+  const [hasSubmitted, setHasSubmitted] = useState(false)
   const { t } = useTranslation()
-  const [successMsg, setSuccessMsg] = useState('')
   const queryClient = useQueryClient()
+
+  // Reset state when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setStep(1)
+      setNewUsername('')
+      setHasSubmitted(false)
+    }
+  }, [isOpen])
+
+  const requestMutation = useMutation({
+    mutationFn: (data) => identityApi.requestUsernameChange(data),
+    meta: { showErrorToast: true },
+    onSuccess: () => setStep(2)
+  })
 
   const changeUsernameMutation = useMutation({
     mutationFn: (data) => identityApi.changeUsername(data),
@@ -27,8 +38,6 @@ export default function ChangeUsernameModal({ isOpen, onClose }) {
       onClose()
       triggerConfetti()
       queryClient.invalidateQueries()
-      setFormData({ password: '', newUsername: '' })
-      setHasSubmitted(false)
     }
   })
 
@@ -38,9 +47,7 @@ export default function ChangeUsernameModal({ isOpen, onClose }) {
     }
   }
 
-  const [hasSubmitted, setHasSubmitted] = useState(false)
-
-  const canSubmit = formData.password.trim() !== '' && formData.newUsername.trim() !== '' && !changeUsernameMutation.isPending
+  const canSubmit = newUsername.trim() !== '' && !requestMutation.isPending
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -48,10 +55,25 @@ export default function ChangeUsernameModal({ isOpen, onClose }) {
       setHasSubmitted(true)
       return
     }
-    changeUsernameMutation.mutate(formData)
+    requestMutation.mutate({ newUsername })
   }
 
   if (!isOpen) return null
+
+  if (step === 2) {
+    return (
+      <TokenModal
+        isOpen={isOpen}
+        title={t('settings.change_username')}
+        targetText={requestMutation.data?.data?.data?.email}
+        onSubmit={(token) => changeUsernameMutation.mutate({ newUsername, token })}
+        isPending={changeUsernameMutation.isPending}
+        onTimeout={() => setStep(1)}
+        onResend={() => requestMutation.mutateAsync({ newUsername })}
+        onClose={onClose}
+      />
+    )
+  }
 
   return (
     <ModalPortal>
@@ -77,30 +99,15 @@ export default function ChangeUsernameModal({ isOpen, onClose }) {
         {/* Modal Form */}
         <form noValidate onSubmit={handleSubmit}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* 1. Mevcut Şifre (Üstte) */}
-            <div className="form-group auth-modal-field">
-              <label className="auth-modal-label">
-                {t('auth.current_password')}
-              </label>
-              <PasswordInput
-                className={`input auth-modal-input w-full ${hasSubmitted && !formData.password.trim() ? 'error' : ''}`}
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            {/* 2. Yeni Kullanıcı Adı (Altta) */}
             <div className="form-group auth-modal-field">
               <label className="auth-modal-label">
                 {t('auth.new_username')}
               </label>
               <input
-                className={`input auth-modal-input ${hasSubmitted && !formData.newUsername.trim() ? 'error' : ''}`}
+                className={`input auth-modal-input ${hasSubmitted && !newUsername.trim() ? 'error' : ''}`}
                 type="text"
-                value={formData.newUsername}
-                onChange={(e) => setFormData({ ...formData, newUsername: e.target.value })}
+                value={newUsername}
+                onChange={(e) => setNewUsername(e.target.value)}
                 required
               />
             </div>
@@ -112,7 +119,7 @@ export default function ChangeUsernameModal({ isOpen, onClose }) {
               type="button"
               className="btn btn-outline"
               onClick={onClose}
-              disabled={changeUsernameMutation.isPending}
+              disabled={requestMutation.isPending}
               style={{ minWidth: 90 }}
             >
               {t('common.close')}
@@ -120,10 +127,10 @@ export default function ChangeUsernameModal({ isOpen, onClose }) {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={changeUsernameMutation.isPending}
+              disabled={requestMutation.isPending}
               style={{ minWidth: 120 }}
             >
-              {changeUsernameMutation.isPending ? t('action.saving') : t('action.change')}
+              {requestMutation.isPending ? t('action.sending') : t('action.change')}
             </button>
           </div>
         </form>

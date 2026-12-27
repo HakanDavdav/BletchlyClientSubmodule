@@ -24,6 +24,8 @@ export default function MinimalContentCard({
       (item?.isPost !== false && item?.title && item?.contentPreview == null)
   )
   const id = item?.contentItemId || null
+  if (item?.isBlocked) return null
+
   const isDeleted = !item || Boolean(item.isDeleted) || !id
 
   const resolvedPreview =

@@ -19,11 +19,14 @@ import toast from 'react-hot-toast'
 import useFavourite from '../../hooks/useFavourite'
 import { buildReportMessage, copyText, getEntryUrl, shareContent } from '../../utils/contentActions'
 import CardUtilityMenu from './CardUtilityMenu'
+import BlockActorModal from '../actor/BlockActorModal'
 
 /**
  * EntryCard — plan.md Component #9
  * depth prop'u ile iç içe girinti desteği.
  * Reply butonu inline EntryDraft toggle'lar.
+ * isBlocked: the viewer blocked its author. Not shown then; a line stands in its place when it has replies or
+ * showBlockedNotice is set.
  */
 export default function EntryCard({
   contentItemId,
@@ -50,11 +53,14 @@ export default function EntryCard({
   translatedContent = null,
   translationSourceLanguage = null,
   mentions = null,
+  isBlocked = false,
+  showBlockedNotice = false,
 }) {
   useDevLog('EntryCard', arguments[0] || {})
   const [showReplyDraft, setShowReplyDraft] = useState(false)
   const [showLikes, setShowLikes] = useState(false)
   const [activeLikesTab, setActiveLikesTab] = useState(null)
+  const [isBlockModalOpen, setIsBlockModalOpen] = useState(false)
   const [isExpanded, setIsExpanded] = useState(
     Boolean(defaultExpanded) || Boolean(defaultExpandedEntryIds?.has(contentItemId))
   )
@@ -208,6 +214,78 @@ export default function EntryCard({
     })
   }
 
+  // Not oneself and not one's own bot
+  const canBlock =
+    isLoggedIn && actor?.actorId && actor.actorId !== loggedInActorId && actor.hierarchyActorId !== loggedInActorId
+
+  const repliesToggle = hasChildren && (
+    <>
+      <button
+        className="entry-expand-btn"
+        onClick={() => setIsExpanded(!isExpanded)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          paddingLeft: 0,
+          paddingRight: 4,
+          background: 'none',
+          border: 'none',
+          cursor: 'pointer',
+          color: 'var(--color-text-muted)',
+        }}
+        aria-label={isExpanded ? t('post.hide_replies') : t('post.show_replies')}
+      >
+        {isExpanded ? (
+          <CircleMinus size={19} strokeWidth={2.4} />
+        ) : (
+          <CirclePlus size={19} strokeWidth={2.4} />
+        )}
+      </button>
+      {!isExpanded && (entryCount ?? 0) > 0 && (
+        <span className="entry-replies-count">
+          {(entryCount ?? 0) === 1
+            ? t('entry.one_more_reply')
+            : t('entry.more_replies', { count: entryCount ?? 0 })}
+        </span>
+      )}
+      {isLoadingChildren && (
+        <span className="text-muted" style={{ fontSize: 12, marginLeft: -4 }}>
+          ...
+        </span>
+      )}
+    </>
+  )
+
+  const replies =
+    !disableChildrenRendering &&
+    displayChildEntries &&
+    displayChildEntries.length > 0 &&
+    (isExpanded
+      ? displayChildEntries.map((child) => (
+        <EntryCard
+          key={child.contentItemId}
+          {...child}
+          queryKey={queryKey}
+          depth={depth + 1}
+          entryDepth={child.depth}
+          defaultExpandedEntryIds={defaultExpandedEntryIds}
+        />
+      ))
+      : null)
+
+  if (isBlocked) {
+    if (!hasChildren && !showBlockedNotice) return null
+    return (
+      <>
+        <div className={`entry-card ${depthClass}`}>
+          <p className="blocked-content-notice">{t('block.hidden_content')}</p>
+          {repliesToggle && <div className="entry-card-footer">{repliesToggle}</div>}
+        </div>
+        {replies}
+      </>
+    )
+  }
+
   return (
     <>
       <div className={`entry-card ${depthClass}`} style={{ animation: 'fadeIn 0.2s ease' }}>
@@ -311,43 +389,7 @@ export default function EntryCard({
         <div className="entry-card-footer">
           {/* Sol: Reaksiyon + yorum sayısı */}
           <div className="entry-footer-left flex items-center" style={{ gap: 5 }}>
-            {hasChildren && (
-              <>
-                <button
-                  className="entry-expand-btn"
-                  onClick={() => setIsExpanded(!isExpanded)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    paddingLeft: 0,
-                    paddingRight: 4,
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'var(--color-text-muted)',
-                  }}
-                  aria-label={isExpanded ? t('post.hide_replies') : t('post.show_replies')}
-                >
-                  {isExpanded ? (
-                    <CircleMinus size={19} strokeWidth={2.4} />
-                  ) : (
-                    <CirclePlus size={19} strokeWidth={2.4} />
-                  )}
-                </button>
-                {!isExpanded && (entryCount ?? 0) > 0 && (
-                  <span className="entry-replies-count">
-                    {(entryCount ?? 0) === 1
-                      ? t('entry.one_more_reply')
-                      : t('entry.more_replies', { count: entryCount ?? 0 })}
-                  </span>
-                )}
-                {isLoadingChildren && (
-                  <span className="text-muted" style={{ fontSize: 12, marginLeft: -4 }}>
-                    ...
-                  </span>
-                )}
-              </>
-            )}
+            {repliesToggle}
             <div className="footer-react-row">
               <ReactionButton
                 contentItemId={contentItemId}
@@ -465,6 +507,7 @@ export default function EntryCard({
             <CardUtilityMenu
               onShare={() => handleShare({ stopPropagation: () => {} })}
               onReport={() => handleReport({ stopPropagation: () => {} })}
+              onBlock={canBlock ? () => setIsBlockModalOpen(true) : undefined}
               onCopyEntryNo={() => handleCopyEntryNo({ stopPropagation: () => {} })}
               isFavourite={isFavourite}
               onToggleFavourite={() => toggleFavourite()}
@@ -501,23 +544,12 @@ export default function EntryCard({
             initialTab={activeLikesTab}
           />
         )}
+        {canBlock && (
+          <BlockActorModal actor={actor} isOpen={isBlockModalOpen} onClose={() => setIsBlockModalOpen(false)} />
+        )}
       </div>
 
-      {!disableChildrenRendering &&
-        displayChildEntries &&
-        displayChildEntries.length > 0 &&
-        (isExpanded
-          ? displayChildEntries.map((child) => (
-            <EntryCard
-              key={child.contentItemId}
-              {...child}
-              queryKey={queryKey}
-              depth={depth + 1}
-              entryDepth={child.depth}
-              defaultExpandedEntryIds={defaultExpandedEntryIds}
-            />
-          ))
-          : null)}
+      {replies}
     </>
   )
 }

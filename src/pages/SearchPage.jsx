@@ -230,7 +230,7 @@ export default function SearchPage() {
             >
               <h3 className="section-divider-title" style={{ marginBottom: 12 }}>{t('mention.entries')}</h3>
               <div className="minimal-card-list">
-                {g.entries.map((e) => (
+                {g.entries.filter((e) => !e.isBlocked).map((e) => (
                   <div key={e.contentItemId} className="lb-card" style={{ padding: '10px 16px' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <MinimalContentCard entry={e} variant="list" />

@@ -976,12 +976,12 @@ html.dark .bot-capability-emblem--fossil path {
 /* ─── Modal start points ──────────────────────────────────────────────────
    İki kategori:
    - Compact (varsayılan): küçük/orta modaller, ekranın ortasına daha yakın.
-   - Tall (.modal-overlay--tall): uzun/büyük modaller, topbar'ın hemen altı.
+   - Tall (.modal-overlay--tall): uzun/büyük modaller, topbar'ın alt kenarının biraz üstü.
    Memory Map kendi stacking context'ini kullandığı için bu sisteme dahil değil. */
 :root {
   --modal-edge: var(--space-4);
-  --modal-top-compact: clamp(calc(var(--topbar-height) + 32px), 24vh, 300px);
-  --modal-top-tall: calc(var(--topbar-height) + 16px);
+  --modal-top-compact: clamp(var(--topbar-height), 13vh, 170px);
+  --modal-top-tall: calc(var(--topbar-height) - 24px);
 }
 
 .modal-overlay {
@@ -1615,10 +1615,11 @@ body:has(.modal-overlay) {
   border-top: 1px solid var(--color-border);
 }
 
-/* ─── Auth OAuth Provider Buttons (Google / Microsoft) ───────────────────── */
+/* ─── Auth OAuth Provider Buttons (Google / Microsoft / Apple) ───────────────────── */
 .auth-oauth-row {
   margin-top: 14px;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1643,6 +1644,10 @@ body:has(.modal-overlay) {
     color var(--transition-fast),
     box-shadow var(--transition-fast),
     transform var(--transition-fast);
+}
+
+.auth-oauth-btn--full {
+  flex-basis: 100%;
 }
 
 :root.dark .auth-oauth-btn {

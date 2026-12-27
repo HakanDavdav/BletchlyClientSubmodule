@@ -759,6 +759,7 @@ export const PaymentStatus = {
 export const PaymentProvider = {
   Polar: 0,
   GooglePlay: 1,
+  AppStore: 2,
 }
 
 export const Status = {

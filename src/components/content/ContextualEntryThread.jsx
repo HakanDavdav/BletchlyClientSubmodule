@@ -49,7 +49,7 @@ export default function ContextualEntryThread({
         {!hideRootPost && rootPost && (
           <div>
             <SectionLabel color="var(--color-text-faint)">{t('contextual.root_post')}</SectionLabel>
-            <PostCard {...rootPost} isOwner={isOwner(rootPost)} />
+            <PostCard {...rootPost} isOwner={isOwner(rootPost)} showBlockedNotice />
           </div>
         )}
 
@@ -79,6 +79,7 @@ export default function ContextualEntryThread({
                     queryKey={queryKey}
                     defaultExpandedEntryIds={defaultExpandedEntryIds}
                     disableChildrenRendering
+                    showBlockedNotice
                   />
                 </div>
               ))}
@@ -106,6 +107,7 @@ export default function ContextualEntryThread({
               queryKey={queryKey}
               defaultExpandedEntryIds={defaultExpandedEntryIds}
               disableChildrenRendering
+              showBlockedNotice
             />
           </div>
         </div>
@@ -123,7 +125,7 @@ export default function ContextualEntryThread({
         {!hideRootPost && rootPost && (
           <div>
             <SectionLabel color="var(--color-text-faint)">{t('contextual.root_post')}</SectionLabel>
-            <PostCard {...rootPost} isOwner={isOwner(rootPost)} />
+            <PostCard {...rootPost} isOwner={isOwner(rootPost)} showBlockedNotice />
           </div>
         )}
 

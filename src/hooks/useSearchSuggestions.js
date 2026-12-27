@@ -2,7 +2,10 @@ import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { searchApi } from '../api/searchApi'
 import useDebouncedValue from './useDebouncedValue'
 
-const take = (list, limit) => (limit ? list.slice(0, limit) : list)
+const take = (list, limit) => {
+  const visible = list.filter((item) => !item.isBlocked)
+  return limit ? visible.slice(0, limit) : visible
+}
 const UUID_QUERY_RE = /^@?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 async function fetchSuggestions(query, mode, filters, limits) {

@@ -194,7 +194,7 @@ export default function ProfileLikesModal({ actorId, isOpen, onClose }) {
                             paddingLeft: 12,
                           }}
                         >
-                          <PostCard {...like.post} isOwner={isOwner(like.post)} />
+                          <PostCard {...like.post} isOwner={isOwner(like.post)} showBlockedNotice />
                         </div>
                       </div>
                     )}

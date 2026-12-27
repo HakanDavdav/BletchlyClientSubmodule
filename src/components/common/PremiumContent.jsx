@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Crown,
   Loader2,
@@ -72,9 +72,19 @@ import {
 import { resolveBackendUrl } from '../../utils/apiUrl'
 const PREMIUM_MEDIA_BASE = resolveBackendUrl('/media/static/premium/v1')
 
-// Play Store'dan dağıtılan Android uygulaması dijital aboneliği yalnızca Google Play Billing ile satabilir;
-// web Polar checkout'unu kullanır. Uygulama içinde Polar'a (satın alma/portal) yönlendirme yapılmaz.
-const isGooglePlayBilling = Capacitor.getPlatform() === 'android'
+// Mağazadan dağıtılan uygulama dijital aboneliği yalnızca kendi mağazasıyla satabilir (Android: Google Play Billing,
+// iPhone: App Store); web Polar checkout'unu kullanır. Uygulama içinde Polar'a (satın alma/portal) yönlendirme yapılmaz.
+const storeProvider = { android: PaymentProvider.GooglePlay, ios: PaymentProvider.AppStore }[
+  Capacitor.getPlatform()
+]
+const isStoreBilling = storeProvider !== undefined
+const isAppStoreBilling = storeProvider === PaymentProvider.AppStore
+
+const PROVIDER_NAMES = {
+  [PaymentProvider.Polar]: 'Polar',
+  [PaymentProvider.GooglePlay]: 'Google Play',
+  [PaymentProvider.AppStore]: 'App Store',
+}
 
 export function FramedThemeIcon({ type, isLocked = false, size = 20 }) {
   return (
@@ -269,40 +279,47 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     staleTime: 10000,
   })
 
-  // Android'de Premium abonelik ürünü ve base plan kimlikleri backend'den gelir (tek kaynak: GooglePlaySettings);
+  // Uygulamada Premium ürün kimlikleri backend'den gelir (tek kaynak: GooglePlaySettings / AppStoreSettings);
   // uygulama sürümü çıkarmadan değiştirilebilir.
-  const { data: googlePlayProducts } = useQuery({
-    queryKey: ['googlePlayProducts'],
+  const { data: storeProducts } = useQuery({
+    queryKey: ['storeProducts'],
     queryFn: async () => {
-      const res = await paymentApi.getGooglePlayProducts()
+      const res = await (isAppStoreBilling
+        ? paymentApi.getAppStoreProducts()
+        : paymentApi.getGooglePlayProducts())
       return res.data?.data
     },
-    enabled: isGooglePlayBilling && (isOpen || variant === 'page'),
+    enabled: isStoreBilling && (isOpen || variant === 'page'),
     staleTime: Infinity,
   })
 
-  const googlePlayBasePlanId = (paymentType) =>
-    paymentType === PaymentType.PremiumAnnual
-      ? googlePlayProducts.annualBasePlanId
-      : googlePlayProducts.monthlyBasePlanId
+  // Google Play'de tek ürünün aylık/yıllık base plan'ı, App Store'da aynı gruptaki aylık/yıllık ürün.
+  const storePlanId = (paymentType) => {
+    const isAnnual = paymentType === PaymentType.PremiumAnnual
+    if (isAppStoreBilling) {
+      return isAnnual ? storeProducts.annualProductId : storeProducts.monthlyProductId
+    }
+    return isAnnual ? storeProducts.annualBasePlanId : storeProducts.monthlyBasePlanId
+  }
 
-  // Android'de fiyatlar Play Store'dan kullanıcının ülkesi ve para birimiyle gelir (base plan başına bir teklif).
-  const { data: playPrices } = useQuery({
-    queryKey: ['googlePlayPremiumPrices', googlePlayProducts?.productId],
+  // Uygulamada fiyatlar mağazadan kullanıcının ülkesi ve para birimiyle gelir (plan başına bir teklif).
+  const { data: storePrices } = useQuery({
+    queryKey: ['storePremiumPrices', storeProducts],
     queryFn: async () => {
       const { products } = await NativePurchases.getProducts({
-        productIdentifiers: [googlePlayProducts.productId],
+        productIdentifiers: isAppStoreBilling
+          ? [storeProducts.monthlyProductId, storeProducts.annualProductId]
+          : [storeProducts.productId],
         productType: PURCHASE_TYPE.SUBS,
       })
-      const basePlanPrice = (paymentType) =>
-        products.find((p) => p.identifier === googlePlayBasePlanId(paymentType) && !p.offerId)
-          ?.priceString
+      const planPrice = (paymentType) =>
+        products.find((p) => p.identifier === storePlanId(paymentType) && !p.offerId)?.priceString
       return {
-        monthly: basePlanPrice(PaymentType.PremiumMonthly),
-        annual: basePlanPrice(PaymentType.PremiumAnnual),
+        monthly: planPrice(PaymentType.PremiumMonthly),
+        annual: planPrice(PaymentType.PremiumAnnual),
       }
     },
-    enabled: Boolean(googlePlayProducts),
+    enabled: Boolean(storeProducts),
     staleTime: Infinity,
   })
 
@@ -316,7 +333,10 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
   const isCanceledAtPeriodEnd =
     Boolean(subStatus?.cancelAtPeriodEnd) || subStatus?.status === PaymentStatus.Canceled
-  const isGooglePlaySubscription = subStatus?.provider === PaymentProvider.GooglePlay
+  // Abonelik bu uygulamanın kendi mağazasından alınmış
+  const isOwnStoreSubscription = isStoreBilling && subStatus?.provider === storeProvider
+  // Apple aboneliği yalnızca Apple hesabından iptal edilir; uygulama içi iptal gösterilmez.
+  const isAppStoreSubscription = subStatus?.provider === PaymentProvider.AppStore
 
   const scrollRef = useRef(null)
   const rainbowRef = useRef(null)
@@ -476,9 +496,9 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     },
   })
 
-  // Abonelik yönetimi: web'de sağlayıcının portalı (Polar ya da Play Store abonelik sayfası), Android'de Play Store'un kendi ekranı
+  // Abonelik yönetimi: web'de sağlayıcının portalı (Polar ya da mağazanın abonelik sayfası), uygulamada mağazanın kendi ekranı
   const handleManageSubscription = () => {
-    if (isGooglePlayBilling) {
+    if (isStoreBilling) {
       NativePurchases.manageSubscriptions()
       return
     }
@@ -594,36 +614,48 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
   // Google Play satın alma ekranı hesap kimliğiyle (actorId → obfuscatedAccountId) açılır. Satın alma otomatik onaylanmaz:
   // backend token'ı Google Play API'den doğrulayıp Premium'u açtıktan sonra onaylar (onaysız satın alma 3 günde iade edilir).
-  const handleGooglePlayPurchase = async (paymentType) => {
+  // App Store satın alması actorId ile (appAccountToken) açılır; backend, Apple'ın imzaladığı işlemi doğrular. Doğrulama isteği
+  // ulaşmazsa Premium Apple'ın sunucu bildirimiyle ya da "Satın Alımları Geri Yükle" ile açılır.
+  const handleStorePurchase = async (paymentType) => {
     setIsLoading(true)
     trackBeginCheckout({
       plan: paymentType === PaymentType.PremiumAnnual ? 'premium_annual' : 'premium_monthly',
-      payment_type: 'google_play_subscription',
+      payment_type: isAppStoreBilling ? 'app_store_subscription' : 'google_play_subscription',
     })
 
     let transaction
     try {
-      transaction = await NativePurchases.purchaseProduct({
-        productIdentifier: googlePlayProducts.productId,
-        planIdentifier: googlePlayBasePlanId(paymentType),
-        productType: PURCHASE_TYPE.SUBS,
-        appAccountToken: actorId,
-        autoAcknowledgePurchases: false,
-      })
+      transaction = await NativePurchases.purchaseProduct(
+        isAppStoreBilling
+          ? { productIdentifier: storePlanId(paymentType), appAccountToken: actorId }
+          : {
+              productIdentifier: storeProducts.productId,
+              planIdentifier: storePlanId(paymentType),
+              productType: PURCHASE_TYPE.SUBS,
+              appAccountToken: actorId,
+              autoAcknowledgePurchases: false,
+            }
+      )
     } catch (err) {
-      // Bekleyen ödemede (ör. nakit) Premium, Google ödemeyi onaylayınca bildirimle açılır.
+      // Bekleyen ödemede (ör. nakit, ebeveyn onayı) Premium, mağaza ödemeyi onaylayınca bildirimle açılır.
       toast.error(
-        err.message === 'Purchase is pending'
-          ? t('premium.purchase_pending')
+        ['Purchase is pending', 'Transaction pending'].includes(err.message)
+          ? t('premium.purchase_pending', { store: PROVIDER_NAMES[storeProvider] })
           : t('premium.purchase_not_completed')
       )
       setIsLoading(false)
       return
     }
 
+    await verifyStorePurchase(transaction, t('premium.purchase_success'))
+  }
+
+  const verifyStorePurchase = async (transaction, successMessage) => {
     try {
-      await paymentApi.verifyGooglePlayPurchase({ purchaseToken: transaction.purchaseToken })
-      toast.success(t('premium.purchase_success'))
+      await (isAppStoreBilling
+        ? paymentApi.verifyAppStorePurchase({ signedTransaction: transaction.jwsRepresentation })
+        : paymentApi.verifyGooglePlayPurchase({ purchaseToken: transaction.purchaseToken }))
+      toast.success(successMessage)
       queryClient.invalidateQueries({ queryKey: ['subscriptionStatus'] })
       queryClient.invalidateQueries({ queryKey: ['actorProfile'] })
     } catch (err) {
@@ -637,6 +669,35 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     }
   }
 
+  // App Store kuralı: daha önce alınmış abonelik (yeni cihaz, yeniden kurulum) uygulama içinden geri yüklenebilmelidir.
+  const handleRestorePurchases = async () => {
+    if (!isLoggedIn) {
+      navigate('/login')
+      return
+    }
+
+    setIsLoading(true)
+    let activePurchase
+    try {
+      await NativePurchases.restorePurchases()
+      const { purchases } = await NativePurchases.getPurchases()
+      activePurchase = purchases.find(
+        (p) => p.productType === PURCHASE_TYPE.SUBS && p.isActive && !p.revocationDate && !p.isUpgraded
+      )
+    } catch {
+      toast.error(t('premium.purchase_not_completed'))
+      setIsLoading(false)
+      return
+    }
+
+    if (!activePurchase) {
+      toast.error(t('premium.restore_none'))
+      setIsLoading(false)
+      return
+    }
+    await verifyStorePurchase(activePurchase, t('premium.restore_success'))
+  }
+
   const handleCheckout = async () => {
     if (!isLoggedIn) {
       navigate('/login')
@@ -646,8 +707,8 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     const isAnnual = billingCycle === 'annual'
     const paymentType = isAnnual ? PaymentType.PremiumAnnual : PaymentType.PremiumMonthly
 
-    if (isGooglePlayBilling) {
-      await handleGooglePlayPurchase(paymentType)
+    if (isStoreBilling) {
+      await handleStorePurchase(paymentType)
       return
     }
 
@@ -734,6 +795,9 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     },
   ]
 
+  // Mağaza ürünü henüz satışta değilse fiyat gelmez
+  const selectedStorePrice = billingCycle === 'annual' ? storePrices?.annual : storePrices?.monthly
+
   const formattedPeriodEnd = formatDateLong(subStatus?.currentPeriodEnd, null)
 
   const isAnnualPlan = subStatus?.paymentType === PaymentType.PremiumAnnual
@@ -741,8 +805,8 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
     ? t('premium.plan_annual_label')
     : t('premium.plan_label')
   const planPriceText =
-    isGooglePlaySubscription && isGooglePlayBilling
-      ? `${isAnnualPlan ? playPrices?.annual : playPrices?.monthly} / ${t(isAnnualPlan ? 'premium.year' : 'premium.month')}`
+    isOwnStoreSubscription
+      ? `${isAnnualPlan ? storePrices?.annual : storePrices?.monthly} / ${t(isAnnualPlan ? 'premium.year' : 'premium.month')}`
       : isAnnualPlan
         ? t('premium.price_annual')
         : t('premium.price_monthly')
@@ -1028,7 +1092,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   <span
                     style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}
                   >
-                    Polar
+                    {PROVIDER_NAMES[subStatus?.provider ?? PaymentProvider.Polar]}
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
                     {subStatus?.stripeSubscriptionId
@@ -1139,7 +1203,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                 >
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
                     <span style={{ fontSize: 24, fontWeight: 800, color: 'var(--color-primary)' }}>
-                      {isGooglePlayBilling ? playPrices?.monthly : '$8'}
+                      {isStoreBilling ? storePrices?.monthly : '$8'}
                     </span>
                     <span
                       style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-muted)' }}
@@ -1147,7 +1211,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                       / {t('premium.month')}
                     </span>
                   </div>
-                  {!isGooglePlayBilling && (
+                  {!isStoreBilling && (
                     <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>
                       $96 / {t('premium.year')}
                     </span>
@@ -1222,15 +1286,15 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                 >
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
                     <span style={{ fontSize: 24, fontWeight: 800, color: 'var(--color-primary)' }}>
-                      {isGooglePlayBilling ? playPrices?.annual : '$6'}
+                      {isStoreBilling ? storePrices?.annual : '$6'}
                     </span>
                     <span
                       style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-muted)' }}
                     >
-                      / {t(isGooglePlayBilling ? 'premium.year' : 'premium.month')}
+                      / {t(isStoreBilling ? 'premium.year' : 'premium.month')}
                     </span>
                   </div>
-                  {!isGooglePlayBilling && (
+                  {!isStoreBilling && (
                     <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 500 }}>
                       $72 / {t('premium.year')} ({t('premium.upfront')})
                     </span>
@@ -2258,8 +2322,8 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   gap: 10,
                 }}
               >
-                {/* Abonelik yönetimi (Faturalar, Kart Güncelleme). Android uygulamasında yalnızca Google Play aboneliği için, Play Store ekranıyla */}
-                {(!isGooglePlayBilling || isGooglePlaySubscription) && (
+                {/* Abonelik yönetimi (Faturalar, Kart Güncelleme). Uygulamada yalnızca kendi mağazasının aboneliği için, mağazanın ekranıyla */}
+                {(!isStoreBilling || isOwnStoreSubscription) && (
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -2284,7 +2348,7 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                 )}
 
                 {/* EN ALTTADA ABONELİĞİ İPTAL ETME BUTONU */}
-                {isCanceledAtPeriodEnd ? (
+                {isCanceledAtPeriodEnd || isAppStoreSubscription ? (
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
@@ -2368,9 +2432,16 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                   }}
                 >
                   <Crown size={18} />
-                  {billingCycle === 'annual'
-                    ? t('premium.checkout_cta_annual')
-                    : t('premium.checkout_cta')}
+                  {isStoreBilling
+                    ? selectedStorePrice
+                      ? t('premium.checkout_cta_store', {
+                          price: selectedStorePrice,
+                          period: t(billingCycle === 'annual' ? 'premium.year' : 'premium.month'),
+                        })
+                      : t('premium.unavailable_right_now')
+                    : billingCycle === 'annual'
+                      ? t('premium.checkout_cta_annual')
+                      : t('premium.checkout_cta')}
                 </button>
               </div>
 
@@ -2384,9 +2455,51 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                 }}
               >
                 <span>
-                  {t(isGooglePlayBilling ? 'premium.secure_payment_google_play' : 'premium.secure_payment')}
+                  {isStoreBilling
+                    ? t('premium.secure_payment_store', { store: PROVIDER_NAMES[storeProvider] })
+                    : t('premium.secure_payment')}
                 </span>
               </div>
+
+              {/* App Store'un abonelik ekranında istediği bilgiler: otomatik yenileme, geri yükleme, koşullar */}
+              {isAppStoreBilling && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '4px 14px',
+                    fontSize: 11,
+                    textAlign: 'center',
+                    color: 'var(--color-text-muted)',
+                  }}
+                >
+                  <span style={{ width: '100%' }}>{t('premium.auto_renew_notice')}</span>
+                  <button
+                    type="button"
+                    onClick={handleRestorePurchases}
+                    disabled={isLoading}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: '4px 0',
+                      font: 'inherit',
+                      fontWeight: 700,
+                      color: 'var(--color-primary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {t('premium.restore_purchases')}
+                  </button>
+                  <Link to="/terms" onClick={variant === 'modal' ? onClose : undefined} style={{ color: 'inherit' }}>
+                    Terms of Service
+                  </Link>
+                  <Link to="/privacy" onClick={variant === 'modal' ? onClose : undefined} style={{ color: 'inherit' }}>
+                    Privacy Policy
+                  </Link>
+                </div>
+              )}
             </>
           )}
         </div>

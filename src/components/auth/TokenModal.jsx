@@ -13,6 +13,7 @@ export default function TokenModal({
   onSubmit,
   isPending = false,
   onTimeout,
+  onResend, // async; the resend button is shown only when given
   onClose,
   totalSeconds = 180
 }) {
@@ -89,6 +90,22 @@ export default function TokenModal({
     }
     if (onSubmit) {
       onSubmit(token)
+    }
+  }
+
+  const [isResending, setIsResending] = useState(false)
+
+  const handleResend = async () => {
+    setIsResending(true)
+    try {
+      await onResend()
+      endTimeRef.current = Date.now() + totalSeconds * 1000
+      setCountdown(totalSeconds)
+      setToken('')
+    } catch {
+      // The request's own error toast already explains the failure
+    } finally {
+      setIsResending(false)
     }
   }
 
@@ -198,6 +215,21 @@ export default function TokenModal({
               }}>
                 {t('auth.code_expiry')}: <strong>{formatTime(countdown)}</strong>
               </p>
+              {onResend && (
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={isResending || isPending}
+                  style={{
+                    marginTop: 8, padding: 0, border: 'none', background: 'none',
+                    fontSize: 13, fontWeight: 600, color: 'var(--color-primary)',
+                    cursor: isResending || isPending ? 'default' : 'pointer',
+                    opacity: isResending || isPending ? 0.6 : 1,
+                  }}
+                >
+                  {isResending ? t('action.sending') : t('auth.resend_code')}
+                </button>
+              )}
             </div>
 
             {/* Modal Footer with Top Lining */}

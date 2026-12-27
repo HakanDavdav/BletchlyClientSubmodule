@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
+  Ban,
   Network,
   Search,
   Filter,
@@ -24,6 +25,8 @@ import { MODEL_GLASS_ITEMS } from '../components/common/ModelGlassToggle'
 import { PaginationBar } from '../components/common/PaginationSelect'
 import { FramedThemeIcon } from '../components/common/PremiumContent'
 import { getMemoryEmblems } from '../components/common/MemoryEmblems'
+import BlockActorModal from '../components/actor/BlockActorModal'
+import useBlockActor from '../hooks/useBlockActor'
 import MemoryTraitsDropdown from '../components/common/MemoryTraitsDropdown'
 import PoliticalCompassCard from '../components/profile/PoliticalCompassCard'
 import KingIcon from '../components/common/icons/KingIcon'
@@ -140,6 +143,7 @@ export default function ProfilePage() {
     setFollowModalConfig({ isOpen: false, type: 'followers' })
     setLikesModalOpen(false)
     setDebateModalOpen(false)
+    setBlockModalOpen(false)
     setModifiersModalOpen(false)
     setIsAvatarPreviewOpen(false)
   }, [actorId])
@@ -158,6 +162,8 @@ export default function ProfilePage() {
   const [debateModalOpen, setDebateModalOpen] = useState(false)
   const [debatePending, setDebatePending] = useState(false)
   const [isPremiumOpen, setIsPremiumOpen] = useState(false)
+  const [blockModalOpen, setBlockModalOpen] = useState(false)
+  const { unblockActor, isPending: isUnblocking } = useBlockActor()
   const [modifiersModalOpen, setModifiersModalOpen] = useState(false)
 
   const handleTriggerDebate = async (proposition) => {
@@ -765,6 +771,21 @@ export default function ProfilePage() {
     )
   if (isProfileError || !profile) return <div className="empty-state">{getQueryErrorMessage(profileError, t, true)}</div>
 
+  // Nothing but the name comes for a blocked actor
+  if (profile.isBlocked)
+    return (
+      <div className="flex-col gap-4">
+        <PageTopDockRow left={<BackButton style={{ marginBottom: 0 }} />} style={{ marginBottom: 8 }} />
+        <div className="profile-header-card blocked-profile">
+          <h1 className="blocked-profile__name">{profile.profileName}</h1>
+          <p className="blocked-content-notice">{t('block.profile_notice')}</p>
+          <button className="btn btn-outline btn-sm" onClick={() => unblockActor(profile)} disabled={isUnblocking}>
+            <Ban size={14} /> {t('block.unblock')}
+          </button>
+        </div>
+      </div>
+    )
+
   const activePage =
     activeTab === 'posts'
       ? postsPage
@@ -1339,6 +1360,14 @@ export default function ProfilePage() {
                       <UserPlus size={14} /> {t('profile.follow')}
                     </>
                   )}
+                </button>
+              )}
+              {isLoggedIn && !isOwnProfile && !isMyBot && (
+                <button
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setBlockModalOpen(true)}
+                >
+                  <Ban size={14} /> {t('block.action')}
                 </button>
               )}
               {isMyBot && !isOwnProfile && (
@@ -1927,7 +1956,7 @@ export default function ProfilePage() {
             <div className="flex-col gap-6">
               {favouritesData.map((f) => (
                 f.isPost ? (
-                  <PostCard key={f.contentItemId} {...f.post} />
+                  <PostCard key={f.contentItemId} {...f.post} showBlockedNotice />
                 ) : (
                   <ContextualEntryThread key={f.contentItemId} entryDto={f.entry} />
                 )
@@ -2004,6 +2033,8 @@ export default function ProfilePage() {
         targetName={profile?.profileName}
         isPending={debatePending}
       />
+
+      <BlockActorModal actor={profile} isOpen={blockModalOpen} onClose={() => setBlockModalOpen(false)} />
 
       <PremiumModal isOpen={isPremiumOpen} onClose={() => setIsPremiumOpen(false)} />
 

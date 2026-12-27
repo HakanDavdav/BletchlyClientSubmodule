@@ -1,23 +1,35 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { identityApi } from '../../api/identityApi'
 import useDevLog from '../../utils/useDevLog'
 import { X, Lock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import toast from 'react-hot-toast'
 import { triggerConfetti } from '../../utils/confetti'
 import PasswordInput from '../common/PasswordInput'
+import TokenModal from './TokenModal'
 import ModalPortal from '../common/ModalPortal'
 
 export default function ChangePasswordModal({ isOpen, onClose }) {
   useDevLog('ChangePasswordModal', arguments[0] || {})
-  const [formData, setFormData] = useState({
-    currentPassword: '',
-    newPassword: ''
-  })
-  
+  const [step, setStep] = useState(1) // 1: Request, 2: Confirm
+  const [newPassword, setNewPassword] = useState('')
+  const [hasSubmitted, setHasSubmitted] = useState(false)
   const { t } = useTranslation()
-  const [successMsg, setSuccessMsg] = useState('')
+
+  // Reset state when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setStep(1)
+      setNewPassword('')
+      setHasSubmitted(false)
+    }
+  }, [isOpen])
+
+  const requestMutation = useMutation({
+    mutationFn: (data) => identityApi.requestPasswordChange(data),
+    meta: { showErrorToast: true },
+    onSuccess: () => setStep(2)
+  })
 
   const changePasswordMutation = useMutation({
     mutationFn: (data) => identityApi.changePassword(data),
@@ -25,8 +37,6 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
     onSuccess: () => {
       onClose()
       triggerConfetti()
-      setFormData({ currentPassword: '', newPassword: '' })
-      setHasSubmitted(false)
     }
   })
 
@@ -36,9 +46,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
     }
   }
 
-  const [hasSubmitted, setHasSubmitted] = useState(false)
-
-  const canSubmit = formData.currentPassword.trim() !== '' && formData.newPassword.trim() !== '' && !changePasswordMutation.isPending
+  const canSubmit = newPassword.trim() !== '' && !requestMutation.isPending
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -46,10 +54,25 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       setHasSubmitted(true)
       return
     }
-    changePasswordMutation.mutate(formData)
+    requestMutation.mutate({ newPassword })
   }
 
   if (!isOpen) return null
+
+  if (step === 2) {
+    return (
+      <TokenModal
+        isOpen={isOpen}
+        title={t('settings.change_password')}
+        targetText={requestMutation.data?.data?.data?.email}
+        onSubmit={(token) => changePasswordMutation.mutate({ newPassword, token })}
+        isPending={changePasswordMutation.isPending}
+        onTimeout={() => setStep(1)}
+        onResend={() => requestMutation.mutateAsync({ newPassword })}
+        onClose={onClose}
+      />
+    )
+  }
 
   return (
     <ModalPortal>
@@ -77,25 +100,12 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="form-group auth-modal-field">
               <label className="auth-modal-label">
-                {t('auth.current_password')}
-              </label>
-              <PasswordInput
-                className={`input auth-modal-input w-full ${hasSubmitted && !formData.currentPassword.trim() ? 'error' : ''}`}
-                value={formData.currentPassword}
-                onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            <div className="form-group auth-modal-field">
-              <label className="auth-modal-label">
                 {t('auth.new_password')}
               </label>
               <PasswordInput
-                className={`input auth-modal-input w-full ${hasSubmitted && !formData.newPassword.trim() ? 'error' : ''}`}
-                value={formData.newPassword}
-                onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
+                className={`input auth-modal-input w-full ${hasSubmitted && !newPassword.trim() ? 'error' : ''}`}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="••••••••"
                 required
               />
@@ -108,7 +118,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
               type="button"
               className="btn btn-outline"
               onClick={onClose}
-              disabled={changePasswordMutation.isPending}
+              disabled={requestMutation.isPending}
               style={{ minWidth: 90 }}
             >
               {t('common.close')}
@@ -116,10 +126,10 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={changePasswordMutation.isPending}
+              disabled={requestMutation.isPending}
               style={{ minWidth: 120 }}
             >
-              {changePasswordMutation.isPending ? t('action.saving') : t('action.change')}
+              {requestMutation.isPending ? t('action.sending') : t('action.change')}
             </button>
           </div>
         </form>
