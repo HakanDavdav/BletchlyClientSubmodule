@@ -797,6 +797,8 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
 
   // Mağaza ürünü henüz satışta değilse fiyat gelmez
   const selectedStorePrice = billingCycle === 'annual' ? storePrices?.annual : storePrices?.monthly
+  // Satış yalnızca mobil uygulamalarda açık; web'de (Polar) ve mağaza fiyatı gelmeden düğme kapalıdır.
+  const isCheckoutAvailable = isStoreBilling && Boolean(selectedStorePrice)
 
   const formattedPeriodEnd = formatDateLong(subStatus?.currentPeriodEnd, null)
 
@@ -2399,18 +2401,17 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
             /* ========================================================================= */
             <>
               <div
-                title={t('premium.unavailable_right_now')}
+                title={isCheckoutAvailable ? undefined : t('premium.unavailable_right_now')}
                 style={{
                   width: '100%',
-                  cursor: 'not-allowed',
+                  cursor: isCheckoutAvailable ? undefined : 'not-allowed',
                 }}
               >
                 <button
                   type="button"
                   className="btn"
-                  title={t('premium.unavailable_right_now')}
-                  disabled
-                  aria-disabled="true"
+                  onClick={handleCheckout}
+                  disabled={!isCheckoutAvailable || isLoading}
                   style={{
                     width: '100%',
                     padding: '12px 20px',
@@ -2426,9 +2427,9 @@ export default function PremiumContent({ variant = 'modal', isOpen = true, onClo
                       'linear-gradient(135deg, var(--color-primary-hover) 0%, var(--color-primary) 50%, var(--color-primary-gradient-end) 100%)',
                     boxShadow: 'none',
                     border: 'none',
-                    opacity: 0.65,
-                    cursor: 'not-allowed',
-                    pointerEvents: 'none',
+                    opacity: isCheckoutAvailable && !isLoading ? 1 : 0.65,
+                    cursor: isCheckoutAvailable && !isLoading ? 'pointer' : 'not-allowed',
+                    pointerEvents: isCheckoutAvailable ? undefined : 'none',
                   }}
                 >
                   <Crown size={18} />
